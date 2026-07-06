@@ -1,0 +1,76 @@
+{
+  "objectives": [
+    {
+      "rmc": "3_110",
+      "sol": 14,
+      "targetSol": 14,
+      "name": "Octavia E. Butler Landing",
+      "blurb": "Where Perseverance touched down on Feb 18, 2021 \u2014 named for the science-fiction author.",
+      "distTotalM": 6.255
+    },
+    {
+      "rmc": "3_1708",
+      "sol": 47,
+      "targetSol": 46,
+      "name": "Wright Brothers Field",
+      "blurb": "Perseverance dropped Ingenuity off here; the little helicopter made history's first powered flight on another planet weeks later.",
+      "distTotalM": 230.899
+    },
+    {
+      "rmc": "3_2046",
+      "sol": 52,
+      "targetSol": 58,
+      "name": "Van Zyl Overlook",
+      "blurb": "From this vantage the rover filmed Ingenuity's first flights.",
+      "distTotalM": 271.717
+    },
+    {
+      "rmc": "7_346",
+      "sol": 199,
+      "targetSol": 190,
+      "name": "Citadelle Ridge",
+      "blurb": "On the 'Rochette' rock nearby, Perseverance drilled its first successfully cached samples.",
+      "distTotalM": 2243.102
+    },
+    {
+      "rmc": "7_2246",
+      "sol": 237,
+      "targetSol": 235,
+      "name": "South S\u00e9\u00edtah",
+      "blurb": "A treacherous dune-and-boulder field the rover threaded through in late 2021.",
+      "distTotalM": 2629.997
+    },
+    {
+      "rmc": "12_0",
+      "sol": 381,
+      "targetSol": 381,
+      "name": "S\u00e9\u00edtah Exit",
+      "blurb": "Heading out of S\u00e9\u00edtah, Perseverance began breaking Mars driving records on its dash to the delta.",
+      "distTotalM": 5236.819
+    },
+    {
+      "rmc": "23_2872",
+      "sol": 420,
+      "targetSol": 420,
+      "name": "Three Forks",
+      "blurb": "Arrival at the ancient river delta \u2014 the mission's prime target for signs of past life.",
+      "distTotalM": 10562.493
+    },
+    {
+      "rmc": "26_1110",
+      "sol": 501,
+      "targetSol": 500,
+      "name": "Hogwallow Flats / Wildcat Ridge",
+      "blurb": "Delta-front rocks so promising scientists called this stretch 'the bacon strip'.",
+      "distTotalM": 0.0
+    },
+    {
+      "rmc": "32_1208",
+      "sol": 693,
+      "targetSol": 690,
+      "name": "Three Forks Sample Depot",
+      "blurb": "Perseverance built humanity's first sample cache on another world here \u2014 ten tubes on the ground.",
+      "distTotalM": 0.0
+    }
+  ]
+}

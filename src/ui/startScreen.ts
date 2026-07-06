@@ -1,0 +1,59 @@
+// Start screen: mission context, controls, and the data credits that the
+// source imagery licenses ask for. Shown over the loaded scene; any key or
+// click dismisses it.
+
+const CSS = `
+#start-screen { position: fixed; inset: 0; z-index: 25; display: flex; align-items: center;
+  justify-content: center; background: rgba(12,8,5,.55); font-family: system-ui, sans-serif;
+  transition: opacity .5s; }
+#start-screen .card { background: rgba(20,14,10,.92); border: 1px solid #ffc98a44;
+  border-radius: 16px; padding: 30px 38px; max-width: 560px; color: #e8d5c0; }
+#start-screen h1 { margin: 0; color: #ffc98a; font-size: 26px; letter-spacing: 5px; }
+#start-screen .sub { opacity: .75; font-size: 13.5px; margin: 8px 0 16px; line-height: 1.5; }
+#start-screen .controls { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px;
+  font-size: 13.5px; margin-bottom: 16px; }
+#start-screen .controls b { color: #ffc98a; font-weight: 600; }
+#start-screen .credits { font-size: 10.5px; opacity: .5; line-height: 1.6; }
+#start-screen .go { margin-top: 14px; font-size: 14px; color: #ffc98a; animation: pulse 1.6s infinite; }
+@keyframes pulse { 50% { opacity: .45; } }
+`;
+
+export function showStartScreen(onDismiss: () => void): void {
+  const style = document.createElement('style');
+  style.textContent = CSS;
+  document.head.appendChild(style);
+
+  const el = document.createElement('div');
+  el.id = 'start-screen';
+  el.innerHTML = `
+    <div class="card">
+      <h1>JEZERO CRATER</h1>
+      <div class="sub">You're driving on real Mars — a 4.6 × 3.1 km stretch of Jezero Crater built
+        from NASA's 1 m-per-pixel elevation model and 25 cm orbital imagery of the Perseverance
+        landing site. The camera markers are the rover's actual stops; each one opens the photos
+        it took there.</div>
+      <div class="controls">
+        <b>W / S</b><span>drive forward / reverse</span>
+        <b>A / D</b><span>steer</span>
+        <b>E</b><span>view Perseverance's photos at a waypoint</span>
+        <b>F</b><span>first-person panorama at a waypoint</span>
+        <b>mouse drag / wheel</b><span>orbit / zoom camera</span>
+      </div>
+      <div class="credits">Elevation &amp; imagery: USGS Astrogeology Mars 2020 TRN mosaics
+        (Fergason et al. 2020, DOI 10.5066/P9REJ9JN) · HiRISE: NASA/JPL-Caltech/UArizona ·
+        Rover photos &amp; traverse: NASA/JPL-Caltech via mars.nasa.gov · Not affiliated with NASA.</div>
+      <div class="go">press any key to take the wheel</div>
+    </div>
+  `;
+  document.body.appendChild(el);
+
+  const dismiss = () => {
+    removeEventListener('keydown', dismiss);
+    el.removeEventListener('click', dismiss);
+    el.style.opacity = '0';
+    setTimeout(() => el.remove(), 500);
+    onDismiss();
+  };
+  addEventListener('keydown', dismiss);
+  el.addEventListener('click', dismiss);
+}

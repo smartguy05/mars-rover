@@ -1,0 +1,101 @@
+import type { GameState } from '../game';
+
+// Plain-DOM HUD: mission stats top-left, current-objective card with compass
+// arrow bottom-right, transient toast messages for waypoint/objective awards.
+
+const CSS = `
+.hud { position: fixed; z-index: 15; color: #e8d5c0; font-family: system-ui, sans-serif;
+  user-select: none; pointer-events: none; }
+#hud-stats { top: 14px; left: 14px; background: rgba(20,14,10,.72); border-radius: 10px;
+  padding: 10px 14px; font-size: 13px; line-height: 1.75; border: 1px solid #ffc98a22; }
+#hud-stats b { color: #ffc98a; font-variant-numeric: tabular-nums; }
+#hud-stats .real { opacity: .6; font-size: 11.5px; }
+#hud-objective { bottom: 16px; right: 16px; background: rgba(20,14,10,.78); border-radius: 12px;
+  padding: 12px 16px; max-width: 300px; border: 1px solid #ffc98a33; }
+#hud-objective .kicker { font-size: 10.5px; letter-spacing: 2px; opacity: .6; }
+#hud-objective .name { color: #ffc98a; font-size: 15.5px; margin: 3px 0 5px; }
+#hud-objective .blurb { font-size: 12px; opacity: .78; line-height: 1.45; }
+#hud-objective .nav { display: flex; align-items: center; gap: 9px; margin-top: 8px; font-size: 13px; }
+#hud-objective .arrow { display: inline-block; font-size: 19px; color: #ffc98a;
+  transition: transform .2s linear; }
+#hud-toast { top: 18%; left: 50%; transform: translateX(-50%); text-align: center;
+  font-size: 17px; color: #ffc98a; background: rgba(20,14,10,.85); padding: 12px 26px;
+  border-radius: 10px; border: 1px solid #ffc98a55; opacity: 0; transition: opacity .4s; }
+#hud-toast .sub { font-size: 12.5px; color: #e8d5c0; opacity: .8; margin-top: 4px; }
+`;
+
+export class Hud {
+  private stats: HTMLElement;
+  private objective: HTMLElement;
+  private toast: HTMLElement;
+  private toastTimer = 0;
+  private readonly positionOf: (rmc: string) => { x: number; z: number } | null;
+
+  constructor(positionOf: (rmc: string) => { x: number; z: number } | null) {
+    this.positionOf = positionOf;
+    const style = document.createElement('style');
+    style.textContent = CSS;
+    document.head.appendChild(style);
+
+    this.stats = this.el('hud-stats');
+    this.objective = this.el('hud-objective');
+    this.toast = this.el('hud-toast');
+  }
+
+  private el(id: string): HTMLElement {
+    const div = document.createElement('div');
+    div.id = id;
+    div.className = 'hud';
+    document.body.appendChild(div);
+    return div;
+  }
+
+  update(
+    game: GameState,
+    roverX: number,
+    roverZ: number,
+    heading: number,
+    odometerM: number,
+    nearestRealDistM: number | null,
+  ): void {
+    const km = (odometerM / 1000).toFixed(2);
+    const real = nearestRealDistM != null && nearestRealDistM > 0
+      ? `<div class="real">Perseverance had driven ${(nearestRealDistM / 1000).toFixed(2)} km here</div>`
+      : '';
+    this.stats.innerHTML =
+      `SOL <b>${game.sol}</b> &nbsp;·&nbsp; <b>${km}</b> km driven &nbsp;·&nbsp; ` +
+      `<b>${game.points}</b> science pts` +
+      `<div class="real">${game.visited.size} waypoints visited</div>${real}`;
+
+    const obj = game.currentObjective;
+    if (!obj) {
+      this.objective.innerHTML =
+        '<div class="kicker">MISSION LOG</div><div class="name">All objectives reached!</div>' +
+        '<div class="blurb">Free roam — every photo waypoint still awards science points.</div>';
+      return;
+    }
+    const target = this.positionOf(obj.rmc);
+    let nav = '';
+    if (target) {
+      const dx = target.x - roverX;
+      const dz = target.z - roverZ;
+      const dist = Math.hypot(dx, dz);
+      // bearing of target relative to rover heading (0 = straight ahead)
+      const bearing = Math.atan2(-dx, -dz) - heading;
+      const deg = -bearing * (180 / Math.PI);
+      nav = `<div class="nav"><span class="arrow" style="transform:rotate(${deg.toFixed(0)}deg)">➤</span>` +
+        `<span>${dist >= 1000 ? (dist / 1000).toFixed(2) + ' km' : dist.toFixed(0) + ' m'}</span></div>`;
+    }
+    this.objective.innerHTML =
+      `<div class="kicker">NEXT OBJECTIVE · SOL ${obj.targetSol}</div>` +
+      `<div class="name">${obj.name}</div>` +
+      `<div class="blurb">${obj.blurb}</div>${nav}`;
+  }
+
+  showToast(title: string, sub: string): void {
+    this.toast.innerHTML = `${title}<div class="sub">${sub}</div>`;
+    this.toast.style.opacity = '1';
+    clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => (this.toast.style.opacity = '0'), 4200);
+  }
+}

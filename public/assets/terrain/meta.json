@@ -1,0 +1,20 @@
+{
+  "crs": "Equirectangular Mars 2000 Sphere IAU (R=3396190m, std parallel 0)",
+  "origin_x": 4587511,
+  "origin_y": 1095003,
+  "width_m": 4608,
+  "height_m": 3072,
+  "chunk_m": 256,
+  "chunks_x": 18,
+  "chunks_y": 12,
+  "z_min": -2612.8559570312,
+  "z_max": -2445.2045898438,
+  "height_res_m": 1.0,
+  "tex_tile_px": 1024,
+  "tex_m_per_px": 0.25,
+  "source": "hirise",
+  "sol_range": [
+    13,
+    708
+  ]
+}

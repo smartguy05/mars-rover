@@ -1,0 +1,38 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project
+
+Third-person browser game (Vite + TypeScript + Three.js, no UI framework): drive a rover across a real 4.6 × 3.1 km reconstruction of Jezero Crater built from NASA elevation/imagery data, visit Perseverance's actual traverse waypoints, and browse the real photos it took at each stop.
+
+## Commands
+
+- `npm run dev` — dev server. **Port 5173 is usually taken by another app on this machine; Vite falls back to 5174.** Always read the actual port from the Vite output before browser testing.
+- `npx tsc --noEmit` — typecheck (run after changes; there are no unit tests).
+- `npm run build` — production build (tsc + vite).
+- `tools/preprocess.sh` — regenerates all terrain assets from NASA sources (GDAL remote-crops the multi-GB GeoTIFFs over HTTP via `/vsicurl`, no full downloads). `--ctx` flag runs the same pipeline against small CTX products for a fast validation pass. Requires `gdal-bin`, `python3-pil`, `python3-numpy`. Outputs under `public/assets/terrain/` and `public/data/` are committed; `work/` is scratch.
+
+## Verification (how changes are actually tested)
+
+End-to-end via Playwright MCP against the dev server. The game exposes deterministic hooks on `window.__mars`: `ready`, `rover()`, `teleport(x,z)`, `setInput({throttle,steer})`, `heightAt(x,z)`, `stats()`, `waypoints()`, `game()`, `wheelAngles()`. URL params: `?test` skips the start screen (required for scripted runs), `?reset` clears the localStorage save. Playwright screenshots can only be written under `.playwright-mcp/` (allowed-roots restriction). Typical smoke: await `__mars.ready` → `setInput({throttle:1})` → assert position moved and `rover().y ≈ heightAt(x,z)` → screenshot.
+
+## Architecture — the load-bearing pieces
+
+**Coordinate contract** (`src/world/coords.ts`, mirrored by `tools/compute_bbox.mjs`): everything is equirectangular on the Mars 2000 sphere (R = 3,396,190 m). World space: origin at the region's NW corner (`meta.json` `origin_x/origin_y`), +X east, +Z south, worldY = elevation − z_min. `public/assets/terrain/meta.json` (written by preprocessing) is the single source of truth for origin, extent, chunk grid, and height scale — the terrain loader, waypoint conversion, and minimap all read it. If you change the region or resolution, only the pipeline and meta.json change.
+
+**Heightfield is the physics** (`src/terrain/heightfield.ts`): the 16-bit PNG heightmap is decoded with `fast-png` (browser canvas would quantize to 8 bits — never decode it via canvas) into a Uint16Array. Terrain meshing, the rover controller, and the camera all use its O(1) bilinear `heightAt()`/`gradientAt()` — there are no raycasts and no physics engine anywhere. The rover (`src/rover/controller.ts`) is kinematic: pose is fitted by sampling the four wheel-footprint corners; slopes limit speed.
+
+**Terrain rendering** (`src/terrain/chunkedTerrain.ts`): 18×12 grid of 256 m chunks, 3 LODs rebuilt by distance (max 2 rebuilds/frame), skirts hide LOD cracks, fog hides pops. Normals come from the heightfield gradient so shading is LOD-invariant. One tinted 512² WebP texture per chunk.
+
+**CORS hard rule for NASA photos**: the raw-images JSON API (`mars.nasa.gov/rss/api/`) sends CORS `*`, but the image binaries do **not** — `<img>` hotlinking works, WebGL/canvas use taints. All rover photos are rendered DOM-only (`src/waypoints/photoOverlay.ts`). Never `texImage2D` a NASA raw image. (This is why the planned first-person Mastcam view uses CSS3DRenderer, not textured quads.)
+
+**Photo↔position join** (`src/waypoints/photosApi.ts`): photos are fetched by sol (`condition_2/condition_3` params; `num` is hard-capped at 100/page), then joined client-side on `site` + `drive` (string/int coercion needed — API returns drive as string, waypoints as int). Empty join falls back to all photos from that sol. Waypoints come from the committed snapshot `public/data/waypoints.json` (MMGIS `RMC = "site_drive"` keys).
+
+**Rover model** (`src/rover/gltfModel.ts` with `src/rover/model.ts` primitives fallback): NASA's official GLB is Draco-compressed (decoder copied to `public/assets/draco/`). Its six wheels ship as one merged mesh; `splitWheels()` re-buckets triangles into six axle-pivoted groups at load time so they can spin. Model space is arm-forward = +Z, flipped π at load to game forward = −Z; `wheelSpinSign` differs between GLB (+1) and primitives (−1) for this reason.
+
+**Game state** (`src/game.ts`): science points, visited-waypoint set, and the sol counter (advances to the highest visited waypoint's sol) persist to localStorage every 5 s and on awards. Objectives (`public/data/objectives.json`) are real mission milestones hand-mapped to waypoint RMCs.
+
+## Data sources (verified live 2026-07-05)
+
+USGS Mars 2020 TRN HiRISE mosaics (1 m DTM + 25 cm ortho) via `asc-pds-services.s3.us-west-2.amazonaws.com` (CORS `*`, public domain, cite DOI 10.5066/P9REJ9JN). Waypoints/traverse: `mars.nasa.gov/mmgis-maps/M20/Layers/json/`. The old api.nasa.gov mars-photos API is dead (archived); NASA's stitched per-waypoint panoramas 403 — don't build on either.

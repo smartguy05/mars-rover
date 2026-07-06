@@ -1,0 +1,256 @@
+import * as THREE from 'three';
+import { loadMeta, lonLatToWorld } from './world/coords';
+import { createSky, FOG_COLOR } from './world/sky';
+import { Heightfield } from './terrain/heightfield';
+import { ChunkedTerrain } from './terrain/chunkedTerrain';
+import { RockField } from './terrain/rocks';
+import { PebbleField } from './terrain/pebbles';
+import { createRoverModel } from './rover/model';
+import { RoverController, type RoverInput } from './rover/controller';
+import { FollowCamera } from './camera/followCamera';
+import { Input } from './input';
+import { installTestHooks } from './debug/testHooks';
+import { loadWaypoints, nearestWaypoint, type Waypoint } from './waypoints/waypoints';
+import { WaypointMarkers } from './waypoints/markers';
+import { PhotoOverlay } from './waypoints/photoOverlay';
+import { Panorama } from './waypoints/panorama';
+import { GameState } from './game';
+import { Hud } from './ui/hud';
+import { Minimap } from './ui/minimap';
+import { showStartScreen } from './ui/startScreen';
+import { DustEmitter } from './rover/dust';
+
+const PHOTO_RADIUS_M = 30;
+const VISIT_RADIUS_M = 10;
+const SAVE_INTERVAL_S = 5;
+
+// Octavia E. Butler landing site — Perseverance's touchdown point, sol 0.
+const SPAWN_LON = 77.45088572;
+const SPAWN_LAT = 18.44462715;
+
+const FIXED_DT = 1 / 60;
+
+async function boot(): Promise<void> {
+  const status = (msg: string) => {
+    const el = document.getElementById('loading-status');
+    if (el) el.textContent = msg;
+  };
+
+  const meta = await loadMeta();
+  const field = await Heightfield.load(meta, status);
+  status('building Jezero Crater…');
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
+  document.getElementById('app')!.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(FOG_COLOR);
+  const { sun } = createSky(scene);
+
+  const terrain = new ChunkedTerrain(meta, field);
+  scene.add(terrain.group);
+
+  const rocks = new RockField(field, meta);
+  scene.add(rocks.group);
+
+  const pebbles = new PebbleField(field, meta);
+  scene.add(pebbles.group);
+
+  const roverModel = (await import('./rover/gltfModel')
+    .then((m) => m.loadRoverGlb('/assets/rover/perseverance.glb'))
+    .catch(() => null)) ?? createRoverModel();
+  scene.add(roverModel.root);
+
+  const spawn = lonLatToWorld(meta, SPAWN_LON, SPAWN_LAT);
+  const rover = new RoverController(roverModel, field, meta, spawn.x, spawn.z);
+  const followCam = new FollowCamera(rover, field, renderer.domElement);
+  const input = new Input();
+  const scripted: RoverInput = { throttle: 0, steer: 0 };
+
+  terrain.loadTextures(spawn.x, spawn.z);
+
+  // real mission waypoints + photo browser
+  const waypoints = await loadWaypoints(meta);
+  const markers = new WaypointMarkers(waypoints, field);
+  scene.add(markers.group);
+  const overlay = new PhotoOverlay();
+  const pano = new Panorama(field);
+  let nearby: Waypoint | null = null;
+
+  // mission progress, HUD, minimap, dust
+  const game = new GameState();
+  if (new URLSearchParams(location.search).has('reset')) GameState.reset();
+  await game.loadObjectives(new Set(waypoints.map((w) => w.rmc)));
+  const saved = game.load();
+  if (saved) {
+    rover.teleport(saved.x, saved.z);
+    rover.heading = saved.heading;
+    rover.odometerM = saved.odometerM;
+    for (const rmc of game.visited) markers.markVisited(rmc);
+  }
+  // sync LODs to the actual start position synchronously, while the loading
+  // screen is still up, so the player doesn't watch streamed-in pop-in
+  terrain.primeLods(rover.position.x, rover.position.z);
+  rocks.update(rover.position.x, rover.position.z);
+  pebbles.update(rover.position.x, rover.position.z);
+  const wpByRmc = new Map(waypoints.map((w) => [w.rmc, w]));
+  const hud = new Hud((rmc) => {
+    const w = wpByRmc.get(rmc);
+    return w ? { x: w.x, z: w.z } : null;
+  });
+  const teleportTo = (x: number, z: number): void => {
+    rover.teleport(x, z);
+    followCam.snap();
+    terrain.primeLods(x, z); // one synchronous hitch beats seconds of budgeted LOD pop-in
+    terrain.loadTextures(x, z); // re-prioritize any still-queued texture loads
+    rocks.update(x, z);
+    pebbles.update(x, z);
+    game.save(x, z, rover.heading, rover.odometerM);
+  };
+  const minimap = new Minimap(meta, waypoints, teleportTo);
+  const dust = new DustEmitter();
+  scene.add(dust.points);
+  let saveTimer = 0;
+
+  const prompt = document.createElement('div');
+  prompt.id = 'prompt';
+  prompt.style.cssText =
+    'position:fixed;bottom:9%;left:50%;transform:translateX(-50%);z-index:20;' +
+    'background:rgba(20,14,10,.82);color:#ffc98a;border:1px solid #ffc98a55;border-radius:8px;' +
+    'padding:9px 18px;font:14px system-ui,sans-serif;display:none;';
+  document.body.appendChild(prompt);
+
+  const openPanorama = async (wp: Waypoint): Promise<boolean> => {
+    if (pano.isOpen) return true;
+    input.enabled = false;
+    const ok = await pano.open(wp, () => (input.enabled = true));
+    if (!ok) {
+      input.enabled = true;
+      hud.showToast('No positioned photos at this stop', 'press E for the photo browser');
+    }
+    return ok;
+  };
+
+  input.onKey('e', () => {
+    if (overlay.isOpen || pano.isOpen || !nearby) return;
+    const wp = nearby;
+    input.enabled = false;
+    overlay.open(wp, () => (input.enabled = true), () => void openPanorama(wp));
+  });
+
+  input.onKey('f', () => {
+    if (!overlay.isOpen && !pano.isOpen && nearby) void openPanorama(nearby);
+  });
+
+  // fps tracking for the test hooks
+  let fps = 60;
+  let lastFrame = performance.now();
+
+  installTestHooks(rover, field, renderer, scripted, () => fps, () =>
+    waypoints.map((w) => ({ rmc: w.rmc, sol: w.sol, x: w.x, z: w.z, note: w.note })),
+  () => ({
+    points: game.points,
+    sol: game.sol,
+    visited: game.visited.size,
+    objective: game.currentObjective?.name ?? null,
+  }), {
+    pano: () => ({ open: pano.isOpen, frames: pano.frames(), lookAz: pano.look().azDeg, lookEl: pano.look().elDeg, fov: 0 }),
+    openPano: (rmc) => {
+      const wp = rmc ? wpByRmc.get(rmc) : nearby ?? undefined;
+      return wp ? openPanorama(wp) : Promise.resolve(false);
+    },
+    closePano: () => pano.close(),
+    setPanoLook: (azDeg, elDeg) => pano.setLook(azDeg, elDeg),
+  });
+
+  addEventListener('resize', () => {
+    renderer.setSize(innerWidth, innerHeight);
+    followCam.resize();
+    pano.resize();
+  });
+
+  const sunDir = sun.position.clone().normalize();
+  let accumulator = 0;
+  let last = performance.now();
+
+  renderer.setAnimationLoop(() => {
+    const now = performance.now();
+    fps += (1000 / Math.max(1, now - lastFrame) - fps) * 0.05;
+    lastFrame = now;
+    accumulator += Math.min(0.25, (now - last) / 1000);
+    last = now;
+
+    while (accumulator >= FIXED_DT) {
+      rover.input.throttle = THREE.MathUtils.clamp(input.throttle + scripted.throttle, -1, 1);
+      rover.input.steer = THREE.MathUtils.clamp(input.steer + scripted.steer, -1, 1);
+      rover.update(FIXED_DT);
+      followCam.update(FIXED_DT);
+      accumulator -= FIXED_DT;
+    }
+
+    terrain.update(rover.position.x, rover.position.z);
+    rocks.update(rover.position.x, rover.position.z);
+    pebbles.update(rover.position.x, rover.position.z);
+    markers.update(now / 1000, rover.position.x, rover.position.z);
+    dust.update(FIXED_DT, rover.position, rover.heading, rover.speed);
+
+    nearby = nearestWaypoint(waypoints, rover.position.x, rover.position.z, PHOTO_RADIUS_M);
+    if (nearby && !overlay.isOpen && !pano.isOpen) {
+      const label = nearby.note || `waypoint ${nearby.rmc}`;
+      prompt.innerHTML = `<b>E</b> photos · <b>F</b> panorama — Perseverance's sol ${nearby.sol} stop <span style="opacity:.65">(${label})</span>`;
+      prompt.style.display = 'block';
+    } else {
+      prompt.style.display = 'none';
+    }
+
+    // first-visit awards — every unvisited waypoint inside the radius
+    for (const w of waypoints) {
+      const d2 = (w.x - rover.position.x) ** 2 + (w.z - rover.position.z) ** 2;
+      if (d2 > VISIT_RADIUS_M * VISIT_RADIUS_M || game.visited.has(w.rmc)) continue;
+      const res = game.visit(w);
+      if (!res.first) continue;
+      markers.markVisited(w.rmc);
+      if (res.objective) {
+        hud.showToast(`⭐ ${res.objective.name} — +${res.gained} science pts`, res.objective.blurb);
+      } else {
+        hud.showToast(`Waypoint sol ${w.sol} — +${res.gained} science pts`, 'press E to see what Perseverance photographed here');
+      }
+      game.save(rover.position.x, rover.position.z, rover.heading, rover.odometerM);
+    }
+
+    hud.update(game, rover.position.x, rover.position.z, rover.heading, rover.odometerM,
+      nearby?.distTotalM ?? null);
+    minimap.draw(rover.position.x, rover.position.z, rover.heading, game);
+
+    saveTimer += FIXED_DT;
+    if (saveTimer > SAVE_INTERVAL_S) {
+      saveTimer = 0;
+      game.save(rover.position.x, rover.position.z, rover.heading, rover.odometerM);
+    }
+
+    // keep the sun's shadow box centered on the rover
+    sun.position.copy(rover.position).addScaledVector(sunDir, 1200);
+    sun.target.position.copy(rover.position);
+
+    if (pano.isOpen) pano.render(renderer, scene);
+    else renderer.render(scene, followCam.camera);
+  });
+
+  document.getElementById('loading')?.classList.add('hidden');
+  if (!new URLSearchParams(location.search).has('test')) {
+    input.enabled = false;
+    showStartScreen(() => (input.enabled = true));
+  }
+}
+
+boot().catch((err) => {
+  console.error(err);
+  const el = document.getElementById('loading-status');
+  if (el) el.textContent = `failed to load: ${err.message ?? err}`;
+});
