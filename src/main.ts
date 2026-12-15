@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { loadMeta, lonLatToWorld } from './world/coords';
 import { createSky, FOG_COLOR } from './world/sky';
+import { RenderPipeline } from './render/pipeline';
+import { loadQuality, nextQuality, switchQuality } from './settings';
+import { WheelTracks } from './rover/tracks';
 import { Heightfield } from './terrain/heightfield';
 import { ChunkedTerrain } from './terrain/chunkedTerrain';
 import { RockField } from './terrain/rocks';
@@ -40,18 +43,17 @@ async function boot(): Promise<void> {
   const field = await Heightfield.load(meta, status);
   status('building Jezero Crater…');
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const quality = loadQuality();
+  // antialiasing happens on the multisampled HDR target inside the pipeline
+  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, quality.pixelRatioCap));
   renderer.setSize(innerWidth, innerHeight);
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
   document.getElementById('app')!.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(FOG_COLOR);
-  const { sun } = createSky(scene);
 
   const terrain = new ChunkedTerrain(meta, field);
   scene.add(terrain.group);
@@ -70,6 +72,10 @@ async function boot(): Promise<void> {
   const spawn = lonLatToWorld(meta, SPAWN_LON, SPAWN_LAT);
   const rover = new RoverController(roverModel, field, meta, spawn.x, spawn.z);
   const followCam = new FollowCamera(rover, field, renderer.domElement);
+  const lighting = createSky(scene, renderer, followCam.camera, quality);
+  const pipeline = new RenderPipeline(renderer, scene, followCam.camera, quality);
+  const tracks = quality.tracks ? new WheelTracks(field) : null;
+  if (tracks) scene.add(tracks.mesh);
   const input = new Input();
   const scripted: RoverInput = { throttle: 0, steer: 0 };
 
@@ -99,6 +105,14 @@ async function boot(): Promise<void> {
   terrain.primeLods(rover.position.x, rover.position.z);
   rocks.update(rover.position.x, rover.position.z);
   pebbles.update(rover.position.x, rover.position.z);
+  // every lit material has to know about the shadow cascades
+  scene.traverse((o) => {
+    const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+    if (!mat) return;
+    for (const m of Array.isArray(mat) ? mat : [mat]) {
+      if ((m as THREE.MeshStandardMaterial).isMeshStandardMaterial) lighting.setupMaterial(m);
+    }
+  });
   const wpByRmc = new Map(waypoints.map((w) => [w.rmc, w]));
   const hud = new Hud((rmc) => {
     const w = wpByRmc.get(rmc);
@@ -106,6 +120,7 @@ async function boot(): Promise<void> {
   });
   const teleportTo = (x: number, z: number): void => {
     rover.teleport(x, z);
+    tracks?.lift();
     followCam.snap();
     terrain.primeLods(x, z); // one synchronous hitch beats seconds of budgeted LOD pop-in
     terrain.loadTextures(x, z); // re-prioritize any still-queued texture loads
@@ -144,6 +159,12 @@ async function boot(): Promise<void> {
     overlay.open(wp, () => (input.enabled = true), () => void openPanorama(wp));
   });
 
+  input.onKey('g', () => {
+    if (overlay.isOpen || pano.isOpen) return;
+    game.save(rover.position.x, rover.position.z, rover.heading, rover.odometerM);
+    switchQuality(nextQuality(quality.name));
+  });
+
   input.onKey('f', () => {
     if (!overlay.isOpen && !pano.isOpen && nearby) void openPanorama(nearby);
   });
@@ -152,7 +173,7 @@ async function boot(): Promise<void> {
   let fps = 60;
   let lastFrame = performance.now();
 
-  installTestHooks(rover, field, renderer, scripted, () => fps, () =>
+  installTestHooks(rover, field, renderer, scripted, () => fps, quality.name, () =>
     waypoints.map((w) => ({ rmc: w.rmc, sol: w.sol, x: w.x, z: w.z, note: w.note })),
   () => ({
     points: game.points,
@@ -170,12 +191,11 @@ async function boot(): Promise<void> {
   });
 
   addEventListener('resize', () => {
-    renderer.setSize(innerWidth, innerHeight);
     followCam.resize();
+    pipeline.setSize(innerWidth, innerHeight);
     pano.resize();
   });
 
-  const sunDir = sun.position.clone().normalize();
   let accumulator = 0;
   let last = performance.now();
 
@@ -199,6 +219,7 @@ async function boot(): Promise<void> {
     pebbles.update(rover.position.x, rover.position.z);
     markers.update(now / 1000, rover.position.x, rover.position.z);
     dust.update(FIXED_DT, rover.position, rover.heading, rover.speed);
+    tracks?.update(rover.position.x, rover.position.z, rover.heading);
 
     nearby = nearestWaypoint(waypoints, rover.position.x, rover.position.z, PHOTO_RADIUS_M);
     if (nearby && !overlay.isOpen && !pano.isOpen) {
@@ -234,18 +255,17 @@ async function boot(): Promise<void> {
       game.save(rover.position.x, rover.position.z, rover.heading, rover.odometerM);
     }
 
-    // keep the sun's shadow box centered on the rover
-    sun.position.copy(rover.position).addScaledVector(sunDir, 1200);
-    sun.target.position.copy(rover.position);
-
-    if (pano.isOpen) pano.render(renderer, scene);
-    else renderer.render(scene, followCam.camera);
+    const cam = pano.isOpen ? pano.camera : followCam.camera;
+    lighting.update(cam, rover.position);
+    pano.update();
+    pipeline.render(cam);
+    pano.renderOverlay();
   });
 
   document.getElementById('loading')?.classList.add('hidden');
   if (!new URLSearchParams(location.search).has('test')) {
     input.enabled = false;
-    showStartScreen(() => (input.enabled = true));
+    showStartScreen(quality.name, () => (input.enabled = true));
   }
 }
 

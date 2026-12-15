@@ -85,7 +85,7 @@ function subframeArea(p: RawPhoto): number {
 
 export class Panorama {
   private readonly field: Heightfield;
-  private readonly camera: THREE.PerspectiveCamera;
+  readonly camera: THREE.PerspectiveCamera;
 
   // Lazily created on first open(), then cached across opens/closes.
   private css3d: CSS3DRenderer | null = null;
@@ -214,13 +214,17 @@ export class Panorama {
     cb?.();
   }
 
-  render(renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
-    if (!this._isOpen || !this.css3d || !this.cssScene) return;
-
+  /** Aim the camera; call before the scene is rendered with `camera`. */
+  update(): void {
+    if (!this._isOpen) return;
     const forward = lookDir(this.az, this.el);
     this.camera.lookAt(this.eye.x + forward.x, this.eye.y + forward.y, this.eye.z + forward.z);
+  }
 
-    renderer.render(scene, this.camera);
+  /** Draw the photo frames over the already-rendered scene. */
+  renderOverlay(): void {
+    if (!this._isOpen || !this.css3d || !this.cssScene) return;
+    const forward = lookDir(this.az, this.el);
     this.css3d.render(this.cssScene, this.camera);
 
     const now = performance.now();

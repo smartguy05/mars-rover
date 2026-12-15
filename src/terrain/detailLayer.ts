@@ -161,7 +161,7 @@ const detailNormalScaleUniform = { value: 1.0 };
  * no-map, three's stock cache param already splits those).
  */
 export function applyTerrainDetail(material: THREE.MeshStandardMaterial): void {
-  material.customProgramCacheKey = () => 'terrain-detail-v2';
+  material.customProgramCacheKey = () => 'terrain-detail-v3';
   material.onBeforeCompile = (shader) => {
     shader.uniforms.detailMap = detailMapUniform;
     shader.uniforms.detailNormalScale = detailNormalScaleUniform;
@@ -188,6 +188,9 @@ export function applyTerrainDetail(material: THREE.MeshStandardMaterial): void {
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
+// the orbital mosaic bakes in its own (hard, near-black) shading; lift it so
+// shaded ground still carries colour and the engine's sun does the modelling
+diffuseColor.rgb = pow( diffuseColor.rgb, vec3( 0.82 ) );
 float dDist = length( vViewPosition );
 float dFade = 1.0 - smoothstep( 30.0, 120.0, dDist );
 float dFadeFine = 1.0 - smoothstep( 12.0, 45.0, dDist );

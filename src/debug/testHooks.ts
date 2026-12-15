@@ -12,7 +12,7 @@ export interface MarsTestHooks {
   heightAt: (x: number, z: number) => number;
   teleport: (x: number, z: number) => void;
   setInput: (input: Partial<RoverInput>) => void;
-  stats: () => { fps: number; drawCalls: number; triangles: number };
+  stats: () => { fps: number; drawCalls: number; triangles: number; quality: string };
   waypoints: () => { rmc: string; sol: number; x: number; z: number; note: string }[];
   game: () => { points: number; sol: number; visited: number; objective: string | null };
   wheelAngles: () => number[];
@@ -34,6 +34,7 @@ export function installTestHooks(
   renderer: THREE.WebGLRenderer,
   scriptedInput: RoverInput,
   getFps: () => number,
+  quality: string,
   getWaypoints: () => { rmc: string; sol: number; x: number; z: number; note: string }[],
   getGame: () => { points: number; sol: number; visited: number; objective: string | null },
   panoApi: {
@@ -60,6 +61,7 @@ export function installTestHooks(
       fps: getFps(),
       drawCalls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
+      quality,
     }),
     waypoints: getWaypoints,
     game: getGame,
