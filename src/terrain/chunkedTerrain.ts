@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { TerrainMeta } from '../world/coords';
 import type { Heightfield } from './heightfield';
 import { applyTerrainDetail } from './detailLayer';
+import type { SurfaceProfile } from '../bodies/types';
 
 // The playable region as a grid of 256 m chunks. Each chunk is one mesh whose
 // geometry is rebuilt at 3 discrete LODs (by distance to the rover) with a
@@ -10,7 +11,6 @@ import { applyTerrainDetail } from './detailLayer';
 
 const LOD_STEP_M = [1, 4, 16]; // vertex spacing per LOD
 const LOD_SKIRT_M = [3, 10, 30];
-const LOD_DIST_M = [512, 1536]; // < → LOD0, < → LOD1, else LOD2
 // Rebuild budget per frame, weighted by cost: a LOD0 rebuild (257² grid,
 // 67,077 verts with skirt) costs ~8-15 ms and counts double, so at most one
 // LOD0 rebuild lands per frame, or two cheaper LOD1/LOD2 rebuilds.
@@ -37,10 +37,16 @@ export class ChunkedTerrain {
   private texQueue: Chunk[] = [];
   private texLoading = 0;
   private readonly texLoader = new THREE.TextureLoader();
+  /** < [0] → LOD0, < [1] → LOD1, else LOD2 (the body's view profile) */
+  private readonly lodDistM: [number, number];
+  private readonly tileUrl: (cx: number, cy: number) => string;
 
-  constructor(meta: TerrainMeta, field: Heightfield) {
+  /** `tileUrl` gives the imagery tile of chunk (cx, cy). */
+  constructor(meta: TerrainMeta, field: Heightfield, surface: SurfaceProfile, tileUrl: (cx: number, cy: number) => string) {
     this.meta = meta;
     this.field = field;
+    this.lodDistM = surface.view.lodDistM;
+    this.tileUrl = tileUrl;
 
     for (let cy = 0; cy < meta.chunks_y; cy++) {
       for (let cx = 0; cx < meta.chunks_x; cx++) {
@@ -49,9 +55,9 @@ export class ChunkedTerrain {
           roughness: 1,
           metalness: 0,
         });
-        // flat Mars tone until the real imagery tile arrives
-        material.color.set(0xa97c5a);
-        applyTerrainDetail(material);
+        // flat body tone until the real imagery tile arrives
+        material.color.set(surface.terrain.placeholderColor);
+        applyTerrainDetail(material, surface.terrain, surface.sunDir);
         const mesh = new THREE.Mesh(this.buildGeometry(cx, cy, 2), material);
         mesh.receiveShadow = true;
         this.group.add(mesh);
@@ -90,7 +96,7 @@ export class ChunkedTerrain {
     chunk.texRequested = true;
     this.texLoading++;
     this.texLoader.load(
-      `/assets/terrain/tex/${chunk.cx}_${chunk.cy}.webp`,
+      this.tileUrl(chunk.cx, chunk.cy),
       (tex) => {
         tex.colorSpace = THREE.SRGBColorSpace;
         tex.anisotropy = 16; // clamped to the GPU max at upload
@@ -141,7 +147,7 @@ export class ChunkedTerrain {
 
   private desiredLod(chunk: Chunk, focusX: number, focusZ: number): number {
     const d = Math.hypot(chunk.centerX - focusX, chunk.centerZ - focusZ);
-    return d < LOD_DIST_M[0] ? 0 : d < LOD_DIST_M[1] ? 1 : 2;
+    return d < this.lodDistM[0] ? 0 : d < this.lodDistM[1] ? 1 : 2;
   }
 
   private buildGeometry(cx: number, cy: number, lod: number): THREE.BufferGeometry {

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CSS3DRenderer, CSS3DObject } from 'three/examples/jsm/renderers/CSS3DRenderer.js';
 import type { Heightfield } from '../terrain/heightfield';
 import type { Waypoint } from './waypoints';
-import { fetchWaypointPhotos, type PhotoResult, type RawPhoto } from './photosApi';
+import type { PhotoProvider, PhotoResult, RawPhoto } from './photoProvider';
 
 // First-person panorama at a waypoint. Two modes:
 //
@@ -10,7 +10,7 @@ import { fetchWaypointPhotos, type PhotoResult, type RawPhoto } from './photosAp
 //    tiles offline into one equirectangular image, filling everything the
 //    photos don't cover (sky, the ground under the rover, gaps) with a
 //    colour-matched render of the game world from the same spot. The result
-//    is self-hosted under /assets/pano/, so it is an ordinary WebGL texture on
+//    is self-hosted under /missions/<id>/pano/, so it is an ordinary WebGL texture on
 //    a sphere — the CORS restriction on NASA's image host doesn't apply.
 //    Layout: u = compass azimuth / 360 (north at u = 0), v = (90 - el) / 180,
 //    split into an east half (_e, azimuth 0-180) and a west half (_w).
@@ -136,6 +136,8 @@ function subframeArea(p: RawPhoto): number {
 
 export class Panorama {
   private readonly field: Heightfield;
+  private readonly provider: PhotoProvider;
+  private readonly panoImageUrl: (rmc: string, half: 'e' | 'w') => string;
   readonly camera: THREE.PerspectiveCamera;
 
   // Lazily created on first open(), then cached across opens/closes.
@@ -177,15 +179,26 @@ export class Panorama {
     return this._isOpen;
   }
 
-  constructor(field: Heightfield) {
+  /**
+   * `panoIndexUrl` is the mission's panos.json; `panoImageUrl` gives the URL of
+   * one baked half ('e' or 'w') of a stop's panorama.
+   */
+  constructor(
+    field: Heightfield,
+    provider: PhotoProvider,
+    panoIndexUrl: string,
+    panoImageUrl: (rmc: string, half: 'e' | 'w') => string,
+  ) {
     this.field = field;
+    this.provider = provider;
+    this.panoImageUrl = panoImageUrl;
     this.camera = new THREE.PerspectiveCamera(DEFAULT_FOV, window.innerWidth / window.innerHeight, 0.1, 12000);
 
     const style = document.createElement('style');
     style.textContent = CSS;
     document.head.appendChild(style);
 
-    fetch('/data/panos.json')
+    fetch(panoIndexUrl)
       .then((r) => (r.ok ? r.json() : {}))
       .then((j) => (this.bakedIndex = j))
       .catch(() => {});
@@ -206,7 +219,7 @@ export class Panorama {
 
     let result: PhotoResult;
     try {
-      result = await fetchWaypointPhotos(wp);
+      result = await this.provider.photosFor(wp);
     } catch {
       return false;
     }
@@ -264,7 +277,7 @@ export class Panorama {
     let textures: THREE.Texture[];
     try {
       textures = await Promise.all(
-        ['e', 'w'].map((half) => loader.loadAsync(`/assets/pano/${wp.rmc}_${half}.webp`)),
+        (['e', 'w'] as const).map((half) => loader.loadAsync(this.panoImageUrl(wp.rmc, half))),
       );
     } catch {
       return false;

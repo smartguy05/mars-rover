@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { loadMeta, lonLatToWorld } from './world/coords';
-import { createSky, FOG_COLOR } from './world/sky';
+import type { Mission } from './mission/config';
+import { loadBody } from './bodies';
+import { createPhotoProvider } from './waypoints/photoProvider';
 import { RenderPipeline } from './render/pipeline';
 import { loadQuality, nextQuality, switchQuality } from './settings';
 import { WheelTracks } from './rover/tracks';
@@ -28,21 +30,23 @@ const PHOTO_RADIUS_M = 30;
 const VISIT_RADIUS_M = 10;
 const SAVE_INTERVAL_S = 5;
 
-// Octavia E. Butler landing site — Perseverance's touchdown point, sol 0.
-const SPAWN_LON = 77.45088572;
-const SPAWN_LAT = 18.44462715;
-
 const FIXED_DT = 1 / 60;
 
-async function boot(): Promise<void> {
+/** Starts the game for one mission (entry.ts loads this module and the mission config). */
+export async function boot(mission: Mission): Promise<void> {
   const status = (msg: string) => {
     const el = document.getElementById('loading-status');
     if (el) el.textContent = msg;
   };
 
-  const meta = await loadMeta();
-  const field = await Heightfield.load(meta, status);
-  status('building Jezero Crater…');
+  const [meta, body, photos] = await Promise.all([
+    loadMeta(mission.asset('terrain/meta.json')),
+    loadBody(mission.body),
+    createPhotoProvider(mission.photos),
+  ]);
+  const field = await Heightfield.load(meta, mission.asset('terrain/height_full.png'), status);
+  status(`building ${mission.title}…`);
+  const surface = body.surface;
 
   const quality = loadQuality();
   // antialiasing happens on the multisampled HDR target inside the pipeline
@@ -54,27 +58,27 @@ async function boot(): Promise<void> {
   document.getElementById('app')!.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(FOG_COLOR);
 
-  const terrain = new ChunkedTerrain(meta, field);
+  const terrain = new ChunkedTerrain(meta, field, surface, (cx, cy) => mission.asset(`terrain/tex/${cx}_${cy}.webp`));
   scene.add(terrain.group);
 
-  const rocks = new RockField(field, meta);
+  const rocks = new RockField(field, meta, surface.rocks);
   scene.add(rocks.group);
 
-  const pebbles = new PebbleField(field, meta);
+  const pebbles = new PebbleField(field, meta, surface.rocks);
   scene.add(pebbles.group);
 
+  // vehicles are shared between missions
   const roverModel = (await import('./rover/gltfModel')
-    .then((m) => m.loadRoverGlb('/assets/rover/perseverance.glb'))
+    .then((m) => m.loadRoverGlb(`/vehicles/${mission.vehicle}.glb`))
     .catch(() => null)) ?? createRoverModel();
   scene.add(roverModel.root);
 
-  const spawn = lonLatToWorld(meta, SPAWN_LON, SPAWN_LAT);
+  const spawn = lonLatToWorld(meta, mission.spawn.lon, mission.spawn.lat);
   const rover = new RoverController(roverModel, field, meta, spawn.x, spawn.z);
   const followCam = new FollowCamera(rover, field, renderer.domElement);
-  const lighting = createSky(scene, renderer, followCam.camera, quality);
-  const pipeline = new RenderPipeline(renderer, scene, followCam.camera, quality);
+  const { lighting } = body.createEnvironment(scene, renderer, followCam.camera, quality, mission);
+  const pipeline = new RenderPipeline(renderer, scene, followCam.camera, quality, surface.gradeGlsl);
   const tracks = quality.tracks ? new WheelTracks(field) : null;
   if (tracks) scene.add(tracks.mesh);
   const input = new Input();
@@ -83,17 +87,19 @@ async function boot(): Promise<void> {
   terrain.loadTextures(spawn.x, spawn.z);
 
   // real mission waypoints + photo browser
-  const waypoints = await loadWaypoints(meta);
+  const waypoints = await loadWaypoints(meta, mission.asset('data/waypoints.json'));
   const markers = new WaypointMarkers(waypoints, field);
   scene.add(markers.group);
-  const overlay = new PhotoOverlay();
-  const pano = new Panorama(field);
+  const overlay = new PhotoOverlay(photos);
+  const pano = new Panorama(field, photos, mission.asset('data/panos.json'), (rmc, half) =>
+    mission.asset(`pano/${rmc}_${half}.webp`),
+  );
   let nearby: Waypoint | null = null;
 
   // mission progress, HUD, minimap, dust
-  const game = new GameState();
-  if (new URLSearchParams(location.search).has('reset')) GameState.reset();
-  await game.loadObjectives(new Set(waypoints.map((w) => w.rmc)));
+  const game = new GameState(mission.saveKey, mission.time.start);
+  if (new URLSearchParams(location.search).has('reset')) GameState.reset(mission.saveKey);
+  await game.loadObjectives(mission.asset('data/objectives.json'), new Set(waypoints.map((w) => w.rmc)));
   const saved = game.load();
   if (saved) {
     rover.teleport(saved.x, saved.z);
@@ -129,8 +135,13 @@ async function boot(): Promise<void> {
     pebbles.update(x, z);
     game.save(x, z, rover.heading, rover.odometerM);
   };
-  const minimap = new Minimap(meta, waypoints, teleportTo);
-  const dust = new DustEmitter();
+  const minimap = new Minimap(
+    meta,
+    waypoints,
+    { heightMini: mission.asset('terrain/height_mini.png'), traverse: mission.asset('data/traverse.json') },
+    teleportTo,
+  );
+  const dust = new DustEmitter(surface.dust);
   scene.add(dust.points);
   let saveTimer = 0;
 
@@ -202,6 +213,7 @@ async function boot(): Promise<void> {
       hide: [markers.group, dust.points, ...(tracks ? [tracks.mesh] : [])],
       roverRoot: roverModel.root,
       skyAlpha: lighting.skyAlpha,
+      gradeGlsl: surface.gradeGlsl,
     }),
   });
 
@@ -284,12 +296,6 @@ async function boot(): Promise<void> {
   document.getElementById('loading')?.classList.add('hidden');
   if (!new URLSearchParams(location.search).has('test')) {
     input.enabled = false;
-    showStartScreen(quality.name, () => (input.enabled = true));
+    showStartScreen(quality.name, mission.start, () => (input.enabled = true));
   }
 }
-
-boot().catch((err) => {
-  console.error(err);
-  const el = document.getElementById('loading-status');
-  if (el) el.textContent = `failed to load: ${err.message ?? err}`;
-});

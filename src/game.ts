@@ -1,11 +1,12 @@
 import type { Waypoint } from './waypoints/waypoints';
 
 // Mission-progress state: science points, visited waypoints, sol counter.
-// Persisted to localStorage. The sol counter starts at landing (13) and
-// advances to the highest sol whose waypoint you've reached — driving the
-// route "replays" the mission timeline.
+// Persisted to localStorage under the mission's save key (Jezero keeps the
+// original "mars-save-v1" so saves from before missions existed still load).
+// The sol counter starts at the mission's start value (landing, sol 13, for
+// Jezero) and advances to the highest sol whose waypoint you've reached —
+// driving the route "replays" the mission timeline.
 
-const SAVE_KEY = 'mars-save-v1';
 const POINTS_WAYPOINT = 10;
 const POINTS_OBJECTIVE = 50;
 
@@ -30,12 +31,18 @@ interface SaveData {
 export class GameState {
   readonly visited = new Set<string>();
   points = 0;
-  sol = 13;
+  sol: number;
   objectives: Objective[] = [];
   private objectiveByRmc = new Map<string, Objective>();
+  private readonly saveKey: string;
 
-  async loadObjectives(inRegion: Set<string>): Promise<void> {
-    const res = await fetch('/data/objectives.json');
+  constructor(saveKey: string, startSol: number) {
+    this.saveKey = saveKey;
+    this.sol = startSol;
+  }
+
+  async loadObjectives(url: string, inRegion: Set<string>): Promise<void> {
+    const res = await fetch(url);
     if (!res.ok) return; // objectives are optional
     const data = await res.json();
     this.objectives = (data.objectives as Objective[]).filter((o) => inRegion.has(o.rmc));
@@ -69,7 +76,7 @@ export class GameState {
       odometerM,
     };
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+      localStorage.setItem(this.saveKey, JSON.stringify(data));
     } catch {
       /* storage may be unavailable; the game plays fine without saves */
     }
@@ -78,7 +85,7 @@ export class GameState {
   /** Restores progress; returns saved pose if any. */
   load(): { x: number; z: number; heading: number; odometerM: number } | null {
     try {
-      const raw = localStorage.getItem(SAVE_KEY);
+      const raw = localStorage.getItem(this.saveKey);
       if (!raw) return null;
       const data = JSON.parse(raw) as SaveData;
       for (const rmc of data.visited) this.visited.add(rmc);
@@ -90,7 +97,7 @@ export class GameState {
     }
   }
 
-  static reset(): void {
-    localStorage.removeItem(SAVE_KEY);
+  static reset(saveKey: string): void {
+    localStorage.removeItem(saveKey);
   }
 }

@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { TerrainMeta } from '../world/coords';
 import { inBounds } from '../world/coords';
 import type { Heightfield } from './heightfield';
-import { buildRockGeometry, createRockMaterial, rockColor } from './rockMaterial';
+import { buildRockGeometry, createRockMaterial, rockColor, rockPalette, type RockPalette } from './rockMaterial';
+import type { RockProfile } from '../bodies/types';
 
 // Instanced pebble scattering: dense close-range grit (3-9 cm) that gives the
 // near field real geometric parallax the 25 cm/px ground texture can't
@@ -37,7 +38,6 @@ import { buildRockGeometry, createRockMaterial, rockColor } from './rockMaterial
 // in/out.
 
 const CELL_M = 16;
-const MAX_DENSITY = 1.2; // pebbles / m^2 at patch = 1 (mean effective density ~0.5 after patch biasing)
 const POOL_CAPACITY = 2048; // per variant
 const VARIANT_COUNT = 3;
 const REBUILD_RADIUS_M = 40;
@@ -87,8 +87,6 @@ function valueNoise2D(x: number, y: number): number {
 // chiselled shapes and smooth normals stop them reading as identical beads.
 const geometries: THREE.BufferGeometry[] = [17, 53, 97].map((seed) => buildRockGeometry({ detail: 0, seed, cuts: 4 }));
 
-const material = createRockMaterial({ grain: false, dust: 0.45 });
-
 export class PebbleField {
   readonly group = new THREE.Group();
   private readonly field: Heightfield;
@@ -102,10 +100,16 @@ export class PebbleField {
   private readonly yawQuat = new THREE.Quaternion();
   private readonly tumbleQuat = new THREE.Quaternion();
   private readonly tumbleAxis = new THREE.Vector3();
+  /** pebbles / m^2 at patch = 1 */
+  private readonly maxDensity: number;
+  private readonly palette: RockPalette;
 
-  constructor(field: Heightfield, meta: TerrainMeta) {
+  constructor(field: Heightfield, meta: TerrainMeta, profile: RockProfile) {
     this.field = field;
     this.meta = meta;
+    this.maxDensity = profile.pebbleDensity;
+    this.palette = rockPalette(profile.palette);
+    const material = createRockMaterial({ dustColor: profile.dustColor, grain: false, dust: 0.45 });
     this.meshes = geometries.map((geo) => {
       const mesh = new THREE.InstancedMesh(geo, material, POOL_CAPACITY);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -188,7 +192,7 @@ export class PebbleField {
     // octave so pebbles also show local drift patches at a finer scale than
     // the rock clustering.
     const patch = THREE.MathUtils.clamp(n300 * 1.6 - 0.45, 0, 1) * (0.4 + 0.6 * n45);
-    const count = Math.round(CELL_M * CELL_M * MAX_DENSITY * patch);
+    const count = Math.round(CELL_M * CELL_M * this.maxDensity * patch);
     if (count <= 0) return;
 
     const rng = mulberry32(hash2(cx, cz));
@@ -238,7 +242,7 @@ export class PebbleField {
       const slot = counts[variant]++;
       const mesh = this.meshes[variant];
       mesh.setMatrixAt(slot, this.dummy.matrix);
-      rockColor(this.tintColor, (tintRoll * 7.31) % 1, tintRoll);
+      rockColor(this.tintColor, this.palette, (tintRoll * 7.31) % 1, tintRoll);
       mesh.setColorAt(slot, this.tintColor);
     }
   }

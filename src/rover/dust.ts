@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { DustProfile } from '../bodies/types';
 
 // Wheel-dust puffs: a small recycled pool of soft sprites kicked up behind
 // the rover while it drives.
@@ -13,7 +14,7 @@ export class DustEmitter {
   private readonly geo: THREE.BufferGeometry;
   private cursor = 0;
 
-  constructor() {
+  constructor(profile: DustProfile) {
     this.positions = new Float32Array(COUNT * 3).fill(-9999);
     this.velocities = new Float32Array(COUNT * 3);
     this.life = new Float32Array(COUNT);
@@ -21,7 +22,7 @@ export class DustEmitter {
     this.geo.setAttribute('position', new THREE.BufferAttribute(this.positions, 3));
     const mat = new THREE.PointsMaterial({
       map: makePuffTexture(),
-      color: 0xc9a273,
+      color: profile.color,
       size: 1.1,
       transparent: true,
       opacity: 0.28,

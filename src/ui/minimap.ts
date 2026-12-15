@@ -19,8 +19,16 @@ export class Minimap {
   private readonly waypoints: Waypoint[];
   private clickFx: { x: number; z: number; t: number } | null = null;
 
-  constructor(meta: TerrainMeta, waypoints: Waypoint[], onTeleport: (x: number, z: number) => void) {
+  private readonly urls: { heightMini: string; traverse: string };
+
+  constructor(
+    meta: TerrainMeta,
+    waypoints: Waypoint[],
+    urls: { heightMini: string; traverse: string },
+    onTeleport: (x: number, z: number) => void,
+  ) {
     this.meta = meta;
+    this.urls = urls;
     this.waypoints = waypoints;
     this.sx = SIZE / meta.width_m;
     this.sy = (SIZE * (meta.height_m / meta.width_m)) / meta.height_m;
@@ -54,7 +62,7 @@ export class Minimap {
     const ctx = this.base.getContext('2d')!;
     // elevation underlay
     const img = new Image();
-    img.src = '/assets/terrain/height_mini.png';
+    img.src = this.urls.heightMini;
     await img.decode().catch(() => undefined);
     ctx.filter = 'sepia(1) saturate(1.6) brightness(.75)';
     ctx.drawImage(img, 0, 0, this.base.width, this.base.height);
@@ -62,7 +70,7 @@ export class Minimap {
 
     // the real traverse line
     try {
-      const res = await fetch('/data/traverse.json');
+      const res = await fetch(this.urls.traverse);
       const traverse = await res.json();
       ctx.strokeStyle = 'rgba(255,201,138,.85)';
       ctx.lineWidth = 1.4;

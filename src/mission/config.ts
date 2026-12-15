@@ -1,0 +1,72 @@
+// A mission is one playable site: its terrain, stops, photos and save slot all
+// live under /missions/<id>/, described by /missions/<id>/mission.json. Nothing
+// else in the game reads a fixed asset path — everything goes through
+// `mission.asset()` (mission files) or the shared folders (/vehicles/, /assets/).
+//
+// This module must stay free of Three.js: the landing page imports its types.
+
+export type BodyId = 'mars' | 'moon';
+export type PhotoProviderId = 'mars-raw-api' | 'static';
+
+export interface MissionConfig {
+  id: string;
+  title: string;
+  body: BodyId;
+  /** Where a fresh game starts (degrees on the body's sphere). */
+  spawn: { lon: number; lat: number };
+  /**
+   * Sun direction the orbital imagery was photographed under (compass azimuth,
+   * elevation above the horizon, degrees). The engine's sun must agree with it.
+   */
+  sun: { azimuthDeg: number; elevationDeg: number };
+  /** Vehicle id; the model is /vehicles/<vehicle>.glb. */
+  vehicle: string;
+  /** Mission clock: its unit label (SOL, EVA, …) and its value when a fresh game starts. */
+  time: { unit: string; start: number };
+  photos: PhotoProviderId;
+  /** localStorage key for this mission's progress. */
+  saveKey: string;
+  /** Loading screen (title, first status line) and the browser tab's title. */
+  loading: { title: string; status: string; tab: string };
+  /** Start screen: heading, blurb (HTML) and data credits (HTML). */
+  start: { title: string; blurb: string; credits: string };
+}
+
+export interface Mission extends MissionConfig {
+  /** URL of a file inside this mission's folder, e.g. asset('terrain/meta.json'). */
+  asset: (path: string) => string;
+}
+
+/** One card on the landing page (/missions/index.json). */
+export interface MissionIndexEntry {
+  id: string;
+  title: string;
+  blurb: string;
+  thumbnail: string;
+  /** Approximate download size, e.g. "220 MB". */
+  size: string;
+  body: BodyId;
+}
+
+export const DEFAULT_MISSION = 'jezero';
+
+/** Mission ids are folder names; refuse anything that could escape /missions/. */
+export function isMissionId(id: string): boolean {
+  return /^[a-z0-9][a-z0-9_-]*$/.test(id);
+}
+
+export function missionAsset(id: string, path: string): string {
+  return `/missions/${id}/${path.replace(/^\/+/, '')}`;
+}
+
+export async function loadMission(id: string): Promise<Mission> {
+  if (!isMissionId(id)) throw new Error(`invalid mission id "${id}"`);
+  const res = await fetch(missionAsset(id, 'mission.json'));
+  // a dev/preview server answers a missing file with index.html, not a 404
+  if (!res.ok || !(res.headers.get('content-type') ?? '').includes('json')) {
+    throw new Error(`unknown mission "${id}"`);
+  }
+  const cfg = (await res.json()) as MissionConfig;
+  if (cfg.id !== id) throw new Error(`mission.json id "${cfg.id}" does not match folder "${id}"`);
+  return { ...cfg, asset: (path) => missionAsset(id, path) };
+}

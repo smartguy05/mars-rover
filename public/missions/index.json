@@ -1,0 +1,12 @@
+{
+  "missions": [
+    {
+      "id": "jezero",
+      "title": "Jezero Crater",
+      "blurb": "Drive Perseverance across 4.6 × 3.1 km of Jezero Crater, Mars, from the Octavia E. Butler landing site toward the delta, and browse the photos it took at each real stop.",
+      "thumbnail": "/missions/thumbs/jezero.webp",
+      "size": "42 MB",
+      "body": "mars"
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+import type { PhotoProviderId } from '../mission/config';
+import type { Waypoint } from './waypoints';
+
+// Where a mission's stop photos come from. The photo browser (photoOverlay.ts)
+// and the live panorama fallback (panorama.ts) only talk to this interface.
+//   mars-raw-api: NASA's Perseverance raw-images API, queried live (photosApi.ts).
+//                 Its image binaries have no CORS headers: DOM <img> only.
+//   static:       a self-hosted data/photos.json per mission (not built yet).
+
+export interface RawPhoto {
+  imageid: string;
+  sol: number;
+  site: number;
+  drive: string;
+  instrument: string;
+  dateTakenUtc: string;
+  small: string; // ~320px
+  medium: string; // ~800px
+  large: string; // ~1200px
+  fullRes: string;
+  pointing?: PhotoPointing;
+}
+
+// Site frame: X north, Y east, Z down. mastAz is clockwise/east-positive from north.
+export interface PhotoPointing {
+  mastAz: number;
+  mastEl: number;
+  cameraVector: [number, number, number] | null;
+  modelType: string; // 'CAHV' | 'CAHVOR' | 'CAHVORE' | ''
+  A: [number, number, number] | null;
+  H: [number, number, number] | null;
+  V: [number, number, number] | null;
+  subframe: { x: number; y: number; w: number; h: number } | null; // full-sensor px
+  dimension: { w: number; h: number } | null; // delivered image px
+  scaleFactor: number;
+}
+
+export interface PhotoResult {
+  photos: RawPhoto[];
+  joined: boolean; // true if filtered to this exact waypoint position
+}
+
+/** A tab in the photo browser; `match` tests a photo's instrument. */
+export interface PhotoTab {
+  label: string;
+  match: (instrument: string) => boolean;
+}
+
+export interface PhotoProvider {
+  /** Names the source in the photo browser's header, e.g. "Perseverance raw images". */
+  readonly sourceLabel: string;
+  readonly tabs: PhotoTab[];
+  /** Photos taken at a stop. Rejects when the source can't be reached. */
+  photosFor(wp: Waypoint): Promise<PhotoResult>;
+}
+
+export async function createPhotoProvider(id: PhotoProviderId): Promise<PhotoProvider> {
+  switch (id) {
+    case 'mars-raw-api':
+      return (await import('./photosApi')).marsRawApiProvider;
+    default:
+      throw new Error(`photo provider "${id}" is not available yet`);
+  }
+}

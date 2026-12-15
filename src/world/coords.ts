@@ -1,14 +1,18 @@
 // The single coordinate contract shared by preprocessing outputs and the game.
 //
-// CRS: equirectangular projection on the Mars 2000 sphere (R = 3,396,190 m,
-// standard parallel 0) — the CRS of the USGS Mars 2020 TRN mosaics.
-//   x_crs = radians(lon) * R,  y_crs = radians(lat) * R
+// CRS: equirectangular projection on the body's sphere, radius R and standard
+// parallel lat_ts, both read from the mission's meta.json (`radius_m`,
+// `lat_ts_deg`). When absent they default to the Mars 2000 sphere
+// (R = 3,396,190 m, standard parallel 0) — the CRS of the USGS Mars 2020 TRN
+// mosaics, which is what Jezero's meta.json was written for.
+//   x_crs = radians(lon) * R * cos(lat_ts),  y_crs = radians(lat) * R
 // World space (Three.js): origin at the region's NW corner from meta.json,
 //   worldX = x_crs - origin_x   (east, meters)
 //   worldZ = origin_y - y_crs   (south, meters)
 //   worldY = elevation - z_min  (up, meters)
 
 export const R_MARS = 3396190;
+const LAT_TS_DEFAULT_DEG = 0;
 
 export interface TerrainMeta {
   crs: string;
@@ -26,14 +30,21 @@ export interface TerrainMeta {
   tex_m_per_px: number;
   source: string;
   sol_range: [number, number];
+  /** Sphere radius of the CRS, metres (default: Mars 2000, R_MARS). */
+  radius_m?: number;
+  /** Standard parallel of the equirectangular CRS, degrees (default 0). */
+  lat_ts_deg?: number;
 }
 
 const DEG = Math.PI / 180;
 
 export function lonLatToWorld(meta: TerrainMeta, lon: number, lat: number): { x: number; z: number } {
+  const r = meta.radius_m ?? R_MARS;
+  const latTs = meta.lat_ts_deg ?? LAT_TS_DEFAULT_DEG;
+  const kx = Math.cos(latTs * DEG); // exactly 1 at the default parallel, so Mars is bit-identical
   return {
-    x: lon * DEG * R_MARS - meta.origin_x,
-    z: meta.origin_y - lat * DEG * R_MARS,
+    x: lon * DEG * r * kx - meta.origin_x,
+    z: meta.origin_y - lat * DEG * r,
   };
 }
 
@@ -41,8 +52,8 @@ export function inBounds(meta: TerrainMeta, x: number, z: number, margin = 0): b
   return x >= margin && z >= margin && x <= meta.width_m - margin && z <= meta.height_m - margin;
 }
 
-export async function loadMeta(): Promise<TerrainMeta> {
-  const res = await fetch('/assets/terrain/meta.json');
+export async function loadMeta(url: string): Promise<TerrainMeta> {
+  const res = await fetch(url);
   if (!res.ok) throw new Error(`meta.json: ${res.status}`);
   return res.json();
 }

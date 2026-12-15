@@ -19,9 +19,9 @@ export class Heightfield {
     this.yScale = (meta.z_max - meta.z_min) / 65535;
   }
 
-  static async load(meta: TerrainMeta, onStatus?: (msg: string) => void): Promise<Heightfield> {
+  static async load(meta: TerrainMeta, url: string, onStatus?: (msg: string) => void): Promise<Heightfield> {
     onStatus?.('downloading elevation model…');
-    const res = await fetch('/assets/terrain/height_full.png');
+    const res = await fetch(url);
     if (!res.ok) throw new Error(`height_full.png: ${res.status}`);
     const buf = await res.arrayBuffer();
     onStatus?.('decoding elevation model…');

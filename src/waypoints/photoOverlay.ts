@@ -1,5 +1,5 @@
 import type { Waypoint } from './waypoints';
-import { CAMERA_TABS, fetchWaypointPhotos, type RawPhoto } from './photosApi';
+import type { PhotoProvider, RawPhoto } from './photoProvider';
 
 // Full-screen DOM photo browser for a waypoint's real rover photos.
 // DOM <img> only — the NASA image host has no CORS headers, so pixels must
@@ -58,12 +58,14 @@ const CSS = `
 export class PhotoOverlay {
   private el: HTMLElement | null = null;
   private onClose: (() => void) | null = null;
+  private readonly provider: PhotoProvider;
 
   get isOpen(): boolean {
     return this.el !== null;
   }
 
-  constructor() {
+  constructor(provider: PhotoProvider) {
+    this.provider = provider;
     const style = document.createElement('style');
     style.textContent = CSS;
     document.head.appendChild(style);
@@ -85,7 +87,7 @@ export class PhotoOverlay {
     el.innerHTML = `
       <header>
         <h2>Sol ${wp.sol} — ${escapeHtml(title)}</h2>
-        <span class="sub">Perseverance raw images · site ${wp.site}, drive ${wp.drive} · ${wp.distTotalM.toFixed(0)} m into the mission</span>
+        <span class="sub">${escapeHtml(this.provider.sourceLabel)} · site ${wp.site}, drive ${wp.drive} · ${wp.distTotalM.toFixed(0)} m into the mission</span>
         <div class="actions">
           ${onPano ? '<button class="pano">View panorama</button>' : ''}
           <button class="close" title="close (Esc)">×</button>
@@ -106,7 +108,7 @@ export class PhotoOverlay {
 
     let result;
     try {
-      result = await fetchWaypointPhotos(wp);
+      result = await this.provider.photosFor(wp);
     } catch {
       const grid = el.querySelector('.grid')!;
       grid.innerHTML =
@@ -123,7 +125,7 @@ export class PhotoOverlay {
     }
 
     const tabs = el.querySelector('.tabs') as HTMLElement;
-    const pick = CAMERA_TABS.map((t) => ({
+    const pick = this.provider.tabs.map((t) => ({
       ...t,
       count: photos.filter((p) => t.match(p.instrument)).length,
     }));

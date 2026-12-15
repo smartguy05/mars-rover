@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { TerrainMeta } from '../world/coords';
 import { inBounds } from '../world/coords';
 import type { Heightfield } from './heightfield';
-import { buildRockGeometry, createRockMaterial, rockColor } from './rockMaterial';
+import { buildRockGeometry, createRockMaterial, rockColor, rockPalette, type RockPalette } from './rockMaterial';
+import type { RockProfile } from '../bodies/types';
 
 // Instanced rock scattering: purely visual set-dressing. The heightfield
 // remains the ONLY physics in the game (see heightfield.ts) — rocks are
@@ -30,7 +31,6 @@ import { buildRockGeometry, createRockMaterial, rockColor } from './rockMaterial
 // can ever visibly pop in/out.
 
 const CELL_M = 64;
-const MAX_DENSITY = 0.045; // rocks / m^2 at patch = 1 (mean effective density ~0.015 after patch biasing)
 const POOL_CAPACITY = 1200; // per far-LOD variant
 const NEAR_CAPACITY = 500; // per near-LOD variant
 const NEAR_M = 56; // from the rebuild anchor, i.e. always >= 32 m from the rover
@@ -98,8 +98,6 @@ const geometries = SHAPES.map(({ seed, cuts }, v) => {
   ];
 });
 
-const material = createRockMaterial();
-
 export class RockField {
   readonly group = new THREE.Group();
   private readonly field: Heightfield;
@@ -114,10 +112,16 @@ export class RockField {
   private readonly tiltQuat = new THREE.Quaternion();
   private readonly normalVec = new THREE.Vector3();
   private readonly blendedNormal = new THREE.Vector3();
+  /** rocks / m^2 at patch = 1 */
+  private readonly maxDensity: number;
+  private readonly palette: RockPalette;
 
-  constructor(field: Heightfield, meta: TerrainMeta) {
+  constructor(field: Heightfield, meta: TerrainMeta, profile: RockProfile) {
     this.field = field;
     this.meta = meta;
+    this.maxDensity = profile.rockDensity;
+    this.palette = rockPalette(profile.palette);
+    const material = createRockMaterial({ dustColor: profile.dustColor });
     // meshes[v * 2 + lod]
     this.meshes = geometries.flatMap((lods) =>
       lods.map((geo, lod) => {
@@ -194,7 +198,7 @@ export class RockField {
     const cellCz = cellZ0 + CELL_M / 2;
     const patchNoise = valueNoise2D(cellCx / PATCH_WAVELENGTH_M, cellCz / PATCH_WAVELENGTH_M);
     const patch = THREE.MathUtils.clamp(patchNoise * 1.6 - 0.45, 0, 1);
-    const count = Math.round(CELL_M * CELL_M * MAX_DENSITY * patch);
+    const count = Math.round(CELL_M * CELL_M * this.maxDensity * patch);
     if (count <= 0) return;
 
     const rng = mulberry32(hash2(cx, cz));
@@ -248,7 +252,7 @@ export class RockField {
       const slot = counts[variant]++;
       const mesh = this.meshes[variant];
       mesh.setMatrixAt(slot, this.dummy.matrix);
-      rockColor(this.tintColor, paletteRoll, tintRoll);
+      rockColor(this.tintColor, this.palette, paletteRoll, tintRoll);
       mesh.setColorAt(slot, this.tintColor);
     }
   }

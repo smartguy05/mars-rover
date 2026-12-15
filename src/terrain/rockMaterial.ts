@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeVertices, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { detailMapUniform } from './detailLayer';
+import type { RockProfile } from '../bodies/types';
 
 // Shared look for the scattered rocks and pebbles (rocks.ts, pebbles.ts).
 //
@@ -128,27 +129,26 @@ export function buildRockGeometry({ detail, seed, cuts = 7, smooth: smoothNormal
   return geo;
 }
 
-/** Bare-rock colours seen around Jezero: dark float basalt, brown weathered blocks, pale dusty slabs. */
-const PALETTE: [THREE.Color, number][] = [
-  [new THREE.Color(0x6e5648), 0.34],
-  [new THREE.Color(0x8a6850), 0.36],
-  [new THREE.Color(0x4f4541), 0.18],
-  [new THREE.Color(0xa98a72), 0.12],
-];
+/** Bare-rock colours with pick weights (the body's RockProfile.palette, as THREE colours). */
+export type RockPalette = [THREE.Color, number][];
+
+export function rockPalette(palette: RockProfile['palette']): RockPalette {
+  return palette.map(({ color, weight }) => [new THREE.Color(color), weight]);
+}
 
 /** Picks a rock colour from the palette (roll in [0,1)) and jitters its brightness. */
-export function rockColor(out: THREE.Color, roll: number, jitter: number): THREE.Color {
+export function rockColor(out: THREE.Color, palette: RockPalette, roll: number, jitter: number): THREE.Color {
   let acc = 0;
-  for (const [c, w] of PALETTE) {
+  for (const [c, w] of palette) {
     acc += w;
     if (roll < acc) return out.copy(c).multiplyScalar(0.88 + 0.24 * jitter);
   }
-  return out.copy(PALETTE[0][0]);
+  return out.copy(palette[0][0]);
 }
 
-export const DUST_COLOR = new THREE.Color(0x966548);
-
 export interface RockMaterialOptions {
+  /** colour of the settled dust (the body's RockProfile.dustColor) */
+  dustColor: number;
   flatShading?: boolean;
   /** triplanar grain + bump from the detail texture (skip for sub-10 cm pebbles) */
   grain?: boolean;
@@ -156,12 +156,13 @@ export interface RockMaterialOptions {
   dust?: number;
 }
 
-export function createRockMaterial({ flatShading = false, grain = true, dust = 1 }: RockMaterialOptions = {}): THREE.MeshStandardMaterial {
+export function createRockMaterial({ dustColor, flatShading = false, grain = true, dust = 1 }: RockMaterialOptions): THREE.MeshStandardMaterial {
+  const dustColorValue = new THREE.Color(dustColor);
   const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0, flatShading });
-  material.customProgramCacheKey = () => `rock-v4-${flatShading ? 'f' : 's'}-${grain ? 'g' : 'n'}-${dust}`;
+  material.customProgramCacheKey = () => `rock-v4-${flatShading ? 'f' : 's'}-${grain ? 'g' : 'n'}-${dust}`; // dust colour is a uniform
   material.onBeforeCompile = (shader) => {
     shader.uniforms.detailMap = detailMapUniform;
-    shader.uniforms.dustColor = { value: DUST_COLOR };
+    shader.uniforms.dustColor = { value: dustColorValue };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vRockPos;\nvarying vec3 vRockNormal;\nvarying float vRockLocalY;')
       .replace(

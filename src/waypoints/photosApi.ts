@@ -1,4 +1,5 @@
 import type { Waypoint } from './waypoints';
+import type { PhotoPointing, PhotoProvider, PhotoResult, PhotoTab, RawPhoto } from './photoProvider';
 
 // Perseverance raw-images API (mars.nasa.gov, CORS *). We query by the
 // waypoint's sol, then join client-side on site+drive (string/int coercion —
@@ -8,34 +9,6 @@ import type { Waypoint } from './waypoints';
 
 const API = 'https://mars.nasa.gov/rss/api/?feed=raw_images&category=mars2020&feedtype=json';
 const MAX_PAGES = 4; // 100/page hard cap upstream
-
-export interface RawPhoto {
-  imageid: string;
-  sol: number;
-  site: number;
-  drive: string;
-  instrument: string;
-  dateTakenUtc: string;
-  small: string; // ~320px
-  medium: string; // ~800px
-  large: string; // ~1200px
-  fullRes: string;
-  pointing?: PhotoPointing;
-}
-
-// Site frame: X north, Y east, Z down. mastAz is clockwise/east-positive from north.
-export interface PhotoPointing {
-  mastAz: number;
-  mastEl: number;
-  cameraVector: [number, number, number] | null;
-  modelType: string; // 'CAHV' | 'CAHVOR' | 'CAHVORE' | ''
-  A: [number, number, number] | null;
-  H: [number, number, number] | null;
-  V: [number, number, number] | null;
-  subframe: { x: number; y: number; w: number; h: number } | null; // full-sensor px
-  dimension: { w: number; h: number } | null; // delivered image px
-  scaleFactor: number;
-}
 
 function parseTuple(s: unknown): number[] | null {
   if (typeof s !== 'string') return null;
@@ -102,12 +75,7 @@ function parsePointing(img: any): PhotoPointing | undefined {
   };
 }
 
-export interface PhotoResult {
-  photos: RawPhoto[];
-  joined: boolean; // true if filtered to this exact waypoint position
-}
-
-export const CAMERA_TABS: { label: string; match: (instrument: string) => boolean }[] = [
+export const CAMERA_TABS: PhotoTab[] = [
   { label: 'Mastcam-Z', match: (i) => i.startsWith('MCZ_') },
   { label: 'Navcam', match: (i) => i.startsWith('NAVCAM_') },
   { label: 'Hazcam', match: (i) => i.includes('HAZCAM') },
@@ -155,3 +123,9 @@ export async function fetchWaypointPhotos(wp: Waypoint): Promise<PhotoResult> {
   cache.set(wp.rmc, result);
   return result;
 }
+
+export const marsRawApiProvider: PhotoProvider = {
+  sourceLabel: 'Perseverance raw images',
+  tabs: CAMERA_TABS,
+  photosFor: fetchWaypointPhotos,
+};

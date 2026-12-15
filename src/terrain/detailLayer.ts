@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SUN_DIR } from '../world/atmosphere';
+import type { TerrainDetailProfile } from '../bodies/types';
 
 // Close-range surface detail: a single 512x512 tileable value-noise texture,
 // generated once and shared by every chunk material, injected into
@@ -239,9 +239,15 @@ function buildGravelTexture(): THREE.DataTexture {
 
 // Horizontal direction toward the sun and shadow length per unit height, for the
 // stones' fake cast shadows (they are only a texture, so nothing else shades them).
-const SUN_XZ = new THREE.Vector2(SUN_DIR.x, SUN_DIR.z).normalize();
-const SHADOW_REACH = Math.hypot(SUN_DIR.x, SUN_DIR.z) / SUN_DIR.y;
-const STONE_SHADOW_GLSL = `vec2( ${(SUN_XZ.x * 0.032 * SHADOW_REACH).toFixed(5)}, ${(SUN_XZ.y * 0.032 * SHADOW_REACH).toFixed(5)} )`;
+function stoneShadowGlsl(sunDir: THREE.Vector3): string {
+  const sunXZ = new THREE.Vector2(sunDir.x, sunDir.z).normalize();
+  const reach = Math.hypot(sunDir.x, sunDir.z) / sunDir.y;
+  return `vec2( ${(sunXZ.x * 0.032 * reach).toFixed(5)}, ${(sunXZ.y * 0.032 * reach).toFixed(5)} )`;
+}
+
+/** A JS number as a GLSL float literal. */
+const glf = (n: number): string => (Number.isInteger(n) ? n.toFixed(1) : String(n));
+const glv3 = (v: [number, number, number]): string => `vec3( ${v.map(glf).join(', ')} )`;
 
 const detailTexture = buildDetailTexture();
 const gravelTexture = buildGravelTexture();
@@ -257,11 +263,21 @@ const detailNormalScaleUniform = { value: 1.0 };
  * Injects the close-range detail layer into a chunk's MeshStandardMaterial
  * via onBeforeCompile. Pure string transform on the shader passed to the
  * hook — the material itself is never touched here. customProgramCacheKey
- * is a constant so all chunks compile at most two programs total (map vs.
- * no-map, three's stock cache param already splits those).
+ * is the same for every chunk (it only depends on the body's profile), so all
+ * chunks compile at most two programs total (map vs. no-map, three's stock
+ * cache param already splits those).
  */
-export function applyTerrainDetail(material: THREE.MeshStandardMaterial): void {
-  material.customProgramCacheKey = () => 'terrain-detail-v8';
+export function applyTerrainDetail(
+  material: THREE.MeshStandardMaterial,
+  detail: TerrainDetailProfile,
+  sunDir: THREE.Vector3,
+): void {
+  const STONE_SHADOW_GLSL = stoneShadowGlsl(sunDir);
+  const [tint1Lo, tint1Hi] = detail.stoneTintCoarse;
+  const [tint2Lo, tint2Hi] = detail.stoneTintFine;
+  // one body per page, but the key still has to change whenever the shader text does
+  const cacheKey = `terrain-detail-v8-${STONE_SHADOW_GLSL}-${JSON.stringify(detail)}`;
+  material.customProgramCacheKey = () => cacheKey;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.detailMap = detailMapUniform;
     shader.uniforms.detailNormalScale = detailNormalScaleUniform;
@@ -291,7 +307,7 @@ export function applyTerrainDetail(material: THREE.MeshStandardMaterial): void {
         `#include <map_fragment>
 // the orbital mosaic bakes in its own (hard, near-black) shading; lift it so
 // shaded ground still carries colour and the engine's sun does the modelling
-diffuseColor.rgb = pow( diffuseColor.rgb, vec3( 0.82 ) );
+diffuseColor.rgb = pow( diffuseColor.rgb, vec3( ${glf(detail.liftGamma)} ) );
 float dDist = length( vViewPosition );
 float dFade = 1.0 - smoothstep( 30.0, 120.0, dDist );
 float dFadeFine = 1.0 - smoothstep( 12.0, 45.0, dDist );
@@ -306,7 +322,7 @@ vec4 dUltra  = texture2D( detailMap, dRot2 * vDetailPos.xz / 0.085 );
 // fwidth-attenuated so the un-mipmapped sine can never moiré at distance.
 float ripPhase = dot( vDetailPos.xz, vec2( 0.94, 0.34 ) ) / 0.35 + ( dCoarse.b - 0.5 ) * 2.6;
 float ripAA = 1.0 - smoothstep( 0.25, 0.5, fwidth( ripPhase ) );
-float ripMask = smoothstep( 0.35, 0.75, dFine.a ) * dFadeFine * ripAA;
+float ripMask = smoothstep( 0.35, 0.75, dFine.a ) * dFadeFine * ripAA;${detail.ripples ? '' : '\nripMask = 0.0; // no wind-blown sand on this body'}
 float rip = sin( 6.2831853 * ripPhase );
 diffuseColor.rgb *= mix( 1.0, 0.84 + 0.32 * mix( dCoarse.b, dFine.b, 0.5 ), dFade );
 diffuseColor.rgb *= mix( 1.0, 0.86 + 0.28 * dUltra.b, dFadeUltra );
@@ -325,8 +341,8 @@ float gCover2 = ( 0.35 + 0.65 * smoothstep( 0.35, 0.6, dCoarse.b ) ) * gFade2;
 float gStone1 = smoothstep( 0.03, 0.12, g1.a ) * gCover1;
 float gStone2 = smoothstep( 0.03, 0.14, g2.a ) * gCover2 * ( 1.0 - gStone1 );
 float gLum = dot( diffuseColor.rgb, vec3( 0.3, 0.5, 0.2 ) );
-vec3 gTint1 = mix( vec3( 0.66, 0.61, 0.6 ), vec3( 1.42, 1.32, 1.22 ), g1.b ) * ( 0.88 + 0.3 * g1.a );
-vec3 gTint2 = mix( vec3( 0.7, 0.65, 0.63 ), vec3( 1.34, 1.26, 1.18 ), g2.b );
+vec3 gTint1 = mix( ${glv3(tint1Lo)}, ${glv3(tint1Hi)}, g1.b ) * ( 0.88 + 0.3 * g1.a );
+vec3 gTint2 = mix( ${glv3(tint2Lo)}, ${glv3(tint2Hi)}, g2.b );
 diffuseColor.rgb = mix( diffuseColor.rgb, mix( diffuseColor.rgb, vec3( gLum ), 0.35 ) * gTint1, gStone1 );
 diffuseColor.rgb = mix( diffuseColor.rgb, mix( diffuseColor.rgb, vec3( gLum ), 0.28 ) * gTint2, gStone2 * 0.85 );
 // cast shadow: darker wherever the stone field is taller a few cm toward the sun

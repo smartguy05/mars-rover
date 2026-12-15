@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
-import { MARS_GRADE_GLSL } from '../render/pipeline';
 
 // Offline helper for tools/pano_render.mjs: renders the game world as a full
 // 360x180 equirectangular image from a waypoint's mast-camera position. The
@@ -33,15 +32,17 @@ export interface BakeViewDeps {
   hide: THREE.Object3D[];
   roverRoot: THREE.Object3D;
   skyAlpha: { value: number };
+  /** The body's colour grade (SurfaceProfile.gradeGlsl), so fills match the in-game look. */
+  gradeGlsl: string;
 }
 
-const EQUIRECT_FRAG = /* glsl */ `
+const equirectFrag = (gradeGlsl: string) => /* glsl */ `
   precision highp float;
   uniform samplerCube tCube;
   uniform float mode; // 0 = graded colour, 1 = geometry mask (white = terrain/rover, black = sky)
   #include <tonemapping_pars_fragment>
   #include <colorspace_pars_fragment>
-  ${MARS_GRADE_GLSL}
+  ${gradeGlsl}
   varying vec2 vUv;
   void main() {
     float az = vUv.x * 6.28318530718;
@@ -51,7 +52,7 @@ const EQUIRECT_FRAG = /* glsl */ `
     if ( mode > 0.5 ) {
       gl_FragColor = vec4( vec3( s.a ), 1.0 );
     } else {
-      gl_FragColor = sRGBTransferOETF( vec4( marsGrade( s.rgb ), 1.0 ) );
+      gl_FragColor = sRGBTransferOETF( vec4( surfaceGrade( s.rgb ), 1.0 ) );
     }
   }
 `;
@@ -101,7 +102,7 @@ export function createPanoBaker(deps: BakeViewDeps) {
   const material = new THREE.RawShaderMaterial({
     uniforms: { tCube: { value: null }, mode: { value: 0 }, toneMappingExposure: { value: 1 } },
     vertexShader: EQUIRECT_VERT,
-    fragmentShader: EQUIRECT_FRAG,
+    fragmentShader: equirectFrag(deps.gradeGlsl),
     depthTest: false,
     depthWrite: false,
   });

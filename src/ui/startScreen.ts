@@ -1,7 +1,9 @@
 import { switchQuality, type QualityName } from '../settings';
+import type { MissionConfig } from '../mission/config';
 
 // Start screen: mission context, controls, and the data credits that the
-// source imagery licenses ask for. Shown over the loaded scene; any key or
+// source imagery licenses ask for (text from the mission's mission.json), plus
+// a link back to the landing page. Shown over the loaded scene; any key or
 // click dismisses it.
 
 const CSS = `
@@ -20,11 +22,14 @@ const CSS = `
 #start-screen .quality button { background: none; border: 1px solid #ffc98a55; color: #e8d5c0;
   border-radius: 6px; padding: 4px 12px; font: inherit; cursor: pointer; }
 #start-screen .quality button.on { background: #ffc98a; color: #20140c; border-color: #ffc98a; }
+#start-screen .missions { float: right; font-size: 12.5px; color: #ffc98a; opacity: .7;
+  text-decoration: none; letter-spacing: 1px; margin-top: 6px; }
+#start-screen .missions:hover { opacity: 1; }
 #start-screen .go { margin-top: 14px; font-size: 14px; color: #ffc98a; animation: pulse 1.6s infinite; }
 @keyframes pulse { 50% { opacity: .45; } }
 `;
 
-export function showStartScreen(quality: QualityName, onDismiss: () => void): void {
+export function showStartScreen(quality: QualityName, text: MissionConfig['start'], onDismiss: () => void): void {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
@@ -33,11 +38,9 @@ export function showStartScreen(quality: QualityName, onDismiss: () => void): vo
   el.id = 'start-screen';
   el.innerHTML = `
     <div class="card">
-      <h1>JEZERO CRATER</h1>
-      <div class="sub">You're driving on real Mars — a 4.6 × 3.1 km stretch of Jezero Crater built
-        from NASA's 1 m-per-pixel elevation model and 25 cm orbital imagery of the Perseverance
-        landing site. The camera markers are the rover's actual stops; each one opens the photos
-        it took there.</div>
+      <a class="missions" href="/" title="choose another mission">ALL MISSIONS</a>
+      <h1>${text.title}</h1>
+      <div class="sub">${text.blurb}</div>
       <div class="controls">
         <b>W / S</b><span>drive forward / reverse</span>
         <b>A / D</b><span>steer</span>
@@ -51,14 +54,13 @@ export function showStartScreen(quality: QualityName, onDismiss: () => void): vo
           .map((q) => `<button data-q="${q}" class="${q === quality ? 'on' : ''}">${q[0].toUpperCase()}${q.slice(1)}</button>`)
           .join('')}
       </div>
-      <div class="credits">Elevation &amp; imagery: USGS Astrogeology Mars 2020 TRN mosaics
-        (Fergason et al. 2020, DOI 10.5066/P9REJ9JN) · HiRISE: NASA/JPL-Caltech/UArizona ·
-        Rover photos &amp; traverse: NASA/JPL-Caltech via mars.nasa.gov · Not affiliated with NASA.</div>
+      <div class="credits">${text.credits}</div>
       <div class="go">press any key to take the wheel</div>
     </div>
   `;
   document.body.appendChild(el);
 
+  el.querySelector('.missions')!.addEventListener('click', (e) => e.stopPropagation());
   for (const btn of el.querySelectorAll<HTMLButtonElement>('.quality button')) {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();

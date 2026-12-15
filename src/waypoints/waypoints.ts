@@ -15,8 +15,8 @@ export interface Waypoint {
   note: string;
 }
 
-export async function loadWaypoints(meta: TerrainMeta): Promise<Waypoint[]> {
-  const res = await fetch('/data/waypoints.json');
+export async function loadWaypoints(meta: TerrainMeta, url: string): Promise<Waypoint[]> {
+  const res = await fetch(url);
   if (!res.ok) throw new Error(`waypoints.json: ${res.status}`);
   const geojson = await res.json();
 
