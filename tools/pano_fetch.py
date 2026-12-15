@@ -17,6 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORK = os.path.join(ROOT, 'work', 'pano')
+MISSION = os.path.join(ROOT, 'public', 'missions', 'jezero')
 API = ('https://mars.nasa.gov/rss/api/?feed=raw_images&category=mars2020&feedtype=json'
        '&num=100&order=sol+asc&search=%7CNAVCAM_LEFT%7CNAVCAM_RIGHT%7CMCZ_LEFT%7CMCZ_RIGHT')
 R_MARS = 3396190.0
@@ -103,8 +104,8 @@ def usable(img):
 def main():
     limit = int(sys.argv[sys.argv.index('--limit') + 1]) if '--limit' in sys.argv else None
     os.makedirs(os.path.join(WORK, 'api'), exist_ok=True)
-    meta = json.load(open(os.path.join(ROOT, 'public/assets/terrain/meta.json')))
-    feats = json.load(open(os.path.join(ROOT, 'public/data/waypoints.json')))['features']
+    meta = json.load(open(os.path.join(MISSION, 'terrain', 'meta.json')))
+    feats = json.load(open(os.path.join(MISSION, 'data', 'waypoints.json')))['features']
     wps = []
     for f in feats:
         p = f['properties']

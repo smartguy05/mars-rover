@@ -2,7 +2,7 @@
 // Stage 2 of the panorama bake: render the game world as an equirectangular
 // "fill" image from each planned waypoint's mast-camera position.
 //
-// Usage: node tools/pano_render.mjs <dev-server-url> [--only rmc,rmc] [--width 4096] [--shard i/n]
+// Usage: node tools/pano_render.mjs <dev-server-url> [--only rmc,rmc] [--width 4096] [--shard i/n] [--mission jezero]
 // Needs a running dev server (npm run dev) and Playwright with Chromium.
 // Reads work/pano/plan.json, writes work/pano/render/<rmc>.jpg and <rmc>_mask.png.
 // --shard i/n renders every n-th waypoint starting at i, so several copies can run side by side.
@@ -19,13 +19,14 @@ const work = path.join(root, 'work', 'pano');
 const args = process.argv.slice(2);
 const base = args[0];
 if (!base || base.startsWith('--')) {
-  console.error('usage: pano_render.mjs <dev-server-url> [--only a,b] [--width N]');
+  console.error('usage: pano_render.mjs <dev-server-url> [--only a,b] [--width N] [--shard i/n] [--mission id]');
   process.exit(1);
 }
 const opt = (name, dflt) => (args.includes(name) ? args[args.indexOf(name) + 1] : dflt);
 const only = opt('--only', null)?.split(',');
 const width = Number(opt('--width', 4096));
 const [shardI, shardN] = opt('--shard', '0/1').split('/').map(Number);
+const mission = opt('--mission', 'jezero');
 
 const plan = JSON.parse(fs.readFileSync(path.join(work, 'plan.json'), 'utf8'));
 fs.mkdirSync(path.join(work, 'render'), { recursive: true });
@@ -37,7 +38,7 @@ const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
 page.on('pageerror', (e) => console.error('page error:', e.message));
 // Low preset: its single shadow map is centred on the rover, so shadows are
 // correct in every direction of the 360 view (cascades only cover the chase camera)
-await page.goto(`${base}/?test&q=low`);
+await page.goto(`${base}/?mission=${encodeURIComponent(mission)}&test&q=low`);
 await page.waitForFunction(() => window.__mars?.ready, null, { timeout: 180000 });
 
 let done = 0;
