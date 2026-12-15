@@ -4,7 +4,19 @@ import type { Heightfield } from '../terrain/heightfield';
 import type { Waypoint } from './waypoints';
 import { fetchWaypointPhotos, type PhotoResult, type RawPhoto } from './photosApi';
 
-// First-person photo panorama at a waypoint: real NASA frames hung on a
+// First-person panorama at a waypoint. Two modes:
+//
+// 1. Baked (preferred): tools/pano_*.py|mjs stitched the waypoint's real Navcam
+//    tiles offline into one equirectangular image, filling everything the
+//    photos don't cover (sky, the ground under the rover, gaps) with a
+//    colour-matched render of the game world from the same spot. The result
+//    is self-hosted under /assets/pano/, so it is an ordinary WebGL texture on
+//    a sphere — the CORS restriction on NASA's image host doesn't apply.
+//    Layout: u = compass azimuth / 360 (north at u = 0), v = (90 - el) / 180,
+//    split into an east half (_e, azimuth 0-180) and a west half (_w).
+//
+// 2. Live fallback for waypoints without a bake:
+// real NASA frames hung on a
 // virtual sphere at their true pointing directions, as DOM <img> elements in
 // CSS3DObjects. The WebGL terrain renders behind through the gaps between
 // frames. NASA image binaries have no CORS headers (see photoOverlay.ts) —
@@ -26,6 +38,45 @@ const FOV_MAX = 90;
 const LOOK_K = 0.18; // deg per px of drag, at fov=70
 const UPGRADE_INTERVAL_MS = 300;
 const MCZ_FOV_SANITY_DEG = 60;
+
+const BAKED_RADIUS = 50;
+
+export interface BakedPanoInfo {
+  sol: number;
+  frames: number;
+  coverage: number; // fraction of the sphere covered by real photos
+  lookAz: number;
+  yaw: number | null; // rover heading at the stop, degrees clockwise from north
+  lmst: string;
+}
+
+/** Half of the view sphere (180 deg of azimuth starting at az0Deg), mapped to one square texture. */
+function halfSphere(az0Deg: number): THREE.BufferGeometry {
+  const COLS = 48;
+  const ROWS = 48;
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  for (let r = 0; r <= ROWS; r++) {
+    const el = 90 - (r / ROWS) * 180;
+    for (let c = 0; c <= COLS; c++) {
+      const d = lookDir(az0Deg + (c / COLS) * 180, el);
+      pos.push(d.x * BAKED_RADIUS, d.y * BAKED_RADIUS, d.z * BAKED_RADIUS);
+      uv.push(c / COLS, 1 - r / ROWS);
+    }
+  }
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const i = r * (COLS + 1) + c;
+      idx.push(i, i + 1, i + COLS + 1, i + 1, i + COLS + 2, i + COLS + 1);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  return geo;
+}
 
 const CSS = `
 #pano-layer {
@@ -107,6 +158,21 @@ export class Panorama {
   private onCloseCb: (() => void) | null = null;
   private _isOpen = false;
 
+  // Baked mode
+  private bakedIndex: Record<string, BakedPanoInfo> = {};
+  private bakedScene: THREE.Scene | null = null;
+  private bakedMeshes: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
+  private _baked = false;
+
+  /** True while a baked (stitched + gap-filled) panorama is showing. */
+  get baked(): boolean {
+    return this._isOpen && this._baked;
+  }
+
+  hasBaked(rmc: string): boolean {
+    return rmc in this.bakedIndex;
+  }
+
   get isOpen(): boolean {
     return this._isOpen;
   }
@@ -119,6 +185,11 @@ export class Panorama {
     style.textContent = CSS;
     document.head.appendChild(style);
 
+    fetch('/data/panos.json')
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((j) => (this.bakedIndex = j))
+      .catch(() => {});
+
     addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       if (this._isOpen) this.close();
@@ -128,6 +199,9 @@ export class Panorama {
   async open(wp: Waypoint, onClose: () => void): Promise<boolean> {
     if (this._isOpen) return true;
     const seq = ++this.openSeq;
+    const info = this.bakedIndex[wp.rmc];
+    if (info && (await this.openBaked(wp, info, seq, onClose))) return true;
+    if (seq !== this.openSeq) return false;
     this.ensureCss3d();
 
     let result: PhotoResult;
@@ -185,10 +259,77 @@ export class Panorama {
     return true;
   }
 
+  private async openBaked(wp: Waypoint, info: BakedPanoInfo, seq: number, onClose: () => void): Promise<boolean> {
+    const loader = new THREE.TextureLoader();
+    let textures: THREE.Texture[];
+    try {
+      textures = await Promise.all(
+        ['e', 'w'].map((half) => loader.loadAsync(`/assets/pano/${wp.rmc}_${half}.webp`)),
+      );
+    } catch {
+      return false;
+    }
+    if (seq !== this.openSeq) {
+      textures.forEach((t) => t.dispose());
+      return false;
+    }
+    if (!this.bakedScene) {
+      this.bakedScene = new THREE.Scene();
+      for (const az0 of [0, 180]) {
+        const mesh = new THREE.Mesh(
+          halfSphere(az0),
+          new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, depthTest: false, depthWrite: false, fog: false, toneMapped: false }),
+        );
+        mesh.frustumCulled = false;
+        this.bakedScene.add(mesh);
+        this.bakedMeshes.push(mesh);
+      }
+    }
+    textures.forEach((t, i) => {
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = 8;
+      t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+      this.bakedMeshes[i].material.map = t;
+      this.bakedMeshes[i].material.needsUpdate = true;
+    });
+
+    this.eye.set(wp.x, this.field.heightAt(wp.x, wp.z) + EYE_HEIGHT, wp.z);
+    for (const m of this.bakedMeshes) m.position.copy(this.eye);
+    this.camera.position.copy(this.eye);
+    this.camera.fov = DEFAULT_FOV;
+    this.camera.aspect = window.innerWidth / window.innerHeight;
+    this.camera.updateProjectionMatrix();
+    // open looking the way the rover was facing, slightly down at the terrain
+    this.az = info.yaw ?? info.lookAz;
+    this.el = -8;
+
+    this.createShield();
+    this.createCaption(wp, info);
+    this.onCloseCb = onClose;
+    this._baked = true;
+    this._isOpen = true;
+    return true;
+  }
+
+  /** Draw the baked panorama straight to the canvas (it is already display-referred). */
+  renderBaked(renderer: THREE.WebGLRenderer): void {
+    if (!this.baked || !this.bakedScene) return;
+    renderer.info.reset();
+    renderer.setRenderTarget(null);
+    renderer.render(this.bakedScene, this.camera);
+  }
+
   close(): void {
     this.openSeq++; // invalidate any open() still awaiting its fetch
     if (!this._isOpen) return;
     this._isOpen = false;
+    if (this._baked) {
+      this._baked = false;
+      for (const m of this.bakedMeshes) {
+        m.material.map?.dispose();
+        m.material.map = null;
+      }
+    }
 
     if (this.css3d) {
       const layer = this.css3d.domElement;
@@ -307,10 +448,12 @@ export class Panorama {
     };
   }
 
-  private createCaption(wp: Waypoint): void {
+  private createCaption(wp: Waypoint, baked?: BakedPanoInfo): void {
     const caption = document.createElement('div');
     caption.id = 'pano-caption';
-    caption.textContent = `Sol ${wp.sol} — drag to look · scroll to zoom · Esc to exit`;
+    caption.textContent = baked
+      ? `Sol ${wp.sol}${baked.lmst ? ` · ${baked.lmst} local time` : ''} — real Navcam photos · sky and gaps reconstructed · drag to look · scroll to zoom · Esc to exit`
+      : `Sol ${wp.sol} — drag to look · scroll to zoom · Esc to exit`;
     document.body.appendChild(caption);
     this.caption = caption;
   }

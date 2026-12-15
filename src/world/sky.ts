@@ -21,6 +21,7 @@ function skyMaterial(forAmbient: boolean): THREE.ShaderMaterial {
     fog: false,
     toneMapped: false,
     defines: forAmbient ? { SKY_AMBIENT: 1 } : {},
+    uniforms: { skyAlpha: { value: 1 } },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
       void main() {
@@ -31,6 +32,7 @@ function skyMaterial(forAmbient: boolean): THREE.ShaderMaterial {
     `,
     fragmentShader: /* glsl */ `
       varying vec3 vDir;
+      uniform float skyAlpha;
       ${MARS_SKY_GLSL}
       void main() {
         vec3 d = normalize( vDir );
@@ -43,7 +45,7 @@ function skyMaterial(forAmbient: boolean): THREE.ShaderMaterial {
           float mu = dot( d, MARS_SUN );
           col += vec3( 1.0, 0.94, 0.86 ) * smoothstep( 0.999950, 0.999985, mu ) * 40.0;
         #endif
-        gl_FragColor = vec4( col, 1.0 );
+        gl_FragColor = vec4( col, skyAlpha );
       }
     `,
   });
@@ -51,6 +53,8 @@ function skyMaterial(forAmbient: boolean): THREE.ShaderMaterial {
 
 export interface Lighting {
   sunDir: THREE.Vector3;
+  /** Alpha the sky dome writes (1 normally; the pano fill baker sets 0 to get a sky mask). */
+  skyAlpha: { value: number };
   /** Register a lit material with the shadow cascades (no-op on Low). */
   setupMaterial: (m: THREE.Material) => void;
   /** Call once per frame before rendering with the camera about to be used. */
@@ -67,7 +71,8 @@ export function createSky(
   scene.fog = new THREE.FogExp2(FOG_COLOR, FOG_DENSITY);
 
   const skyGeo = new THREE.SphereGeometry(9000, 48, 24);
-  const sky = new THREE.Mesh(skyGeo, skyMaterial(false));
+  const skyMat = skyMaterial(false);
+  const sky = new THREE.Mesh(skyGeo, skyMat);
   sky.frustumCulled = false;
   sky.renderOrder = -1;
   scene.add(sky);
@@ -114,6 +119,7 @@ export function createSky(
     let lastAspect = 0;
     return {
       sunDir: SUN_DIR,
+      skyAlpha: skyMat.uniforms.skyAlpha,
       setupMaterial: (m) => {
         if (seen.has(m)) return;
         seen.add(m);
@@ -156,6 +162,7 @@ export function createSky(
   scene.add(sun.target);
   return {
     sunDir: SUN_DIR,
+      skyAlpha: skyMat.uniforms.skyAlpha,
     setupMaterial: () => {},
     update: (_cam, focus) => {
       sun.position.copy(focus).addScaledVector(SUN_DIR, 1200);

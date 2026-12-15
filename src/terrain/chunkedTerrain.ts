@@ -26,6 +26,7 @@ interface Chunk {
   lod: number;
   centerX: number;
   centerZ: number;
+  texRequested?: boolean;
 }
 
 export class ChunkedTerrain {
@@ -67,9 +68,16 @@ export class ChunkedTerrain {
     }
   }
 
+  /** True once every queued texture tile has finished loading. */
+  get texturesIdle(): boolean {
+    return this.texQueue.length === 0 && this.texLoading === 0;
+  }
+
   /** Kick off async texture loads, nearest to (x,z) first. */
   loadTextures(x: number, z: number): void {
-    this.texQueue = [...this.chunks].sort(
+    // only chunks whose tile hasn't been requested yet — re-prioritising must
+    // never re-download (and re-upload) tiles that are already on the GPU
+    this.texQueue = this.chunks.filter((c) => !c.texRequested).sort(
       (a, b) =>
         (a.centerX - x) ** 2 + (a.centerZ - z) ** 2 - ((b.centerX - x) ** 2 + (b.centerZ - z) ** 2),
     );
@@ -79,6 +87,7 @@ export class ChunkedTerrain {
   private pumpTextures(): void {
     const chunk = this.texQueue.shift();
     if (!chunk) return;
+    chunk.texRequested = true;
     this.texLoading++;
     this.texLoader.load(
       `/assets/terrain/tex/${chunk.cx}_${chunk.cy}.webp`,

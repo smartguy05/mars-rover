@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import type { RoverController, RoverInput } from '../rover/controller';
 import type { Heightfield } from '../terrain/heightfield';
 import type { PanoFrameInfo } from '../waypoints/panorama';
+import type { BakeViewOpts } from './panoBake';
 
 // window.__mars — deterministic hooks for Playwright-driven verification.
 // Always installed; harmless in production.
@@ -16,10 +17,11 @@ export interface MarsTestHooks {
   waypoints: () => { rmc: string; sol: number; x: number; z: number; note: string }[];
   game: () => { points: number; sol: number; visited: number; objective: string | null };
   wheelAngles: () => number[];
-  pano: () => { open: boolean; frames: PanoFrameInfo[]; lookAz: number; lookEl: number; fov: number };
+  pano: () => { open: boolean; baked: boolean; frames: PanoFrameInfo[]; lookAz: number; lookEl: number; fov: number };
   openPano: (rmc?: string) => Promise<boolean>;
   closePano: () => void;
   setPanoLook: (azDeg: number, elDeg: number) => void;
+  bakeView: (o: BakeViewOpts) => Promise<{ color: string; mask: string }>;
 }
 
 declare global {
@@ -38,10 +40,11 @@ export function installTestHooks(
   getWaypoints: () => { rmc: string; sol: number; x: number; z: number; note: string }[],
   getGame: () => { points: number; sol: number; visited: number; objective: string | null },
   panoApi: {
-    pano: () => { open: boolean; frames: PanoFrameInfo[]; lookAz: number; lookEl: number; fov: number };
+    pano: () => { open: boolean; baked: boolean; frames: PanoFrameInfo[]; lookAz: number; lookEl: number; fov: number };
     openPano: (rmc?: string) => Promise<boolean>;
     closePano: () => void;
     setPanoLook: (azDeg: number, elDeg: number) => void;
+    bakeView: (o: BakeViewOpts) => Promise<{ color: string; mask: string }>;
   },
 ): void {
   window.__mars = {

@@ -4,6 +4,7 @@ import { createSky, FOG_COLOR } from './world/sky';
 import { RenderPipeline } from './render/pipeline';
 import { loadQuality, nextQuality, switchQuality } from './settings';
 import { WheelTracks } from './rover/tracks';
+import { createPanoBaker } from './debug/panoBake';
 import { Heightfield } from './terrain/heightfield';
 import { ChunkedTerrain } from './terrain/chunkedTerrain';
 import { RockField } from './terrain/rocks';
@@ -181,13 +182,27 @@ async function boot(): Promise<void> {
     visited: game.visited.size,
     objective: game.currentObjective?.name ?? null,
   }), {
-    pano: () => ({ open: pano.isOpen, frames: pano.frames(), lookAz: pano.look().azDeg, lookEl: pano.look().elDeg, fov: 0 }),
+    pano: () => ({ open: pano.isOpen, baked: pano.baked, frames: pano.frames(), lookAz: pano.look().azDeg, lookEl: pano.look().elDeg, fov: 0 }),
     openPano: (rmc) => {
       const wp = rmc ? wpByRmc.get(rmc) : nearby ?? undefined;
       return wp ? openPanorama(wp) : Promise.resolve(false);
     },
     closePano: () => pano.close(),
     setPanoLook: (azDeg, elDeg) => pano.setLook(azDeg, elDeg),
+    bakeView: createPanoBaker({
+      renderer,
+      scene,
+      place: (x, z, heading) => {
+        rover.heading = heading;
+        teleportTo(x, z);
+      },
+      ready: () => terrain.texturesIdle,
+      groundAt: (x, z) => field.heightAt(x, z),
+      light: () => lighting.update(followCam.camera, rover.position),
+      hide: [markers.group, dust.points, ...(tracks ? [tracks.mesh] : [])],
+      roverRoot: roverModel.root,
+      skyAlpha: lighting.skyAlpha,
+    }),
   });
 
   addEventListener('resize', () => {
@@ -258,8 +273,12 @@ async function boot(): Promise<void> {
     const cam = pano.isOpen ? pano.camera : followCam.camera;
     lighting.update(cam, rover.position);
     pano.update();
-    pipeline.render(cam);
-    pano.renderOverlay();
+    if (pano.baked) {
+      pano.renderBaked(renderer);
+    } else {
+      pipeline.render(cam);
+      pano.renderOverlay();
+    }
   });
 
   document.getElementById('loading')?.classList.add('hidden');

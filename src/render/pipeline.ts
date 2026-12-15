@@ -14,6 +14,23 @@ import type { Quality } from '../settings';
 
 const EXPOSURE = 1.0;
 
+/**
+ * GLSL: scene-linear HDR -> display-referred linear (before the sRGB curve).
+ * Needs three's tonemapping_pars_fragment included first. Shared with the
+ * panorama fill baker so baked fills carry exactly the in-game look.
+ */
+export const MARS_GRADE_GLSL = /* glsl */ `
+vec3 marsGrade( vec3 c ) {
+  c = ACESFilmicToneMapping( c );
+  // pull saturation back and lean the hue from orange toward ochre
+  float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
+  c = mix( vec3( l ), c, 0.93 );
+  c *= vec3( 0.985, 1.0, 1.035 );
+  // gentle contrast around mid-grey
+  return clamp( ( c - 0.5 ) * 1.02 + 0.5, 0.0, 1.0 );
+}
+`;
+
 const FinalShader = {
   name: 'MarsFinalShader',
   uniforms: {
@@ -41,6 +58,7 @@ const FinalShader = {
     #include <tonemapping_pars_fragment>
     #include <colorspace_pars_fragment>
     varying vec2 vUv;
+    ${MARS_GRADE_GLSL}
 
     float hash( vec2 p ) {
       p = fract( p * vec2( 123.34, 456.21 ) );
@@ -55,14 +73,7 @@ const FinalShader = {
       vec2 q = ( vUv - 0.5 ) * vec2( aspect, 1.0 );
       c *= mix( 1.0, 0.80, smoothstep( 0.40, 1.05, length( q ) ) );
 
-      c = ACESFilmicToneMapping( c );
-
-      // grade: pull saturation back and lean the hue from orange toward ochre
-      float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
-      c = mix( vec3( l ), c, 0.93 );
-      c *= vec3( 0.985, 1.0, 1.035 );
-      // gentle contrast around mid-grey
-      c = clamp( ( c - 0.5 ) * 1.02 + 0.5, 0.0, 1.0 );
+      c = marsGrade( c );
 
       gl_FragColor = sRGBTransferOETF( vec4( c, 1.0 ) );
 
