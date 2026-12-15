@@ -1,0 +1,148 @@
+# Plan: mission select + Apollo Moon missions
+
+## Context
+
+The game today is a single mission (Perseverance in Jezero Crater). The owner wants Apollo rover missions added, a landing page to choose a mission, and only the chosen mission downloaded. The Mars game must not regress; it becomes mission 1.
+
+Starting point: pull request `smartguy05/mars-rover#1` is **merged**; branch `claude/dreamy-mayer-andgq7` sits on that merge commit. All work goes on this branch.
+
+### Owner decisions (asked this session)
+
+| Question | Decision |
+|---|---|
+| Missions | Apollo 17 first, then 15, then 16 |
+| Area | Full traverse area (about 12 × 7 km for Apollo 17) |
+| Panoramas | Stitch our own from raw Hasselblad frames |
+| Speed | Same as Mars: 5 m/s |
+| Astronauts | Two seated figures on the rover |
+| Walking missions (11, 12, 14) | Not built now; keep the design open and list as a later phase |
+| Size budget | None |
+| Hosting | Domain root; absolute paths stay |
+
+### Verified this session (LROC product pages on `data.lroc.im-ldi.com`)
+
+- Apollo 17 terrain exists as GeoTIFF. The site **mosaic is only 5 m/px** elevation with a 1.2 m orthophoto (lon 29.91–31.66, lat 19.39–21.30, about 53 × 58 km).
+- Component strips `NAC_DTM_APOLLO17_1`, `_2`, `_5`, `_6` are **2 m elevation with 0.6 m orthophotos** and together span lon 30.40–30.99 without gaps, which covers every station. Strips `_10`/`_11` are 3 m / 1.0 m.
+- Each strip has two orthophotos (left/right image of the stereo pair), so there is a choice of sun angle per strip.
+- The files themselves are on `pds.lroc.im-ldi.com`, which this environment **cannot reach yet**. The Apollo Lunar Surface Journal has moved to `apollojournals.org` (also not reachable yet).
+
+### Not verified (check at the start of the phase that needs it)
+
+GDAL range-request (`/vsicurl`) support on the LROC host; the strips' projection and centre latitude; station coordinates; a host for full-resolution Hasselblad scans; whether NASA publishes a usable lunar rover model.
+
+Hosts to request with `update_environment` when needed: `pds.lroc.im-ldi.com` (phase 3), `apollojournals.org` (phases 4 and 6), one scan archive host chosen in phase 6.
+
+## Design
+
+### Layout
+
+```
+public/missions/index.json            id, title, blurb, thumbnail, size, body
+public/missions/jezero/mission.json
+public/missions/jezero/terrain/…      (git mv from public/assets/terrain)
+public/missions/jezero/data/…         (git mv from public/data)
+public/missions/jezero/pano/…         (git mv from public/assets/pano)
+public/missions/apollo17/…            same shape
+public/vehicles/perseverance.glb, lrv…  shared between missions
+public/assets/draco/                  unchanged
+```
+
+### Mission config — new `src/mission/config.ts`
+
+`Mission` type loaded from `mission.json`: `id`, `title`, `body` (`mars` | `moon`), `spawn` lon/lat, `sun` azimuth/elevation, `vehicle`, `time` (unit label such as `SOL` or `EVA`, start value), `photos` provider (`mars-raw-api` | `static`), `saveKey`, `credits`, start-screen text. Exposes `asset(path)` → `/missions/<id>/<path>`. Passed down from `boot()`; no module reads a fixed path.
+
+- Jezero keeps `saveKey: "mars-save-v1"` so existing saves survive. Quality key stays global.
+- `src/world/coords.ts`: radius and standard parallel come from `meta.json` (`radius_m`, `lat_ts_deg`), defaulting to today's Mars values so Jezero's `meta.json` is untouched. `tools/compute_bbox.mjs` mirrors this.
+
+### Entry and lazy loading
+
+- `index.html` → new `src/entry.ts` (no Three.js import). Reads `?mission`.
+  - None and no `?test`: `import('./landing/landing')` — plain DOM cards from `missions/index.json`; a click navigates to `?mission=<id>`.
+  - Otherwise (`?test` alone defaults to `jezero`): `import('./main')` then `boot(mission)`. Vite splits this chunk automatically.
+- `src/main.ts`: `boot()` takes the mission; spawn, loading text and the vehicle come from it. Body code is a second dynamic import: `src/bodies/mars.ts` (wraps today's `atmosphere.ts` + `sky.ts` unchanged) or `src/bodies/moon.ts`.
+- Switching missions is a page navigation, as quality switching already is. A "missions" link is added to the start screen.
+
+### Body profile — the interface both bodies implement
+
+`createEnvironment(scene, renderer, camera, quality, mission)` returns today's `Lighting` object (`src/world/sky.ts`) plus a `SurfaceProfile` consumed by terrain and rover code:
+
+- terrain detail: brightness lift, stone tints, ripples on/off (`src/terrain/detailLayer.ts`)
+- rock palette and dust colour (`src/terrain/rockMaterial.ts`), rock density (`rocks.ts`, `pebbles.ts`)
+- colour grade (`src/render/pipeline.ts`)
+- dust behaviour (`src/rover/dust.ts`): Mars = current puffs; Moon = grey, ballistic arcs at 1.62 m/s², no lingering
+- view distances and LOD radii (`src/terrain/chunkedTerrain.ts`)
+
+Mars values are today's constants moved verbatim.
+
+`src/bodies/moon.ts`: black background, **no** `installAtmosphere()` and no `scene.fog`, star points and an Earth disc at the correct sky position for the site, one white sun at higher intensity, weak grey ambient from a ground-bounce environment map, same shadow-cascade code path.
+
+Consequences of no fog, handled in phase 2: LOD pops and rock/pebble fade rings become visible, and the massifs must be seen from across the valley. Longer LOD radii for the Moon, a distance fade on rocks by alpha/scale rather than fog, and a coarse **backdrop mesh** from the 5 m mosaic for the mountains outside the playable area. The grid grows from 216 to about 1,300 chunks; check `stats().drawCalls` and add a coarser far LOD or merged far tiles if it climbs.
+
+### Waypoints, time, photos
+
+- `Waypoint` keeps `rmc` as a generic stop id and `sol` as a generic ordering number; adds optional `label` and `timeLabel`. HUD, prompt and toasts (`src/ui/hud.ts`, `src/main.ts`) take wording from the mission's `time` block.
+- New `PhotoProvider` interface. Mars = existing `src/waypoints/photosApi.ts`. Apollo = `StaticPhotoProvider` reading `data/photos.json` (per station: frame id, caption, self-hosted image). Self-hosted public-domain scans have no CORS problem. `photoOverlay.ts` takes a provider.
+- `panorama.ts` needs only the path prefix; the baked format (6144×3072, east/west halves, north at u=0) is reused.
+
+### Vehicle
+
+`src/rover/model.ts` already defines the `RoverModel` contract (`root`, `wheels`, `frontWheels`, `wheelSpinSign`). Add `src/rover/vehicles.ts` mapping `mission.vehicle` to a loader plus controller parameters (footprint, wheel radius, speed) that are constants in `controller.ts` today.
+
+Lunar rover: procedural model in `src/rover/lrvModel.ts` in the style of `model.ts` (frame, four mesh wheels with fenders, seats, umbrella antenna, camera, two seated suited figures), four-wheel steering. If a suitably licensed NASA model turns up it can replace this behind the same contract. `splitWheels()` stays Perseverance-only.
+
+Walking missions later: an on-foot avatar is another entry in `vehicles.ts`; nothing else assumes wheels except `tracks.ts`, which becomes optional per vehicle.
+
+### Autopilot: click a waypoint, watch the drive (owner request, all missions)
+
+- **Trigger.** Clicking a waypoint dot on the minimap (`src/ui/minimap.ts`, hit-test within a few pixels) or a waypoint marker in the 3D view (`src/waypoints/markers.ts`, one raycast on click, ignored after a camera drag) starts an automatic drive to it. A minimap click away from any dot keeps today's teleport.
+- **Route.** New `src/rover/autopilot.ts`: A* over a coarse grid (about 8 m cells) sampled from `Heightfield.gradientAt()`, with cost rising with slope and cells steeper than the controller's traction limit (`SLOPE_FADE` in `src/rover/controller.ts`) blocked, so the rover goes around crater walls instead of stalling. Path is smoothed, then followed by pure-pursuit steering that writes the same `RoverInput` the keyboard does — the controller is untouched, so speed, pose and wheel animation behave exactly as in manual driving.
+- **Behaviour.** Slows for turns and on arrival; stops inside the visit radius so the normal award and the E/F prompt appear. Any W/A/S/D press, Esc, or opening photos cancels. The camera stays free to orbit and zoom. HUD shows "Autopilot → <stop> · distance · Esc to cancel"; the minimap draws the planned route. If no route exists, a toast says so.
+- **Test hooks.** `__mars.driveTo(rmc)`, `__mars.autopilot()` (`active`, `target`, `remainingM`), `__mars.cancelAutopilot()`.
+
+## Phases
+
+Each phase ends with `npx tsc --noEmit`, `npm run build`, and the checks listed.
+
+**1. Jezero as a mission (no visible change).** Move assets with `git mv`; add config, `entry.ts`, landing page, body split, path plumbing through the eight fixed-path sites (`coords.ts`, `heightfield.ts`, `chunkedTerrain.ts`, `minimap.ts`, `waypoints.ts`, `panorama.ts`, `game.ts`, `main.ts`). Update `tools/pano_render.mjs`, `pano_fetch.py`, `pano_stitch.py`, `preprocess.sh` for the new paths. Remove the committed `tools/__pycache__`. Update `CLAUDE.md`.
+- Check: screenshots at fixed poses before and after the refactor match; `stats()` draw calls and triangles unchanged; an old save still loads; network log for the landing page shows no Three.js chunk and no mission assets; network log for `?mission=jezero` shows only `/missions/jezero/`.
+
+**1b. Autopilot (on Mars first).** As designed above; it then works on every later mission unchanged.
+- Check: `driveTo` a waypoint a few hundred metres away → `autopilot().active` turns false with the rover inside the visit radius and `game().visited` increased; a target behind a steep slope is reached by a detour (odometer greater than straight-line distance); `setInput({throttle:1})` cancels; minimap click off a dot still teleports.
+
+**2. Airless Moon look, on a small test crop.** `src/bodies/moon.ts`, `SurfaceProfile`, ballistic dust, no-fog LOD work, backdrop mesh.
+- Check: `bakeView` ground-level shots; rock rings and LOD pops not visible while driving; Mars shots still match phase 1.
+
+**3. Apollo 17 terrain.** Generalise `tools/preprocess.sh` to take a mission definition (`tools/missions/<id>.sh`: source URLs, radius, bounding box, resolutions, tint). Mosaic strips `_1`, `_2`, `_5`, `_6` (2 m elevation; 0.6 m orthophoto resampled to 0.5 m, 512 px per chunk); 5 m mosaic underneath as gap fill and for the backdrop. Choose, per strip, the orthophoto with the higher sun, balance brightness between strips, neutral-grey tint in `tile_and_tint.py`. Fit the sun direction with the same brightness-vs-slope regression used for Jezero and store it in `mission.json`.
+- Check: seams between strips not visible from the ground; engine shadows agree with baked shadows; rover follows `heightAt`.
+
+**4. Stations, route, objectives.** Station and hardware coordinates from the published LROC/journal tables (verify first), converted to `waypoints.json`; traverse polyline digitised over the orthophoto for the minimap; `objectives.json` for the three moonwalks (lunar module, ALSEP, Steno, Nansen, Shorty's orange soil, Camelot, Tracy's Rock, Van Serg). HUD shows moonwalk number.
+- Check: `__mars.waypoints()` positions land on the visible features; visiting awards points; save uses its own key.
+
+**5. Lunar rover and astronauts.** As above.
+- Check: `wheelAngles()` advance; pose fits slopes; shadows correct on all quality presets.
+
+**6. Station photos and panoramas.** Build `photos.json` and self-host downsized scans. New `tools/apollo_pano_*.py`, reusing the equirectangular projection, gain solving and fill colour-matching from `tools/pano_stitch.py`:
+  1. Frame lists per station panorama from the journal's index.
+  2. Intrinsics from the film's réseau crosses (known grid gives principal point and scale for the 60 mm lens).
+  3. Relative rotations from feature matches between neighbouring frames, solved jointly as a rotation-only adjustment.
+  4. Absolute heading and tilt by matching the photographed skyline to the skyline rendered by `__mars.bakeView` at the station; a per-panorama override file for cases where this fails.
+  5. Fill gaps from the game render; sky is black. Black-and-white magazines stay monochrome with the fill desaturated to match.
+- Check: `openPano(id)`, `pano().baked === true`, skyline lines up with the terrain when toggling in and out. One stitch at a time (memory).
+
+**7. Apollo 15, then Apollo 16.** Repeat phases 3–6 with new mission definitions. Check LROC strip resolutions for each site first, as was done here.
+
+**Later, not planned in detail:** walking missions 11, 12, 14.
+
+## Risks
+
+- **Raw-frame stitching is the largest unknown.** Low-texture regolith, lens flare and up-sun frames may defeat automatic matching; the override file and the "photo browser only" state are the fallback, so phases 1–5 ship without it.
+- 2 m elevation is half Jezero's resolution; close-range ground relies more on the detail layer.
+- LROC host may not support range requests; then the strips (a few hundred MB each) are downloaded whole into `work/`.
+- Orbital imagery has baked shadows at one sun angle; surface photos were taken at another. The game follows the orbital imagery.
+
+## Verification (end to end)
+
+`npm run build && npx vite preview`, then with Playwright:
+- `/` shows the landing page; no game chunk requested.
+- `/?mission=jezero&test` and `/?test` behave exactly as today (smoke test in `CLAUDE.md`).
+- `/?mission=apollo17&test`: await `__mars.ready`, drive, assert `rover().y ≈ heightAt(x,z)`, visit a station, open a panorama, screenshot on Low; requests touch only `/missions/apollo17/` and shared files.
