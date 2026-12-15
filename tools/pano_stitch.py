@@ -18,7 +18,8 @@ For every waypoint in work/pano/plan.json that has a fill render
 Equirect layout matches src/debug/panoBake.ts: u = compass azimuth / 360 with
 north at the left edge, v = (90 - elevation) / 180.
 
-Usage: tools/pano_stitch.py [--only rmc,rmc] [--jobs N] [--preview DIR]
+Usage: tools/pano_stitch.py [--only rmc,rmc] [--jobs N] [--preview DIR] [--resume]
+  --resume skips waypoints that are already in panos.json with both halves on disk.
 """
 import io
 import json
@@ -188,6 +189,9 @@ def select_tiles(frames):
     for f in frames:
         if 'SAPP' in f['id']:
             continue  # sun-finding shots for attitude updates: a blown-out sun, not scenery
+        A = f['model']['A']
+        if -A[2] / math.sqrt(sum(a * a for a in A)) > math.sin(math.radians(10)):
+            continue  # sky surveys (boresight above the horizon): sun, flare rings, no ground to calibrate on
         # tiles of one exposure share a spacecraft-clock stamp
         groups.setdefault((f['instrument'], f['id'].split('_')[2]), []).append(f)
     tiles = []
@@ -371,6 +375,9 @@ def soft_knee(rgb, knee=0.72):
     return rgb * (m2 / np.maximum(m, 1e-4))[..., None]
 
 
+SKY_KEEP_DEG = 4.0  # photo sky kept this far above the rendered horizon
+
+
 def stitch_photos(frames, W, H, ground):
     tiles = select_tiles(frames)
     images = [np.asarray(Image.open(os.path.join(WORK, 'img', t['id'] + '.jpg')).convert('RGB'), np.float32) / 255.0
@@ -380,6 +387,12 @@ def stitch_photos(frames, W, H, ground):
     clip_acc = np.zeros((H, W), np.float32)  # how much of each pixel came from clipped source data
     if not tiles:
         return acc, wsum, clip_acc, 0
+    # Photos are trusted up to a few degrees above the render's horizon (distant rims the
+    # game terrain does not reach); higher up, Navcam sky is flare, sun and clipped haze,
+    # so the reconstructed sky takes over.
+    horizon = np.argmax(ground > 0.5, axis=0).astype(np.float32)  # top-most non-sky row per column
+    above = (horizon[None, :] - np.arange(H, dtype=np.float32)[:, None]) * (180.0 / H)
+    sky_w = 1.0 - smoothstep(SKY_KEEP_DEG, SKY_KEEP_DEG + 5.0, above)
     low = lowres_samples(tiles, images)
     gains, (k1, k2) = solve_gains(low)
     levels = level_seams(low, gains, k1, k2)
@@ -409,7 +422,8 @@ def stitch_photos(frames, W, H, ground):
         # blown-out sky carries no colour: let the fill show there instead (only
         # where the render agrees it is sky — sunlit rover hardware is also white)
         clipped = smoothstep(0.93, 0.99, raw.max(-1))
-        w = np.where(ok, wt * wg * (1.0 - clipped * (1.0 - ground[np.ix_(rows, cols)])), 0.0).astype(np.float32)
+        w = np.where(ok, wt * wg * sky_w[np.ix_(rows, cols)]
+                     * (1.0 - clipped * (1.0 - ground[np.ix_(rows, cols)])), 0.0).astype(np.float32)
         clip_acc[np.ix_(rows, cols)] += clipped * w
         acc[np.ix_(rows, cols)] += rgb * w[..., None]
         wsum[np.ix_(rows, cols)] += w
@@ -553,14 +567,17 @@ def main():
     if preview:
         os.makedirs(preview, exist_ok=True)
 
+    index_path = os.path.join(ROOT, 'public', 'data', 'panos.json')
+    index = json.load(open(index_path)) if os.path.exists(index_path) else {}
+    if '--resume' in sys.argv:
+        plan = [w for w in plan if not (w['rmc'] in index and all(
+            os.path.exists(os.path.join(OUT, f"{w['rmc']}_{h}.webp")) for h in 'ew'))]
     frames = [f for w in plan for f in w['frames']]
     print(f'{len(plan)} waypoints, {len(frames)} tiles to fetch', flush=True)
     with ThreadPoolExecutor(6) as ex:
         got = list(ex.map(download, frames))
     print(f'{sum(1 for g in got if g)} tiles on disk', flush=True)
 
-    index_path = os.path.join(ROOT, 'public', 'data', 'panos.json')
-    index = json.load(open(index_path)) if os.path.exists(index_path) else {}
     with Pool(jobs) as pool:
         for i, res in enumerate(pool.imap_unordered(_bake_job, [(w, preview) for w in plan])):
             if res:
