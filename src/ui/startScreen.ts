@@ -1,3 +1,5 @@
+import { switchQuality, type QualityName } from '../settings';
+
 // Start screen: mission context, controls, and the data credits that the
 // source imagery licenses ask for. Shown over the loaded scene; any key or
 // click dismisses it.
@@ -14,11 +16,15 @@ const CSS = `
   font-size: 13.5px; margin-bottom: 16px; }
 #start-screen .controls b { color: #ffc98a; font-weight: 600; }
 #start-screen .credits { font-size: 10.5px; opacity: .5; line-height: 1.6; }
+#start-screen .quality { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 16px; }
+#start-screen .quality button { background: none; border: 1px solid #ffc98a55; color: #e8d5c0;
+  border-radius: 6px; padding: 4px 12px; font: inherit; cursor: pointer; }
+#start-screen .quality button.on { background: #ffc98a; color: #20140c; border-color: #ffc98a; }
 #start-screen .go { margin-top: 14px; font-size: 14px; color: #ffc98a; animation: pulse 1.6s infinite; }
 @keyframes pulse { 50% { opacity: .45; } }
 `;
 
-export function showStartScreen(onDismiss: () => void): void {
+export function showStartScreen(quality: QualityName, onDismiss: () => void): void {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
@@ -38,6 +44,12 @@ export function showStartScreen(onDismiss: () => void): void {
         <b>E</b><span>view Perseverance's photos at a waypoint</span>
         <b>F</b><span>first-person panorama at a waypoint</span>
         <b>mouse drag / wheel</b><span>orbit / zoom camera</span>
+        <b>G</b><span>cycle graphics quality</span>
+      </div>
+      <div class="quality">Graphics
+        ${(['low', 'medium', 'high'] as const)
+          .map((q) => `<button data-q="${q}" class="${q === quality ? 'on' : ''}">${q[0].toUpperCase()}${q.slice(1)}</button>`)
+          .join('')}
       </div>
       <div class="credits">Elevation &amp; imagery: USGS Astrogeology Mars 2020 TRN mosaics
         (Fergason et al. 2020, DOI 10.5066/P9REJ9JN) · HiRISE: NASA/JPL-Caltech/UArizona ·
@@ -46,6 +58,14 @@ export function showStartScreen(onDismiss: () => void): void {
     </div>
   `;
   document.body.appendChild(el);
+
+  for (const btn of el.querySelectorAll<HTMLButtonElement>('.quality button')) {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const q = btn.dataset.q as QualityName;
+      if (q !== quality) switchQuality(q);
+    });
+  }
 
   const dismiss = () => {
     removeEventListener('keydown', dismiss);

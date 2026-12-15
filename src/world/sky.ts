@@ -1,98 +1,172 @@
 import * as THREE from 'three';
+import { CSM } from 'three/examples/jsm/csm/CSM.js';
+import { FOG_DENSITY, MARS_SKY_GLSL, SUN_DIR, installAtmosphere } from './atmosphere';
+import type { Quality } from '../settings';
 
-// Martian daytime sky: butterscotch horizon fading to a pale grey-blue zenith,
-// matching exponential fog (which also hides LOD pops and the region edge),
-// one warm sun + soft hemisphere fill.
+// Martian daytime sky + lighting. The dome, the fog and the ambient light all
+// come from the same analytic sky (atmosphere.ts); the sun is one warm
+// directional light with cascaded shadow maps on Medium/High, or a single
+// small shadow map that follows the rover on Low.
 
 export const FOG_COLOR = 0xc89878;
 
-export function createSky(scene: THREE.Scene): { sun: THREE.DirectionalLight } {
-  scene.fog = new THREE.FogExp2(FOG_COLOR, 0.00045);
+const SUN_COLOR = 0xffe3c8;
+const SUN_INTENSITY = 3.2;
+const AMBIENT_INTENSITY = 0.85;
 
-  const skyGeo = new THREE.SphereGeometry(9000, 32, 16);
-  const skyMat = new THREE.ShaderMaterial({
+function skyMaterial(forAmbient: boolean): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
-    uniforms: {
-      horizonColor: { value: new THREE.Color(0xc88a5a) },
-      midColor: { value: new THREE.Color(0xc49b8a) },
-      zenithColor: { value: new THREE.Color(0x8e8a94) },
-    },
+    toneMapped: false,
+    defines: forAmbient ? { SKY_AMBIENT: 1 } : {},
+    uniforms: { skyAlpha: { value: 1 } },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
       void main() {
-        vDir = normalize(position);
-        vec4 pos = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        vDir = normalize( position );
+        vec4 pos = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
         gl_Position = pos.xyww; // pin to far plane
       }
     `,
     fragmentShader: /* glsl */ `
-      uniform vec3 horizonColor;
-      uniform vec3 midColor;
-      uniform vec3 zenithColor;
       varying vec3 vDir;
+      uniform float skyAlpha;
+      ${MARS_SKY_GLSL}
       void main() {
-        float h = clamp(vDir.y, 0.0, 1.0);
-        vec3 col = h < 0.18
-          ? mix(horizonColor, midColor, smoothstep(0.0, 0.18, h))
-          : mix(midColor, zenithColor, smoothstep(0.18, 0.65, h));
-        // below the horizon, hold the horizon color (terrain covers it anyway)
-        if (vDir.y < 0.0) col = horizonColor;
-        gl_FragColor = vec4(col, 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
+        vec3 d = normalize( vDir );
+        vec3 col = marsSky( d );
+        #ifdef SKY_AMBIENT
+          // light bounced back up off the ground, so undersides aren't lit by "sky"
+          col = mix( vec3( 0.20, 0.125, 0.080 ), col, smoothstep( -0.08, 0.04, d.y ) );
+        #else
+          // the sun's disc (~0.35 deg across from Mars), HDR so bloom picks it up
+          float mu = dot( d, MARS_SUN );
+          col += vec3( 1.0, 0.94, 0.86 ) * smoothstep( 0.999950, 0.999985, mu ) * 40.0;
+        #endif
+        gl_FragColor = vec4( col, skyAlpha );
       }
     `,
   });
+}
+
+export interface Lighting {
+  sunDir: THREE.Vector3;
+  /** Alpha the sky dome writes (1 normally; the pano fill baker sets 0 to get a sky mask). */
+  skyAlpha: { value: number };
+  /** Register a lit material with the shadow cascades (no-op on Low). */
+  setupMaterial: (m: THREE.Material) => void;
+  /** Call once per frame before rendering with the camera about to be used. */
+  update: (camera: THREE.PerspectiveCamera, focus: THREE.Vector3) => void;
+}
+
+export function createSky(
+  scene: THREE.Scene,
+  renderer: THREE.WebGLRenderer,
+  camera: THREE.PerspectiveCamera,
+  q: Quality,
+): Lighting {
+  installAtmosphere();
+  scene.fog = new THREE.FogExp2(FOG_COLOR, FOG_DENSITY);
+
+  const skyGeo = new THREE.SphereGeometry(9000, 48, 24);
+  const skyMat = skyMaterial(false);
   const sky = new THREE.Mesh(skyGeo, skyMat);
   sky.frustumCulled = false;
   sky.renderOrder = -1;
   scene.add(sky);
 
-  const sun = new THREE.DirectionalLight(0xffe2c4, 2.4);
-  sun.position.set(-0.55, 0.75, -0.35).multiplyScalar(1000);
+  // image-based ambient: prefilter the same sky into an environment map, so
+  // shadowed ground is filled with sky-coloured light (brighter facing the
+  // sun-side haze) and the rover's metal reflects the horizon.
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  envScene.add(new THREE.Mesh(skyGeo, skyMaterial(true)));
+  scene.environment = pmrem.fromScene(envScene, 0, 1, 10000).texture;
+  scene.environmentIntensity = AMBIENT_INTENSITY;
+  pmrem.dispose();
+
+  if (q.cascades > 0) {
+    const csm = new CSM({
+      camera,
+      parent: scene,
+      cascades: q.cascades,
+      maxFar: q.shadowFar,
+      // tight first cascade: the rover's thin struts need ~2 cm shadow texels
+      mode: 'custom',
+      customSplitsCallback: (n: number, _near: number, _far: number, breaks: number[]) => {
+        const splits = n >= 3 ? [0.05, 0.24, 1] : [0.12, 1];
+        for (let i = 0; i < n; i++) breaks.push(splits[Math.min(i, splits.length - 1)]);
+      },
+      shadowMapSize: q.shadowMapSize,
+      shadowBias: -0.00025,
+      lightDirection: SUN_DIR.clone().negate(),
+      lightIntensity: SUN_INTENSITY,
+      lightNear: 1,
+      lightFar: 3000,
+      lightMargin: 400,
+    });
+    csm.fade = true;
+    csm.lights.forEach((l, i) => {
+      l.color.set(SUN_COLOR);
+      // farther cascades have coarser texels and need more slope offset
+      l.shadow.normalBias = 0.04 * Math.pow(2.5, i);
+    });
+    const seen = new WeakSet<THREE.Material>();
+    let lastCam: THREE.Camera | null = null;
+    let lastFov = 0;
+    let lastAspect = 0;
+    return {
+      sunDir: SUN_DIR,
+      skyAlpha: skyMat.uniforms.skyAlpha,
+      setupMaterial: (m) => {
+        if (seen.has(m)) return;
+        seen.add(m);
+        // CSM installs its own onBeforeCompile; keep any hook already there
+        const prev = m.onBeforeCompile;
+        csm.setupMaterial(m);
+        const csmHook = m.onBeforeCompile;
+        m.onBeforeCompile = (shader, r) => {
+          prev.call(m, shader, r);
+          csmHook.call(m, shader, r);
+        };
+        m.needsUpdate = true;
+      },
+      update: (cam) => {
+        if (cam !== lastCam || cam.fov !== lastFov || cam.aspect !== lastAspect) {
+          lastCam = cam;
+          lastFov = cam.fov;
+          lastAspect = cam.aspect;
+          csm.camera = cam;
+          csm.updateFrustums();
+        }
+        csm.update();
+      },
+    };
+  }
+
+  const sun = new THREE.DirectionalLight(SUN_COLOR, SUN_INTENSITY);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(4096, 4096);
+  sun.shadow.mapSize.set(q.shadowMapSize, q.shadowMapSize);
   sun.shadow.camera.near = 100;
   sun.shadow.camera.far = 2500;
-  const s = 80; // tight box around the rover; retargeted each frame
+  const s = q.shadowFar; // tight box around the rover; retargeted each frame
   sun.shadow.camera.left = -s;
   sun.shadow.camera.right = s;
   sun.shadow.camera.top = s;
   sun.shadow.camera.bottom = -s;
   sun.shadow.bias = -0.0002;
-  sun.shadow.normalBias = 1.0; // heightfield terrain self-shadow acne
+  sun.shadow.normalBias = 0.08;
   scene.add(sun);
   scene.add(sun.target);
-
-  const hemi = new THREE.HemisphereLight(0xc9a68a, 0x4a2f1e, 0.55);
-  scene.add(hemi);
-
-  // small hazy sun disc
-  const discTex = makeSunDisc();
-  const disc = new THREE.Sprite(
-    new THREE.SpriteMaterial({ map: discTex, transparent: true, fog: false, depthWrite: false }),
-  );
-  disc.scale.setScalar(700);
-  disc.position.copy(sun.position).normalize().multiplyScalar(8500);
-  scene.add(disc);
-
-  return { sun };
-}
-
-function makeSunDisc(): THREE.Texture {
-  const size = 128;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  grad.addColorStop(0, 'rgba(255,250,240,1)');
-  grad.addColorStop(0.25, 'rgba(255,240,220,0.85)');
-  grad.addColorStop(1, 'rgba(255,230,200,0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  return {
+    sunDir: SUN_DIR,
+      skyAlpha: skyMat.uniforms.skyAlpha,
+    setupMaterial: () => {},
+    update: (_cam, focus) => {
+      sun.position.copy(focus).addScaledVector(SUN_DIR, 1200);
+      sun.target.position.copy(focus);
+    },
+  };
 }

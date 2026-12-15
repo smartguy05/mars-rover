@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { TerrainMeta } from '../world/coords';
 import { inBounds } from '../world/coords';
 import type { Heightfield } from './heightfield';
+import { buildRockGeometry, createRockMaterial, rockColor } from './rockMaterial';
 
 // Instanced pebble scattering: dense close-range grit (3-9 cm) that gives the
 // near field real geometric parallax the 25 cm/px ground texture can't
@@ -45,7 +46,6 @@ const FADE_START_M = 26;
 const FADE_END_M = 40;
 const PATCH_WAVELENGTH_M = 300;
 const PATCH_WAVELENGTH_LOCAL_M = 45;
-const PEBBLE_COLOR = 0x8f6a50; // slightly darker than rocks' 0x9a7256 so pebbles read against the ground
 
 /** mulberry32: tiny, fast, deterministic PRNG. Returns a () => [0,1) generator. */
 function mulberry32(seed: number): () => number {
@@ -83,54 +83,11 @@ function valueNoise2D(x: number, y: number): number {
   return top + (bot - top) * sy;
 }
 
-/**
- * One of the 3 shared pebble geometries. IcosahedronGeometry is non-indexed,
- * so each face has its own 3 vertices — displacing per-vertex would crack
- * faces apart unless coincident corners (which share a position but not an
- * index) move identically. Keying the displacement hash off the QUANTIZED
- * vertex position (rather than vertex index) guarantees that: any two
- * vertices at the same spot always hash the same and move the same amount.
- */
-function buildPebbleGeometry(seed: number): THREE.BufferGeometry {
-  const geo = new THREE.IcosahedronGeometry(1, 0); // 20 tris — pebbles are too small on screen to justify more
-  const pos = geo.attributes.position;
-  const arr = pos.array as Float32Array;
-  for (let i = 0; i < arr.length; i += 3) {
-    const x = arr[i];
-    const y = arr[i + 1];
-    const z = arr[i + 2];
-    const qx = Math.round(x * 1e3);
-    const qy = Math.round(y * 1e3);
-    const qz = Math.round(z * 1e3);
-    const h = mulberry32(Math.imul(qx, 374761393) ^ Math.imul(qy, 668265263) ^ Math.imul(qz, 2147483647) ^ seed)();
-    const amp = 1 + (h * 2 - 1) * 0.35; // ~0.35 radial displacement amplitude
-    arr[i] = x * amp;
-    arr[i + 1] = y * amp;
-    arr[i + 2] = z * amp;
-  }
-  // flatten the underside for a half-buried look
-  for (let i = 0; i < arr.length; i += 3) {
-    if (arr[i + 1] < -0.15) arr[i + 1] *= 0.5;
-  }
-  pos.needsUpdate = true;
-  // No computeVertexNormals(): flatShading derives normals from screen-space
-  // derivatives per-face, so the (now stale) vertex normal attribute is unused.
-  geo.computeBoundingSphere();
-  return geo;
-}
+// 20 triangles each: at 3-9 cm they only ever cover a few pixels, but the
+// chiselled shapes and smooth normals stop them reading as identical beads.
+const geometries: THREE.BufferGeometry[] = [17, 53, 97].map((seed) => buildRockGeometry({ detail: 0, seed, cuts: 4 }));
 
-const geometries: THREE.BufferGeometry[] = [
-  buildPebbleGeometry(17),
-  buildPebbleGeometry(53),
-  buildPebbleGeometry(97),
-];
-
-const material = new THREE.MeshStandardMaterial({
-  color: PEBBLE_COLOR,
-  roughness: 0.95,
-  metalness: 0,
-  flatShading: true,
-});
+const material = createRockMaterial({ grain: false, dust: 0.45 });
 
 export class PebbleField {
   readonly group = new THREE.Group();
@@ -263,7 +220,7 @@ export class PebbleField {
       const variant = Math.min(VARIANT_COUNT - 1, Math.floor(variantRoll * VARIANT_COUNT));
       if (counts[variant] >= POOL_CAPACITY) continue; // pool full: stop filling this variant, no crash
 
-      const y = this.field.heightAt(x, z) - 0.3 * s;
+      const y = this.field.heightAt(x, z) - 0.12 * s; // same sink as rocks.ts (rockMaterial's dust line)
 
       // No gradientAt/terrain-normal tilt here: at 3-9 cm a random axis
       // tumble is visually indistinguishable from actually orienting to the
@@ -281,8 +238,7 @@ export class PebbleField {
       const slot = counts[variant]++;
       const mesh = this.meshes[variant];
       mesh.setMatrixAt(slot, this.dummy.matrix);
-      const tint = 1 + (tintRoll * 2 - 1) * 0.15;
-      this.tintColor.setScalar(tint);
+      rockColor(this.tintColor, (tintRoll * 7.31) % 1, tintRoll);
       mesh.setColorAt(slot, this.tintColor);
     }
   }
