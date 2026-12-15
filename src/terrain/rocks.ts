@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { TerrainMeta } from '../world/coords';
 import { inBounds } from '../world/coords';
 import type { Heightfield } from './heightfield';
+import { buildRockGeometry, createRockMaterial, rockColor } from './rockMaterial';
 
 // Instanced rock scattering: purely visual set-dressing. The heightfield
 // remains the ONLY physics in the game (see heightfield.ts) — rocks are
@@ -18,28 +19,31 @@ import type { Heightfield } from './heightfield';
 // rock density so rocks cluster instead of spreading uniformly (~30% of
 // cells come out near-empty).
 //
-// Four shared geometries (3 small rubble variants + 1 boulder, all displaced
-// icosahedra) are each hosted in their own capped InstancedMesh. update(x,z)
-// is a no-op until the focus has moved 24 m from the last rebuild anchor, at
-// which point every cell touching a 192 m radius around the new anchor is
-// regenerated. Rocks within that radius fade their scale to zero as they
-// approach the 192 m edge (smoothstep 150→192), so combined with the 24 m
-// rebuild hysteresis no rock can ever visibly pop in/out — a plain FogExp2
-// at the density this game uses (0.00045) is nowhere near strong enough to
-// hide that on its own.
+// Six shared shapes (4 rubble + 2 boulders, see rockMaterial.ts), each at two
+// levels of detail and each LOD in its own capped InstancedMesh: rocks within
+// NEAR_M of the rebuild anchor get the dense mesh, the rest the coarse one
+// (same shape, a quarter of the triangles). update(x,z) is a no-op until the
+// focus has moved 24 m from the last rebuild anchor, at which point every cell
+// touching a 192 m radius around the new anchor is regenerated. Rocks within
+// that radius fade their scale to zero as they approach the 192 m edge
+// (smoothstep 150→192), so combined with the 24 m rebuild hysteresis no rock
+// can ever visibly pop in/out.
 
 const CELL_M = 64;
 const MAX_DENSITY = 0.045; // rocks / m^2 at patch = 1 (mean effective density ~0.015 after patch biasing)
-const POOL_CAPACITY = 1200; // per variant
-const VARIANT_COUNT = 4;
-const BOULDER_VARIANT = 3; // the 320-tri IcosahedronGeometry(1, 2)
+const POOL_CAPACITY = 1200; // per far-LOD variant
+const NEAR_CAPACITY = 500; // per near-LOD variant
+const NEAR_M = 56; // from the rebuild anchor, i.e. always >= 32 m from the rover
+const SMALL_VARIANTS = 4;
+const BOULDER_VARIANTS = 2;
+const VARIANT_COUNT = SMALL_VARIANTS + BOULDER_VARIANTS;
 const BOULDER_PROB = 0.02;
+const SINK = 0.12; // fraction of the radius below ground (rockMaterial's dust line assumes this)
 const REBUILD_RADIUS_M = 192;
 const REBUILD_HYSTERESIS_M = 24;
 const FADE_START_M = 150;
 const FADE_END_M = 192;
 const PATCH_WAVELENGTH_M = 300;
-const ROCK_COLOR = 0x9a7256;
 
 /** mulberry32: tiny, fast, deterministic PRNG. Returns a () => [0,1) generator. */
 function mulberry32(seed: number): () => number {
@@ -77,55 +81,24 @@ function valueNoise2D(x: number, y: number): number {
   return top + (bot - top) * sy;
 }
 
-/**
- * One of the 4 shared rock geometries. IcosahedronGeometry is non-indexed, so
- * each face has its own 3 vertices — displacing per-vertex would crack faces
- * apart unless coincident corners (which share a position but not an index)
- * move identically. Keying the displacement hash off the QUANTIZED vertex
- * position (rather than vertex index) guarantees that: any two vertices at
- * the same spot always hash the same and move the same amount.
- */
-function buildRockGeometry(detail: number, seed: number): THREE.BufferGeometry {
-  const geo = new THREE.IcosahedronGeometry(1, detail);
-  const pos = geo.attributes.position;
-  const arr = pos.array as Float32Array;
-  for (let i = 0; i < arr.length; i += 3) {
-    const x = arr[i];
-    const y = arr[i + 1];
-    const z = arr[i + 2];
-    const qx = Math.round(x * 1e3);
-    const qy = Math.round(y * 1e3);
-    const qz = Math.round(z * 1e3);
-    const h = mulberry32(Math.imul(qx, 374761393) ^ Math.imul(qy, 668265263) ^ Math.imul(qz, 2147483647) ^ seed)();
-    const amp = 1 + (h * 2 - 1) * 0.3; // ~0.3 radial displacement amplitude
-    arr[i] = x * amp;
-    arr[i + 1] = y * amp;
-    arr[i + 2] = z * amp;
-  }
-  // flatten the underside for a half-buried look
-  for (let i = 0; i < arr.length; i += 3) {
-    if (arr[i + 1] < -0.2) arr[i + 1] *= 0.5;
-  }
-  pos.needsUpdate = true;
-  // No computeVertexNormals(): flatShading derives normals from screen-space
-  // derivatives per-face, so the (now stale) vertex normal attribute is unused.
-  geo.computeBoundingSphere();
-  return geo;
-}
-
-const geometries: THREE.BufferGeometry[] = [
-  buildRockGeometry(1, 11),
-  buildRockGeometry(1, 47),
-  buildRockGeometry(1, 89),
-  buildRockGeometry(2, 131), // boulder variant: 320 tris
+const SHAPES = [
+  { seed: 11, cuts: 7 },
+  { seed: 47, cuts: 9 },
+  { seed: 89, cuts: 6 },
+  { seed: 157, cuts: 10 },
+  { seed: 131, cuts: 9 }, // boulders
+  { seed: 211, cuts: 12 },
 ];
-
-const material = new THREE.MeshStandardMaterial({
-  color: ROCK_COLOR,
-  roughness: 0.95,
-  metalness: 0,
-  flatShading: true,
+// [far, near] geometry per shape
+const geometries = SHAPES.map(({ seed, cuts }, v) => {
+  const boulder = v >= SMALL_VARIANTS;
+  return [
+    buildRockGeometry({ detail: boulder ? 2 : 1, seed, cuts }),
+    buildRockGeometry({ detail: boulder ? 3 : 2, seed, cuts }),
+  ];
 });
+
+const material = createRockMaterial();
 
 export class RockField {
   readonly group = new THREE.Group();
@@ -145,19 +118,22 @@ export class RockField {
   constructor(field: Heightfield, meta: TerrainMeta) {
     this.field = field;
     this.meta = meta;
-    this.meshes = geometries.map((geo) => {
-      const mesh = new THREE.InstancedMesh(geo, material, POOL_CAPACITY);
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      // The pool always surrounds the camera/rover, not a fixed point in
-      // space — the static per-mesh bounding sphere three would cull against
-      // has nothing to do with where the live instances actually are.
-      mesh.frustumCulled = false;
-      mesh.count = 0;
-      this.group.add(mesh);
-      return mesh;
-    });
+    // meshes[v * 2 + lod]
+    this.meshes = geometries.flatMap((lods) =>
+      lods.map((geo, lod) => {
+        const mesh = new THREE.InstancedMesh(geo, material, lod ? NEAR_CAPACITY : POOL_CAPACITY);
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        // The pool always surrounds the camera/rover, not a fixed point in
+        // space — the static per-mesh bounding sphere three would cull against
+        // has nothing to do with where the live instances actually are.
+        mesh.frustumCulled = false;
+        mesh.count = 0;
+        this.group.add(mesh);
+        return mesh;
+      }),
+    );
   }
 
   /** Regenerates the instance pools if the focus has moved far enough; otherwise a no-op. */
@@ -171,7 +147,7 @@ export class RockField {
   }
 
   private rebuild(anchorX: number, anchorZ: number): void {
-    const counts = new Array<number>(VARIANT_COUNT).fill(0);
+    const counts = new Array<number>(VARIANT_COUNT * 2).fill(0);
     const cellReach = REBUILD_RADIUS_M + CELL_M; // generous margin so no partially-overlapping cell is missed
     const cx0 = Math.floor((anchorX - cellReach) / CELL_M);
     const cx1 = Math.floor((anchorX + cellReach) / CELL_M);
@@ -231,24 +207,30 @@ export class RockField {
       const yawRoll = rng();
       const variantRoll = rng();
       const tintRoll = rng();
+      const paletteRoll = rng();
+      const stretchX = 0.8 + 0.45 * rng();
+      const stretchY = 0.7 + 0.5 * rng();
 
       const x = cellX0 + rx * CELL_M;
       const z = cellZ0 + rz * CELL_M;
       if (!inBounds(this.meta, x, z)) continue;
 
       const isBoulder = boulderRoll < BOULDER_PROB;
-      const s = isBoulder ? 1.0 + sizeRoll : 0.1 + 0.5 * sizeRoll * sizeRoll;
+      const s = isBoulder ? 0.8 + sizeRoll : 0.1 + 0.5 * sizeRoll * sizeRoll;
+      const squat = isBoulder ? 0.6 : 1; // boulders are broad, not monoliths
 
       const distToAnchor = Math.hypot(x - anchorX, z - anchorZ);
       const fade = 1 - THREE.MathUtils.smoothstep(distToAnchor, FADE_START_M, FADE_END_M);
       if (fade <= 0) continue;
 
-      const variant = isBoulder
-        ? BOULDER_VARIANT
-        : Math.min(2, Math.floor(variantRoll * 3));
-      if (counts[variant] >= POOL_CAPACITY) continue; // pool full: stop filling this variant, no crash
+      const shape = isBoulder
+        ? SMALL_VARIANTS + Math.min(BOULDER_VARIANTS - 1, Math.floor(variantRoll * BOULDER_VARIANTS))
+        : Math.min(SMALL_VARIANTS - 1, Math.floor(variantRoll * SMALL_VARIANTS));
+      let variant = shape * 2 + (distToAnchor < NEAR_M ? 1 : 0);
+      if (variant & 1 && counts[variant] >= NEAR_CAPACITY) variant--; // near pool full: use the coarse mesh
+      if (counts[variant] >= this.meshes[variant].instanceMatrix.count) continue; // pool full: skip, no crash
 
-      const y = this.field.heightAt(x, z) - 0.3 * s;
+      const y = this.field.heightAt(x, z) - SINK * s;
 
       const grad = this.field.gradientAt(x, z);
       const inv = 1 / Math.hypot(grad.dx, 1, grad.dz);
@@ -260,14 +242,13 @@ export class RockField {
 
       this.dummy.position.set(x, y, z);
       this.dummy.quaternion.copy(this.tiltQuat).multiply(this.yawQuat);
-      this.dummy.scale.setScalar(s * fade);
+      this.dummy.scale.set(s * fade * stretchX, s * fade * stretchY * squat, s * fade);
       this.dummy.updateMatrix();
 
       const slot = counts[variant]++;
       const mesh = this.meshes[variant];
       mesh.setMatrixAt(slot, this.dummy.matrix);
-      const tint = 1 + (tintRoll * 2 - 1) * 0.1;
-      this.tintColor.setScalar(tint);
+      rockColor(this.tintColor, paletteRoll, tintRoll);
       mesh.setColorAt(slot, this.tintColor);
     }
   }
