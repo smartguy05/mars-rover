@@ -33,6 +33,13 @@ const HALF_TRACK = LRV_TRACK_M / 2;
 const HALF_BASE = LRV_WHEELBASE_M / 2;
 const HUB_Y = R;
 const RAIL_X = 0.55; // chassis side rails
+/**
+ * The footrest at the front of the centre chassis: a plate tilted so it faces
+ * up and back toward the seats (its front edge high, its rear edge at the
+ * floor). The crew's overshoes rest on it.
+ */
+const FOOTREST = { y: 0.5, z: -0.54, tilt: 0.75, thick: 0.012 };
+const SOLE = { w: 0.14, h: 0.035, len: 0.24 };
 
 // ---------------------------------------------------------------- textures
 
@@ -432,17 +439,22 @@ function astronaut(b: Batch, m: Mats, o: THREE.Vector3, commander: boolean, pose
     }
   }
   // legs: thigh forward along the seat, shin down to the footrest, overshoe
+  // flat on the footrest (vehicle coordinates: the footrest is the chassis's)
+  const t = FOOTREST.tilt;
+  const downRest = v3(0, -Math.sin(t), Math.cos(t)); // along the footrest, toward the seat
+  const upRest = v3(0, Math.cos(t), Math.sin(t)); // the footrest's normal
   for (const sx of [-0.12, 0.12]) {
     const hip = P(sx, 0.03, 0.0);
     const knee = P(sx * 1.2, 0.1, -0.44);
-    const ankle = P(sx * 1.25, -0.17, -0.6);
+    const sole = v3(o.x + sx * 1.25, FOOTREST.y, FOOTREST.z).addScaledVector(upRest, FOOTREST.thick / 2 + SOLE.h / 2);
+    const ankle = sole.clone().addScaledVector(downRest, 0.05).addScaledVector(upRest, 0.11);
+    const toe = sole.clone().addScaledVector(downRest, -0.08).addScaledVector(upRest, 0.05);
     b.add(m.suit, limb(hip, knee, 0.1));
     b.add(m.suit, sphere(0.094, knee, 12));
     b.add(m.suit, limb(knee, ankle, 0.086));
     if (commander) b.add(m.red, band(hip, knee, 0.55, 0.103, 0.05));
-    const toe = ankle.clone().add(v3(0, -0.03, -0.17));
     b.add(m.suit, limb(ankle, toe, 0.075));
-    b.add(m.sole, at(new RoundedBoxGeometry(0.14, 0.035, 0.3, 2, 0.012), ankle.clone().add(v3(0, -0.1, -0.09))));
+    b.add(m.sole, at(new RoundedBoxGeometry(SOLE.w, SOLE.h, SOLE.len, 2, 0.012), sole, new THREE.Euler(t, 0, 0)));
   }
 }
 
@@ -465,7 +477,7 @@ export function createLrvModel(): RoverModel {
   for (const z of [-1.45, -0.6, 0.62, 1.45]) b.add(m.alu, tube(v3(-RAIL_X, 0.4, z), v3(RAIL_X, 0.4, z), 0.02));
   b.add(m.floor, box(1.1, 0.016, 1.2, v3(0, 0.425, 0.01)));
   // footrest at the front of the centre chassis
-  b.add(m.floor, box(1.0, 0.012, 0.22, v3(0, 0.5, -0.54), new THREE.Euler(-0.75, 0, 0)));
+  b.add(m.floor, box(1.0, FOOTREST.thick, 0.22, v3(0, FOOTREST.y, FOOTREST.z), new THREE.Euler(FOOTREST.tilt, 0, 0)));
   // outboard handholds beside each seat
   for (const sx of [-0.6, 0.6]) {
     b.add(m.alu, tube(v3(sx, 0.42, -0.32), v3(sx, 0.78, -0.18), 0.014));
@@ -566,8 +578,8 @@ export function createLrvModel(): RoverModel {
     const back = new THREE.PlaneGeometry(2 * w - 0.02, 0.17);
     back.rotateX(-0.28);
     b.add(m.webbing, at(back, v3(sx, 0.795, z1 + 0.025)));
-    // lap belt across the thighs
-    b.add(m.bag, box(0.46, 0.012, 0.05, v3(sx, 0.885, -0.12), new THREE.Euler(0.1, 0, 0)));
+    // lap belt across the thighs (on top of them, not inside)
+    b.add(m.bag, box(0.46, 0.012, 0.05, v3(sx, 0.935, -0.12), new THREE.Euler(0.1, 0, 0)));
   }
   // stowage bags under the seats
   b.add(m.bag, rbox(0.9, 0.18, 0.36, 0.05, v3(0, 0.52, 0.12)));
@@ -606,8 +618,10 @@ export function createLrvModel(): RoverModel {
   b.add(m.mirror, box(0.26, 0.01, 0.26, v3(-0.28, 0.775, 1.06)));
 
   // --- crew: commander in the left seat driving, LMP in the right seat
-  const cdr = v3(-0.33, 0.74, 0.1);
-  const lmp = v3(0.33, 0.74, 0.1);
+  // hip points 3 cm above the webbing pan (y 0.71) plus the suit's seat: the
+  // hips settle into the webbing a little, not through it
+  const cdr = v3(-0.33, 0.77, 0.1);
+  const lmp = v3(0.33, 0.77, 0.1);
   const kneesPose = (): Pose => ({
     shoulder: [v3(-0.25, 0.5, 0.08), v3(0.25, 0.5, 0.08)],
     elbow: [v3(-0.31, 0.27, -0.1), v3(0.31, 0.27, -0.1)],
@@ -618,7 +632,12 @@ export function createLrvModel(): RoverModel {
   cdrPose.elbow[1] = v3(0.33, 0.32, -0.08);
   cdrPose.hand[1] = handle.clone().sub(cdr).add(v3(0, 0.01, 0));
   astronaut(b, m, cdr, true, cdrPose);
-  astronaut(b, m, lmp, false, kneesPose());
+  // the LMP's inboard (left) arm tucked in: flared like his right one it ran
+  // through the commander's right arm, which reaches to the T-handle
+  const lmpPose = kneesPose();
+  lmpPose.shoulder[0] = v3(-0.23, 0.5, 0.08);
+  lmpPose.elbow[0] = v3(-0.17, 0.27, -0.12);
+  astronaut(b, m, lmp, false, lmpPose);
 
   b.build(body);
 
