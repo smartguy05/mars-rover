@@ -1,68 +1,115 @@
 #!/usr/bin/env bash
-# One-shot data pipeline: real NASA Jezero elevation + imagery -> game assets.
+# Data pipeline: real orbital elevation + imagery -> one mission's terrain assets.
 #
-#   tools/preprocess.sh --ctx     # small CTX products (fast, coarse) to validate the pipeline
-#   tools/preprocess.sh           # HiRISE 1 m DTM + 25 cm ortho via remote /vsicurl crop
+#   tools/preprocess.sh [<mission>] [--ctx] [--dry-run]
 #
-# Outputs: public/missions/jezero/terrain/{height_full.png,height_mini.png,meta.json,tex/*.webp}
+#   <mission>   a definition in tools/missions/<mission>.sh (default: jezero). It sets the
+#               sources, sphere (RADIUS_M, LAT_TS_DEG), play-area box, resolutions, tint
+#               and output folder; see jezero.sh and apollo17.sh.
+#   --ctx       Jezero only: small CTX products (fast, coarse) to validate the pipeline
+#   --dry-run   compute the play-area box and print the meta.json the run would write
+#               (elevation range excepted, which needs the DTM), changing nothing in public/
+#
+# Source kinds:
+#   usgs-geotiff   GDAL remote-crops the GeoTIFFs over HTTP (/vsicurl, no full download);
+#                  needs gdal-bin, python3-pil, python3-numpy
+#   lroc-zoomify   LROC NAC DTM browse tiles -> tools/lroc_build.py (python3 numpy, pil, scipy)
+#
+# Outputs land in the mission's $TERRAIN (committed); scratch goes to work/<mission>/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-command -v gdal_translate >/dev/null || { echo "gdal-bin required (sudo apt install gdal-bin)"; exit 1; }
-python3 -c 'import PIL, numpy' || { echo "python3-pil + python3-numpy required"; exit 1; }
+MISSION_ID=jezero
+CTX=0
+DRY=0
+for a in "$@"; do
+  case "$a" in
+    --ctx) CTX=1 ;;
+    --dry-run) DRY=1 ;;
+    -*) echo "unknown flag $a"; exit 1 ;;
+    *) MISSION_ID=$a ;;
+  esac
+done
+DEF=tools/missions/$MISSION_ID.sh
+[[ -f "$DEF" ]] || { echo "no mission definition $DEF"; exit 1; }
+# shellcheck source=/dev/null
+source "$DEF"
+WORK=work/$MISSION
+export MISSION SOURCE_KIND TERRAIN WORK RADIUS_M LAT_TS_DEG CRS_LABEL TINT_SHADOW TINT_HIGHLIGHT
+export BBOX_MODE CHUNK_M WAYPOINTS="${WAYPOINTS:-}" SOL_MIN="${SOL_MIN:-}" SOL_MAX="${SOL_MAX:-}" PAD_M="${PAD_M:-}"
+export BOX_ANCHOR_LON="${BOX_ANCHOR_LON:-}" BOX_ANCHOR_LAT="${BOX_ANCHOR_LAT:-}" BOX_WEST_M="${BOX_WEST_M:-}"
+export BOX_NORTH_M="${BOX_NORTH_M:-}" CHUNKS_X="${CHUNKS_X:-}" CHUNKS_Y="${CHUNKS_Y:-}"
+mkdir -p "$WORK"
 
-TERRAIN=public/missions/jezero/terrain
-export GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
-S3=https://asc-pds-services.s3.us-west-2.amazonaws.com/mosaic/mars2020_trn
+echo "== $MISSION: play-area box ($BBOX_MODE) =="
+node tools/compute_bbox.mjs
+bbox() { python3 -c "import json;print(json.load(open('$WORK/bbox.json'))['$1'])"; }
 
-if [[ "${1:-}" == "--ctx" ]]; then
-  SOURCE=ctx
-  DTM_URL="/vsicurl/$S3/CTX/JEZ_ctx_B_soc_008_DTM_MOLAtopography_DeltaGeoid_20m_Eqc_latTs0_lon0.tif"
-  ORTHO_URL="/vsicurl/$S3/CTX/JEZ_ctx_B_soc_008_orthoMosaic_6m_Eqc_latTs0_lon0.tif"
-  HRES=16              # CTX DTM is 20 m native; resample to 16 so 256 m chunks divide evenly
-  DTM_TR=(-tr 16 16 -r cubic)
-  ORTHO_R=cubic        # upsampling 6 m -> 0.5 m
-  ORTHO_MPP=0.5
-else
-  SOURCE=hirise
-  DTM_URL="/vsicurl/$S3/HiRISE/JEZ_hirise_soc_006_DTM_MOLAtopography_DeltaGeoid_1m_Eqc_latTs0_lon0_blend40.tif"
-  ORTHO_URL="/vsicurl/$S3/HiRISE/JEZ_hirise_soc_006_orthoMosaic_25cm_Eqc_latTs0_lon0_first.tif"
-  HRES=1
-  DTM_TR=()
-  ORTHO_R=average      # native 25 cm -> 25 cm (resample is a no-op at native res)
-  ORTHO_MPP=0.25
+if [[ $DRY == 1 ]]; then
+  mkdir -p "$WORK/dry"
+  if [[ $SOURCE_KIND == usgs-geotiff ]]; then
+    python3 tools/tile_and_tint.py - "$WORK/bbox.json" 0 0 "$SOURCE" "$HRES" "$ORTHO_MPP" "$WORK/dry" --meta-only
+    echo "== meta.json this run would write (z_min/z_max: from the DTM, not fetched in a dry run) =="
+    cat "$WORK/dry/meta.json"
+    echo
+    echo "== differences from the committed $TERRAIN/meta.json (z_min/z_max ignored) =="
+    python3 - "$WORK/dry/meta.json" "$TERRAIN/meta.json" <<'PY'
+import json, sys
+new, old = (json.load(open(p)) for p in sys.argv[1:3])
+diff = {k: (old.get(k), new.get(k)) for k in set(new) | set(old)
+        if k not in ('z_min', 'z_max') and old.get(k) != new.get(k)}
+print(json.dumps(diff, indent=1) if diff else 'none: same box, grid, resolution and CRS')
+PY
+  else
+    echo "(lroc-zoomify: the grid and origin are derived in tools/lroc_build.py from the anchor; box above)"
+  fi
+  exit 0
 fi
 
-echo "== bbox from waypoints =="
-node tools/compute_bbox.mjs
-ULX=$(python3 -c "import json;print(json.load(open('work/bbox.json'))['ulx'])")
-ULY=$(python3 -c "import json;print(json.load(open('work/bbox.json'))['uly'])")
-LRX=$(python3 -c "import json;print(json.load(open('work/bbox.json'))['lrx'])")
-LRY=$(python3 -c "import json;print(json.load(open('work/bbox.json'))['lry'])")
+case "$SOURCE_KIND" in
+usgs-geotiff)
+  command -v gdal_translate >/dev/null || { echo "gdal-bin required (sudo apt install gdal-bin)"; exit 1; }
+  python3 -c 'import PIL, numpy' || { echo "python3-pil + python3-numpy required"; exit 1; }
+  export GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+  ULX=$(bbox ulx); ULY=$(bbox uly); LRX=$(bbox lrx); LRY=$(bbox lry)
 
-echo "== DTM crop ($SOURCE) =="
-gdal_translate -q "$DTM_URL" work/dtm_crop.tif -projwin "$ULX" "$ULY" "$LRX" "$LRY" "${DTM_TR[@]}"
+  echo "== DTM crop ($SOURCE) =="
+  gdal_translate -q "$DTM_URL" "$WORK/dtm_crop.tif" -projwin "$ULX" "$ULY" "$LRX" "$LRY" "${DTM_TR[@]}"
 
-ZMIN=$(gdalinfo -stats work/dtm_crop.tif | grep STATISTICS_MINIMUM | cut -d= -f2)
-ZMAX=$(gdalinfo -stats work/dtm_crop.tif | grep STATISTICS_MAXIMUM | cut -d= -f2)
-echo "elevation range: $ZMIN .. $ZMAX"
-python3 -c "assert -10000 < $ZMIN < $ZMAX < 10000, 'nodata leaked into crop stats'"
+  ZMIN=$(gdalinfo -stats "$WORK/dtm_crop.tif" | grep STATISTICS_MINIMUM | cut -d= -f2)
+  ZMAX=$(gdalinfo -stats "$WORK/dtm_crop.tif" | grep STATISTICS_MAXIMUM | cut -d= -f2)
+  echo "elevation range: $ZMIN .. $ZMAX"
+  python3 -c "assert -10000 < $ZMIN < $ZMAX < 10000, 'nodata leaked into crop stats'"
 
-echo "== heightmaps =="
-gdal_translate -q work/dtm_crop.tif "$TERRAIN/height_full.png" \
-  -of PNG -ot UInt16 -scale "$ZMIN" "$ZMAX" 0 65535
-MINI_W=$(python3 -c "import json;print(json.load(open('work/bbox.json'))['width_m']//8)")
-gdal_translate -q work/dtm_crop.tif "$TERRAIN/height_mini.png" \
-  -of PNG -ot Byte -scale "$ZMIN" "$ZMAX" 0 255 -outsize "$MINI_W" 0 -r average
+  echo "== heightmaps =="
+  gdal_translate -q "$WORK/dtm_crop.tif" "$TERRAIN/height_full.png" \
+    -of PNG -ot UInt16 -scale "$ZMIN" "$ZMAX" 0 65535
+  MINI_W=$(( $(bbox width_m) / 8 ))
+  gdal_translate -q "$WORK/dtm_crop.tif" "$TERRAIN/height_mini.png" \
+    -of PNG -ot Byte -scale "$ZMIN" "$ZMAX" 0 255 -outsize "$MINI_W" 0 -r average
 
-echo "== ortho crop -> $ORTHO_MPP m/px grayscale =="
-gdal_translate -q "$ORTHO_URL" work/ortho_crop.png \
-  -of PNG -ot Byte -scale -projwin "$ULX" "$ULY" "$LRX" "$LRY" -tr "$ORTHO_MPP" "$ORTHO_MPP" -r "$ORTHO_R"
+  echo "== ortho crop -> $ORTHO_MPP m/px grayscale =="
+  gdal_translate -q "$ORTHO_URL" "$WORK/ortho_crop.png" \
+    -of PNG -ot Byte -scale -projwin "$ULX" "$ULY" "$LRX" "$LRY" -tr "$ORTHO_MPP" "$ORTHO_MPP" -r "$ORTHO_R"
 
-echo "== tint + tile =="
-rm -f "$TERRAIN"/tex/*.webp
-mkdir -p "$TERRAIN/tex"
-python3 tools/tile_and_tint.py work/ortho_crop.png work/bbox.json "$ZMIN" "$ZMAX" "$SOURCE" "$HRES" "$ORTHO_MPP" "$TERRAIN"
+  echo "== tint + tile =="
+  rm -f "$TERRAIN"/tex/*.webp
+  mkdir -p "$TERRAIN/tex"
+  python3 tools/tile_and_tint.py "$WORK/ortho_crop.png" "$WORK/bbox.json" "$ZMIN" "$ZMAX" "$SOURCE" "$HRES" "$ORTHO_MPP" "$TERRAIN"
+  ;;
+lroc-zoomify)
+  python3 -c 'import PIL, numpy, scipy' || { echo "python3 numpy, pillow and scipy required"; exit 1; }
+  export SOURCE_LABEL TIME_RANGE ANCHOR_LON ANCHOR_LAT ANCHOR_PX_X ANCHOR_PX_Y ANCHOR_NOTE
+  export DTM_RES DTM_GREY DTM_SHADE DTM_DISC DTM_LEGEND DTM_LEGEND_RANGE
+  export FILL_RES FILL_GREY FILL_SHADE FILL_DISC FILL_LEGEND FILL_LEGEND_RANGE FILL_GUESS
+  export ORTHO_RES ORTHO FILL_ORTHO_RES FILL_ORTHO ORTHO_MPP TEX_TILE_PX
+  export BACKDROP_RES BACKDROP_TEX_RES BACKDROP_PAD_M
+  # downloaded tiles are untrusted data: -I keeps the working directory off sys.path
+  python3 -I tools/lroc_build.py
+  ;;
+*)
+  echo "unknown SOURCE_KIND $SOURCE_KIND"; exit 1 ;;
+esac
 
 echo "== summary =="
 du -sh "$TERRAIN"
