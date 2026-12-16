@@ -59,5 +59,15 @@
       1870
     ],
     "coverage": 0.9679893149312705
+  },
+  "far_tiles": {
+    "dir": "far",
+    "group": 4,
+    "px_per_chunk": 256,
+    "groups": [
+      12,
+      8
+    ],
+    "note": "merged far-terrain textures (tools/far_tiles.py): far/<gx>_<gy>.webp covers chunks gx*group .. +group-1 by gy*group .. +group-1, clipped at the east/south edges"
   }
 }

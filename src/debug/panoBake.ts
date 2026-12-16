@@ -18,6 +18,8 @@ export interface BakeViewOpts {
   heading: number;
   width: number; // output is width x width/2
   rover: boolean;
+  /** Keep the sky's own objects (sun disc, stars, the Earth) in the colour image; the mask then marks no sky. */
+  sky?: boolean;
 }
 
 export interface BakeViewDeps {
@@ -34,6 +36,8 @@ export interface BakeViewDeps {
   skyAlpha: { value: number };
   /** The body's colour grade (SurfaceProfile.gradeGlsl), so fills match the in-game look. */
   gradeGlsl: string;
+  /** Far plane, metres (SurfaceProfile.view.farM). */
+  farM: number;
 }
 
 const equirectFrag = (gradeGlsl: string) => /* glsl */ `
@@ -145,7 +149,7 @@ export function createPanoBaker(deps: BakeViewDeps) {
     if (!cubeRT || cubeRT.width !== face) {
       cubeRT?.dispose();
       cubeRT = new THREE.WebGLCubeRenderTarget(face, { type: THREE.HalfFloatType });
-      cubeCam = new THREE.CubeCamera(NEAR_M, 12000, cubeRT);
+      cubeCam = new THREE.CubeCamera(NEAR_M, deps.farM, cubeRT);
     }
     cubeCam!.position.set(o.x + o.eye[0], deps.groundAt(o.x, o.z) + o.eye[1], o.z + o.eye[2]);
     if (o.rover) {
@@ -161,7 +165,7 @@ export function createPanoBaker(deps: BakeViewDeps) {
     deps.hide.forEach((h) => (h.visible = false));
     const roverWas = deps.roverRoot.visible;
     deps.roverRoot.visible = o.rover;
-    deps.skyAlpha.value = 0;
+    deps.skyAlpha.value = o.sky ? 1 : 0;
     // three's transmission pass (the GLB's glass) corrupts cube-face renders:
     // any face with the rover in view comes back black. Glass goes opaque here.
     const glass: [THREE.MeshPhysicalMaterial, number][] = [];

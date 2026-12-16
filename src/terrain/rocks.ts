@@ -27,7 +27,8 @@ import type { RockProfile } from '../bodies/types';
 // focus has moved 24 m from the last rebuild anchor, at which point every cell
 // touching a 192 m radius around the new anchor is regenerated. Rocks within
 // that radius fade their scale to zero as they approach the 192 m edge
-// (smoothstep 150→192), so combined with the 24 m rebuild hysteresis no rock
+// (smoothstep 150→192 on Mars; the band is the body's RockProfile.rockFadeM,
+// and the Moon's starts much nearer so there is no visible ring), so combined with the 24 m rebuild hysteresis no rock
 // can ever visibly pop in/out.
 
 const CELL_M = 64;
@@ -39,10 +40,7 @@ const BOULDER_VARIANTS = 2;
 const VARIANT_COUNT = SMALL_VARIANTS + BOULDER_VARIANTS;
 const BOULDER_PROB = 0.02;
 const SINK = 0.12; // fraction of the radius below ground (rockMaterial's dust line assumes this)
-const REBUILD_RADIUS_M = 192;
 const REBUILD_HYSTERESIS_M = 24;
-const FADE_START_M = 150;
-const FADE_END_M = 192;
 const PATCH_WAVELENGTH_M = 300;
 
 /** mulberry32: tiny, fast, deterministic PRNG. Returns a () => [0,1) generator. */
@@ -115,12 +113,16 @@ export class RockField {
   /** rocks / m^2 at patch = 1 */
   private readonly maxDensity: number;
   private readonly palette: RockPalette;
+  /** pool radius around the rebuild anchor = where the scale fade reaches zero */
+  private readonly radiusM: number;
+  private readonly fadeStartM: number;
 
   constructor(field: Heightfield, meta: TerrainMeta, profile: RockProfile) {
     this.field = field;
     this.meta = meta;
     this.maxDensity = profile.rockDensity;
     this.palette = rockPalette(profile.palette);
+    [this.fadeStartM, this.radiusM] = profile.rockFadeM;
     const material = createRockMaterial({ dustColor: profile.dustColor });
     // meshes[v * 2 + lod]
     this.meshes = geometries.flatMap((lods) =>
@@ -152,7 +154,7 @@ export class RockField {
 
   private rebuild(anchorX: number, anchorZ: number): void {
     const counts = new Array<number>(VARIANT_COUNT * 2).fill(0);
-    const cellReach = REBUILD_RADIUS_M + CELL_M; // generous margin so no partially-overlapping cell is missed
+    const cellReach = this.radiusM + CELL_M; // generous margin so no partially-overlapping cell is missed
     const cx0 = Math.floor((anchorX - cellReach) / CELL_M);
     const cx1 = Math.floor((anchorX + cellReach) / CELL_M);
     const cz0 = Math.floor((anchorZ - cellReach) / CELL_M);
@@ -168,7 +170,7 @@ export class RockField {
         const cellCx = cellX0 + CELL_M / 2;
         const cellCz = cellZ0 + CELL_M / 2;
         const distToAnchor = Math.hypot(cellCx - anchorX, cellCz - anchorZ);
-        if (distToAnchor > REBUILD_RADIUS_M + CELL_M * Math.SQRT1_2) continue;
+        if (distToAnchor > this.radiusM + CELL_M * Math.SQRT1_2) continue;
 
         this.populateCell(cx, cz, cellX0, cellZ0, anchorX, anchorZ, counts);
       }
@@ -224,7 +226,7 @@ export class RockField {
       const squat = isBoulder ? 0.6 : 1; // boulders are broad, not monoliths
 
       const distToAnchor = Math.hypot(x - anchorX, z - anchorZ);
-      const fade = 1 - THREE.MathUtils.smoothstep(distToAnchor, FADE_START_M, FADE_END_M);
+      const fade = 1 - THREE.MathUtils.smoothstep(distToAnchor, this.fadeStartM, this.radiusM);
       if (fade <= 0) continue;
 
       const shape = isBoulder

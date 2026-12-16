@@ -32,18 +32,47 @@ export interface RockProfile {
   rockDensity: number;
   /** Pebbles per m² where the patch noise is 1. */
   pebbleDensity: number;
+  /**
+   * Distance band [start, end] in metres from the pool's rebuild anchor over
+   * which rocks shrink to nothing (end = the pool's radius). Mars hides the
+   * edge in fog; an airless body needs a long, gradual band instead.
+   */
+  rockFadeM: [number, number];
+  /** The same for pebbles. */
+  pebbleFadeM: [number, number];
 }
 
 /** Dust kicked up by the wheels (rover/dust.ts). */
 export interface DustProfile {
-  /** 'puff': soft sprites that drift up and fade (thin atmosphere). */
-  mode: 'puff';
+  /**
+   * 'puff': soft sprites that drift up and fade (thin atmosphere).
+   * 'ballistic': grains thrown off the wheels that fly in clean parabolas
+   * under `gravity` and vanish when they land: no air to hold them up.
+   */
+  mode: 'puff' | 'ballistic';
+  /** sRGB hex. */
   color: number;
+  /** Surface gravity, m/s² (ballistic mode). */
+  gravity?: number;
 }
 
-/** Terrain LOD switch distances, metres from the rover: < [0] → LOD0, < [1] → LOD1, else LOD2. */
 export interface ViewProfile {
+  /** Terrain LOD switch distances, metres from the rover: < [0] → LOD0, < [1] → LOD1, else LOD2. */
   lodDistM: [number, number];
+  /**
+   * Blend each chunk's mesh toward the next coarser LOD as it nears its switch
+   * distance (geomorphing), so a LOD change never moves a vertex. Needed where
+   * no fog hides the switch.
+   */
+  geomorph: boolean;
+  /**
+   * Beyond this distance (metres from the rover to the nearest point of a
+   * group), groups of chunks are drawn as one merged mesh with one downsampled
+   * texture, if the mission's meta.json provides `far_tiles`; null = never.
+   */
+  farTileDistM: number | null;
+  /** Camera far plane, metres. */
+  farM: number;
   /** CSS filter that tints the minimap's greyscale elevation underlay. */
   minimapFilter: string;
 }

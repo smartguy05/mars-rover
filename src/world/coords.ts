@@ -34,6 +34,25 @@ export interface TerrainMeta {
   radius_m?: number;
   /** Standard parallel of the equirectangular CRS, degrees (default 0). */
   lat_ts_deg?: number;
+  /** Merged far-terrain textures (tools/far_tiles.py); drawn past the body's farTileDistM. */
+  far_tiles?: { dir: string; group: number; px_per_chunk: number; groups: [number, number] };
+  /** Coarse heightmap + texture of the surroundings, for the backdrop mesh (terrain/backdrop.ts). */
+  backdrop?: BackdropMeta;
+}
+
+/** Sample (i, j) of the backdrop heightmap sits at world (world_x0 + (i + 0.5) res_m, world_z0 + (j + 0.5) res_m). */
+export interface BackdropMeta {
+  height: string;
+  texture: string;
+  world_x0: number;
+  world_z0: number;
+  width_m: number;
+  height_m: number;
+  res_m: number;
+  samples: [number, number];
+  /** Elevation range the 16-bit heights span (same datum as the terrain's z_min/z_max). */
+  z_min: number;
+  z_max: number;
 }
 
 const DEG = Math.PI / 180;

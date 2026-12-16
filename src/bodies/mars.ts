@@ -38,9 +38,18 @@ const surface: SurfaceProfile = {
     dustColor: 0x966548,
     rockDensity: 0.045, // mean effective density ~0.015 after patch biasing
     pebbleDensity: 1.2, // mean effective density ~0.5 after patch biasing
+    rockFadeM: [150, 192],
+    pebbleFadeM: [26, 40],
   },
   dust: { mode: 'puff', color: 0xc9a273 },
-  view: { lodDistM: [512, 1536], minimapFilter: 'sepia(1) saturate(1.6) brightness(.75)' },
+  // the fog hides LOD switches, so no geomorphing or merged far tiles
+  view: {
+    lodDistM: [512, 1536],
+    geomorph: false,
+    farTileDistM: null,
+    farM: 12000,
+    minimapFilter: 'sepia(1) saturate(1.6) brightness(.75)',
+  },
   // a colour grade toward how Mastcam-Z actually renders Jezero (less
   // saturated, ochre rather than orange)
   gradeGlsl: /* glsl */ `

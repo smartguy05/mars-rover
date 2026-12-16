@@ -9,6 +9,7 @@ import { WheelTracks } from './rover/tracks';
 import { createPanoBaker } from './debug/panoBake';
 import { Heightfield } from './terrain/heightfield';
 import { ChunkedTerrain } from './terrain/chunkedTerrain';
+import { Backdrop } from './terrain/backdrop';
 import { RockField } from './terrain/rocks';
 import { PebbleField } from './terrain/pebbles';
 import { createRoverModel } from './rover/model';
@@ -62,8 +63,17 @@ export async function boot(mission: Mission): Promise<void> {
 
   const scene = new THREE.Scene();
 
-  const terrain = new ChunkedTerrain(meta, field, surface, (cx, cy) => mission.asset(`terrain/tex/${cx}_${cy}.webp`));
+  const terrain = new ChunkedTerrain(
+    meta,
+    field,
+    surface,
+    (cx, cy) => mission.asset(`terrain/tex/${cx}_${cy}.webp`),
+    meta.far_tiles ? (gx, gy) => mission.asset(`terrain/${meta.far_tiles!.dir}/${gx}_${gy}.webp`) : null,
+  );
   scene.add(terrain.group);
+  // distant surroundings, where the mission has them (scenery only, no physics)
+  const backdrop = await Backdrop.load(meta, field, (f) => mission.asset(`terrain/${f}`), surface.terrain.liftGamma);
+  if (backdrop) scene.add(backdrop.mesh);
 
   const rocks = new RockField(field, meta, surface.rocks);
   scene.add(rocks.group);
@@ -80,6 +90,10 @@ export async function boot(mission: Mission): Promise<void> {
   const spawn = lonLatToWorld(meta, mission.spawn.lon, mission.spawn.lat);
   const rover = new RoverController(roverModel, field, meta, spawn.x, spawn.z);
   const followCam = new FollowCamera(rover, field, renderer.domElement);
+  if (followCam.camera.far !== surface.view.farM) {
+    followCam.camera.far = surface.view.farM;
+    followCam.camera.updateProjectionMatrix();
+  }
   const { lighting } = body.createEnvironment(scene, renderer, followCam.camera, quality, mission);
   const pipeline = new RenderPipeline(renderer, scene, followCam.camera, quality, surface.gradeGlsl);
   const tracks = quality.tracks ? new WheelTracks(field) : null;
@@ -196,7 +210,9 @@ export async function boot(mission: Mission): Promise<void> {
     },
     surface.view.minimapFilter,
   );
-  const dust = new DustEmitter(surface.dust);
+  const dust = new DustEmitter(surface.dust, (x, z) => field.heightAt(x, z));
+  // ballistic grains fly in real time; Mars's puffs keep their per-frame step
+  const dustRealTime = surface.dust.mode === 'ballistic';
   scene.add(dust.points);
   let saveTimer = 0;
 
@@ -245,7 +261,7 @@ export async function boot(mission: Mission): Promise<void> {
   installTestHooks(rover, (x, z) => {
     autopilot.cancel();
     rover.teleport(x, z);
-  }, field, renderer, scripted, () => fps, quality.name, () =>
+  }, field, renderer, scripted, () => fps, quality.name, () => terrain.texturesIdle, () =>
     waypoints.map((w) => ({ rmc: w.rmc, sol: w.sol, x: w.x, z: w.z, note: w.note })),
   () => ({
     points: game.points,
@@ -274,7 +290,9 @@ export async function boot(mission: Mission): Promise<void> {
       roverRoot: roverModel.root,
       skyAlpha: lighting.skyAlpha,
       gradeGlsl: surface.gradeGlsl,
+      farM: surface.view.farM,
     }),
+    dust: () => ({ live: dust.live, maxHeightM: dust.maxHeight() }),
   }, {
     driveTo: (rmc) => {
       // the scripted input would otherwise be added to (and cancel) the drive
@@ -308,7 +326,8 @@ export async function boot(mission: Mission): Promise<void> {
     const now = performance.now();
     fps += (1000 / Math.max(1, now - lastFrame) - fps) * 0.05;
     lastFrame = now;
-    accumulator += Math.min(0.25, (now - last) / 1000);
+    const frameDt = Math.min(0.25, (now - last) / 1000);
+    accumulator += frameDt;
     last = now;
 
     autopilot.tick(AUTOPILOT_BUDGET_MS);
@@ -332,7 +351,7 @@ export async function boot(mission: Mission): Promise<void> {
     rocks.update(rover.position.x, rover.position.z);
     pebbles.update(rover.position.x, rover.position.z);
     markers.update(now / 1000, rover.position.x, rover.position.z);
-    dust.update(FIXED_DT, rover.position, rover.heading, rover.speed);
+    dust.update(dustRealTime ? frameDt : FIXED_DT, rover.position, rover.heading, rover.speed);
     tracks?.update(rover.position.x, rover.position.z, rover.heading);
 
     nearby = nearestWaypoint(waypoints, rover.position.x, rover.position.z, PHOTO_RADIUS_M);

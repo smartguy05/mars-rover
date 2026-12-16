@@ -13,7 +13,8 @@ export interface MarsTestHooks {
   heightAt: (x: number, z: number) => number;
   teleport: (x: number, z: number) => void;
   setInput: (input: Partial<RoverInput>) => void;
-  stats: () => { fps: number; drawCalls: number; triangles: number; quality: string };
+  /** texturesIdle: every queued terrain texture tile has loaded (scripted screenshots wait for it) */
+  stats: () => { fps: number; drawCalls: number; triangles: number; quality: string; texturesIdle: boolean };
   waypoints: () => { rmc: string; sol: number; x: number; z: number; note: string }[];
   game: () => { points: number; sol: number; visited: number; objective: string | null };
   wheelAngles: () => number[];
@@ -22,6 +23,8 @@ export interface MarsTestHooks {
   closePano: () => void;
   setPanoLook: (azDeg: number, elDeg: number) => void;
   bakeView: (o: BakeViewOpts) => Promise<{ color: string; mask: string }>;
+  /** wheel dust in the air: particle count and the highest one above the ground under it */
+  dust: () => { live: number; maxHeightM: number };
   /** start the autopilot toward a waypoint (also zeroes the setInput input); false if unknown rmc or the photo browser / a panorama is open or loading */
   driveTo: (rmc: string) => boolean;
   autopilot: () => AutopilotInfo;
@@ -54,6 +57,7 @@ export function installTestHooks(
   scriptedInput: RoverInput,
   getFps: () => number,
   quality: string,
+  texturesIdle: () => boolean,
   getWaypoints: () => { rmc: string; sol: number; x: number; z: number; note: string }[],
   getGame: () => { points: number; sol: number; visited: number; objective: string | null },
   panoApi: {
@@ -62,6 +66,7 @@ export function installTestHooks(
     closePano: () => void;
     setPanoLook: (azDeg: number, elDeg: number) => void;
     bakeView: (o: BakeViewOpts) => Promise<{ color: string; mask: string }>;
+    dust: () => { live: number; maxHeightM: number };
   },
   autopilotApi: {
     driveTo: (rmc: string) => boolean;
@@ -91,6 +96,7 @@ export function installTestHooks(
       drawCalls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
       quality,
+      texturesIdle: texturesIdle(),
     }),
     waypoints: getWaypoints,
     game: getGame,
