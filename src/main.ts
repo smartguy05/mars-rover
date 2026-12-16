@@ -232,6 +232,10 @@ export async function boot(mission: Mission): Promise<void> {
     'padding:9px 18px;font:14px system-ui,sans-serif;display:none;';
   document.body.appendChild(prompt);
 
+  // a stop the provider knows has no photos and that has no baked panorama (never true on Mars,
+  // whose provider can't tell without asking the API): the prompt says so up front
+  const nothingToShow = (wp: Waypoint): boolean => photos.hasPhotos?.(wp) === false && !pano.hasBaked(wp.rmc);
+
   const openPanorama = async (wp: Waypoint): Promise<boolean> => {
     if (pano.isOpen) return true;
     autopilot.cancel();
@@ -249,7 +253,8 @@ export async function boot(mission: Mission): Promise<void> {
     const wp = nearby;
     autopilot.cancel();
     input.enabled = false;
-    overlay.open(wp, () => (input.enabled = true), () => void openPanorama(wp));
+    // no "View panorama" button where the mission knows there is nothing to show
+    overlay.open(wp, () => (input.enabled = true), nothingToShow(wp) ? undefined : () => void openPanorama(wp));
   });
 
   input.onKey('g', () => {
@@ -364,9 +369,7 @@ export async function boot(mission: Mission): Promise<void> {
 
     nearby = nearestWaypoint(waypoints, rover.position.x, rover.position.z, PHOTO_RADIUS_M);
     if (nearby && !overlay.isOpen && !pano.isOpen) {
-      // a stop the provider knows has no photos, and no baked panorama: say so up front
-      const empty = photos.hasPhotos?.(nearby) === false && !pano.hasBaked(nearby.rmc);
-      const html = words.stop(empty ? words.t.promptEmpty : words.t.prompt, nearby);
+      const html = words.stop(nothingToShow(nearby) ? words.t.promptEmpty : words.t.prompt, nearby);
       prompt.innerHTML = html;
       prompt.style.display = 'block';
     } else {

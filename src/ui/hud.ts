@@ -99,7 +99,7 @@ export class Hud {
     this.stats.innerHTML =
       `${this.timeUnit} <b>${game.sol}</b> &nbsp;·&nbsp; <b>${km}</b> km driven &nbsp;·&nbsp; ` +
       `<b>${game.points}</b> science pts` +
-      `<div class="real">${this.wording.plain(t.visitedCount, { n: game.visited.size })}</div>${real}`;
+      `<div class="real">${this.wording.plain(t.visitedCount, { n: game.visited.size, s: game.visited.size === 1 ? '' : 's' })}</div>${real}`;
 
     const obj = game.currentObjective;
     if (!obj && game.objectives.length === 0) {

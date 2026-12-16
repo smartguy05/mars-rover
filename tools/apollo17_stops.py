@@ -97,11 +97,11 @@ def to_readout(p):
 
 # id, eva, label, timeLabel, note, position, confirm, readout (bearing, range km, GET) or None, sources
 STOPS = [
-    dict(id='eva1_lm', eva=1, label='Challenger', time='EVA 1 · Lunar module',
+    dict(id='eva1_lm', eva=1, label='Lunar module Challenger', time='EVA 1',
          note='The lunar module’s descent stage, still standing where Cernan and Schmitt landed on 11 December 1972.',
          pos=LM, confirm='image: the descent stage and its shadow (table point shifted by IMAGE_SHIFT)',
          readout=None, sources=[WAGNER]),
-    dict(id='eva1_alsep', eva=1, label='ALSEP', time='EVA 1 · ALSEP',
+    dict(id='eva1_alsep', eva=1, label='ALSEP', time='EVA 1',
          note='The nuclear-powered experiments package the crew set up first; it radioed data home until 1977.',
          pos=ALSEP, confirm='table alone (the central station is not resolved in the 0.6 m mosaic)',
          readout=None, sources=[WAGNER]),
@@ -109,7 +109,7 @@ STOPS = [
          note='A shortened first stop near the rim of Steno: rake samples and blocks of the subfloor basalt.',
          pos=(8806.0, 5127.0), confirm='image: ALSJ labelled LROC detail a17LROEVA-1.jpg matched to the orthophoto; the labelled small crater',
          readout=(346, 1.1, '122:04:27'), sources=[ALSJ + ' a17.trvsta1.html']),
-    dict(id='eva1_sep', eva=1, label='SEP transmitter', time='EVA 1 · SEP site',
+    dict(id='eva1_sep', eva=1, label='SEP transmitter', time='EVA 1',
          note='The Surface Electrical Properties transmitter, laid out on the way back; the rover’s navigation read bearing and range to it.',
          pos=SEP, confirm='table alone (shifted by IMAGE_SHIFT)', readout=None, sources=[WAGNER]),
     dict(id='eva2_stn2', eva=2, label='Nansen', time='EVA 2 · Station 2',
@@ -132,7 +132,7 @@ STOPS = [
          note='Waist-high boulders of the subfloor basalt in the field on Camelot’s south-west rim.',
          pos=(7092.0, 4250.0), confirm='image: south edge of the boulder field on Camelot’s south-west rim',
          readout=(86, 1.4, '146:25:15'), sources=[ALSJ + ' a17.trvsta5.html, a17.sta5.html']),
-    dict(id='eva3_tpr', eva=3, label='Turning Point Rock', time='EVA 3 · Turning Point Rock',
+    dict(id='eva3_tpr', eva=3, label='Turning Point Rock', time='EVA 3',
          note='A big boulder at the foot of the North Massif; Cernan stopped 3 m east of it on the way up to Station 6.',
          pos=(8862.0, 1306.0), confirm='image: the boulder and its shadow; stop on its east side',
          readout=(186, 2.8, '164:45:08'), sources=[ALSJ + ' a17.trvsta6.html']),
@@ -152,7 +152,7 @@ STOPS = [
          note='A young, blocky crater thought to be a volcanic vent; its blocks turned out to be impact breccia.',
          pos=(10109.0, 2845.0), confirm='image: Van Serg crater (pattern matches the ALSJ labelled pan-camera detail a17.site-n2lbl.jpg); rover on its south-east rim as in the transcript',
          readout=(230, 2.2, '167:53:07'), sources=[ALSJ + ' a17.trvsta9.html, a17.sta9.html']),
-    dict(id='eva3_vip', eva=3, label='VIP site', time='EVA 3 · VIP site',
+    dict(id='eva3_vip', eva=3, label='VIP site', time='EVA 3',
          note='Where Cernan parked the rover for the last time, east of the LM, so its TV camera could film the lift-off.',
          pos=LRV, confirm='image: the parked rover (table point shifted by IMAGE_SHIFT)', readout=None, sources=[WAGNER]),
 ]

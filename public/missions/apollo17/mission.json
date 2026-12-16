@@ -26,7 +26,7 @@
     "photosSub": "{source} · {note}",
     "photoCaption": "{instrument} · {unit} {sol} · {id}",
     "panoCaption": "{stop}",
-    "visitedCount": "{n} stops visited",
+    "visitedCount": "{n} stop{s} visited",
     "realDistance": "",
     "allObjectives": "Free roam — every stop still awards science points.",
     "startPanorama": "first-person panorama at a stop",

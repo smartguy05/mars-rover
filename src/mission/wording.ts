@@ -11,7 +11,8 @@
 //           label (Apollo: "EVA 2 · Station 4 — Shorty"), else "sol <sol> stop"
 //   {note}  the stop's note (Mars: the waypoint note, or "waypoint <rmc>")
 //   {title} the same with "Waypoint <rmc>" as the fallback (photo browser header)
-//   {rmc} {site} {drive} {m} {pts} {n} {km} {source} {instrument} {id} as named
+//   {rmc} {site} {drive} {m} {pts} {n} {km} {source} {instrument} {id} as named;
+//   {s} is "s" unless {n} is 1
 //
 // No Three.js here: plain strings only.
 
