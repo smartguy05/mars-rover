@@ -57,6 +57,10 @@ export interface PhotoProvider {
   readonly emptyNote?: string;
   /** Shown when photosFor rejects (default: the Mars raw-images wording). */
   readonly unreachableNote?: string;
+  /** Shown while photosFor is pending (default: "contacting Mars…"). */
+  readonly loadingNote?: string;
+  /** The start screen's line for the E key (default: "view Perseverance's photos at a waypoint"). */
+  readonly controlsHint?: string;
 }
 
 /** `staticUrl` is the mission's data/photos.json, used by the 'static' provider. */

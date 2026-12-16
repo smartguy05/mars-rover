@@ -94,7 +94,7 @@ export class PhotoOverlay {
         </div>
       </header>
       <div class="tabs"></div>
-      <div class="grid"><div class="note">contacting Mars…</div></div>
+      <div class="grid"><div class="note">${escapeHtml(this.provider.loadingNote ?? 'contacting Mars…')}</div></div>
     `;
     el.querySelector('.close')!.addEventListener('click', () => this.close());
     if (onPano) {

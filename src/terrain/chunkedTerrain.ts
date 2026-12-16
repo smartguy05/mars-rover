@@ -237,6 +237,8 @@ export class ChunkedTerrain {
         tex.colorSpace = THREE.SRGBColorSpace;
         tex.anisotropy = 16; // clamped to the GPU max at upload
         if (target.texRequested) {
+          // a tile released and re-requested while in flight arrives twice
+          if (target.material.map && target.material.map !== tex) target.material.map.dispose();
           target.material.map = tex;
           target.material.color.set(0xffffff);
           target.material.needsUpdate = true;

@@ -58,7 +58,15 @@
       2114,
       1870
     ],
-    "coverage": 0.9679893149312705
+    "coverage": 0.9679893149312705,
+    "matched": {
+      "fit": [
+        -15.605,
+        0.9159
+      ],
+      "residual_sigma_m": 300,
+      "fade_m": 1500
+    }
   },
   "far_tiles": {
     "dir": "far",

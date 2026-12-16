@@ -29,7 +29,13 @@ const CSS = `
 @keyframes pulse { 50% { opacity: .45; } }
 `;
 
-export function showStartScreen(quality: QualityName, text: MissionConfig['start'], onDismiss: () => void): void {
+/** `photosHint` is the photo provider's line for the E key (PhotoProvider.controlsHint). */
+export function showStartScreen(
+  quality: QualityName,
+  text: MissionConfig['start'],
+  onDismiss: () => void,
+  photosHint = "view Perseverance's photos at a waypoint",
+): void {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
@@ -44,7 +50,7 @@ export function showStartScreen(quality: QualityName, text: MissionConfig['start
       <div class="controls">
         <b>W / S</b><span>drive forward / reverse</span>
         <b>A / D</b><span>steer</span>
-        <b>E</b><span>view Perseverance's photos at a waypoint</span>
+        <b>E</b><span>${photosHint}</span>
         <b>F</b><span>first-person panorama at a waypoint</span>
         <b>click a waypoint</b><span>autopilot there (map dot or 3D marker) · Esc or W/A/S/D cancels</span>
         <b>mouse drag / wheel</b><span>orbit / zoom camera</span>

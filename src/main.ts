@@ -407,6 +407,6 @@ export async function boot(mission: Mission): Promise<void> {
   document.getElementById('loading')?.classList.add('hidden');
   if (!new URLSearchParams(location.search).has('test')) {
     input.enabled = false;
-    showStartScreen(quality.name, mission.start, () => (input.enabled = true));
+    showStartScreen(quality.name, mission.start, () => (input.enabled = true), photos.controlsHint);
   }
 }
