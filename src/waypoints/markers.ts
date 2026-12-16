@@ -35,6 +35,7 @@ export class WaypointMarkers {
       );
       pin.scale.setScalar(3.2);
       pin.position.set(w.x, y + 4.2, w.z);
+      pin.userData.rmc = w.rmc;
       this.pins.set(w.rmc, pin);
       this.group.add(pin);
     }
@@ -43,6 +44,13 @@ export class WaypointMarkers {
   markVisited(rmc: string): void {
     const pin = this.pins.get(rmc);
     if (pin) (pin.material as THREE.SpriteMaterial).color.set(VISITED_COLOR);
+  }
+
+  /** the waypoint whose (visible) pin the ray hits first, or null — used for click-to-autopilot */
+  pick(raycaster: THREE.Raycaster): string | null {
+    const visible = [...this.pins.values()].filter((p) => p.visible);
+    const hit = raycaster.intersectObjects(visible, false)[0];
+    return hit ? (hit.object.userData.rmc as string) : null;
   }
 
   /** gentle bob so pins read as interactive; hide pins the rover is on top of */

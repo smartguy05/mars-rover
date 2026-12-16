@@ -22,6 +22,22 @@ export interface MarsTestHooks {
   closePano: () => void;
   setPanoLook: (azDeg: number, elDeg: number) => void;
   bakeView: (o: BakeViewOpts) => Promise<{ color: string; mask: string }>;
+  /** start the autopilot toward a waypoint (also zeroes the setInput input); false if unknown rmc or photos are open */
+  driveTo: (rmc: string) => boolean;
+  autopilot: () => AutopilotInfo;
+  cancelAutopilot: () => void;
+}
+
+export interface AutopilotInfo {
+  active: boolean;
+  state: 'idle' | 'planning' | 'driving' | 'stopping';
+  target: string | null;
+  remainingM: number;
+  routeM: number;
+  route: { x: number; z: number }[] | null;
+  lastResult: 'arrived' | 'cancelled' | 'no-route' | 'stuck' | null;
+  /** last A* search: cells expanded and active ms; gridMs = one-off cost-grid build */
+  search: { expansions: number; ms: number; gridMs: number };
 }
 
 declare global {
@@ -32,6 +48,7 @@ declare global {
 
 export function installTestHooks(
   rover: RoverController,
+  teleport: (x: number, z: number) => void,
   field: Heightfield,
   renderer: THREE.WebGLRenderer,
   scriptedInput: RoverInput,
@@ -46,6 +63,11 @@ export function installTestHooks(
     setPanoLook: (azDeg: number, elDeg: number) => void;
     bakeView: (o: BakeViewOpts) => Promise<{ color: string; mask: string }>;
   },
+  autopilotApi: {
+    driveTo: (rmc: string) => boolean;
+    autopilot: () => AutopilotInfo;
+    cancelAutopilot: () => void;
+  },
 ): void {
   window.__mars = {
     ready: true,
@@ -58,8 +80,12 @@ export function installTestHooks(
       odometerM: rover.odometerM,
     }),
     heightAt: (x, z) => field.heightAt(x, z),
-    teleport: (x, z) => rover.teleport(x, z),
-    setInput: (input) => Object.assign(scriptedInput, input),
+    teleport,
+    // any non-zero manual input cancels the autopilot (like a W/A/S/D press)
+    setInput: (input) => {
+      Object.assign(scriptedInput, input);
+      if (input.throttle || input.steer) autopilotApi.cancelAutopilot();
+    },
     stats: () => ({
       fps: getFps(),
       drawCalls: renderer.info.render.calls,
@@ -70,5 +96,6 @@ export function installTestHooks(
     game: getGame,
     wheelAngles: () => rover.wheelAngles,
     ...panoApi,
+    ...autopilotApi,
   };
 }

@@ -1,7 +1,8 @@
 import type { GameState } from '../game';
 
 // Plain-DOM HUD: mission stats top-left, current-objective card with compass
-// arrow bottom-right, transient toast messages for waypoint/objective awards.
+// arrow bottom-right, autopilot status line top-centre, transient toast
+// messages for waypoint/objective awards.
 
 const CSS = `
 .hud { position: fixed; z-index: 15; color: #e8d5c0; font-family: system-ui, sans-serif;
@@ -18,6 +19,10 @@ const CSS = `
 #hud-objective .nav { display: flex; align-items: center; gap: 9px; margin-top: 8px; font-size: 13px; }
 #hud-objective .arrow { display: inline-block; font-size: 19px; color: #ffc98a;
   transition: transform .2s linear; }
+#hud-autopilot { top: 14px; left: 50%; transform: translateX(-50%); background: rgba(20,14,10,.8);
+  border-radius: 9px; padding: 7px 16px; font-size: 13.5px; border: 1px solid #8cd7ff55;
+  color: #cdeeff; white-space: nowrap; display: none; }
+#hud-autopilot b { color: #8cd7ff; font-variant-numeric: tabular-nums; }
 #hud-toast { top: 18%; left: 50%; transform: translateX(-50%); text-align: center;
   font-size: 17px; color: #ffc98a; background: rgba(20,14,10,.85); padding: 12px 26px;
   border-radius: 10px; border: 1px solid #ffc98a55; opacity: 0; transition: opacity .4s; }
@@ -28,6 +33,8 @@ export class Hud {
   private stats: HTMLElement;
   private objective: HTMLElement;
   private toast: HTMLElement;
+  private autopilot: HTMLElement;
+  private autopilotText = '';
   private toastTimer = 0;
   private readonly positionOf: (rmc: string) => { x: number; z: number } | null;
 
@@ -40,6 +47,22 @@ export class Hud {
     this.stats = this.el('hud-stats');
     this.objective = this.el('hud-objective');
     this.toast = this.el('hud-toast');
+    this.autopilot = this.el('hud-autopilot');
+  }
+
+  /** "Autopilot → <stop> · <distance> · Esc to cancel"; null hides the line */
+  setAutopilot(stop: string | null, remainingM = 0, planning = false): void {
+    let html = '';
+    if (stop !== null) {
+      const d = planning
+        ? 'planning route…'
+        : remainingM >= 1000 ? `<b>${(remainingM / 1000).toFixed(2)}</b> km` : `<b>${remainingM.toFixed(0)}</b> m`;
+      html = `Autopilot → <b>${escapeHtml(stop)}</b> · ${d} · Esc to cancel`;
+    }
+    if (html === this.autopilotText) return;
+    this.autopilotText = html;
+    this.autopilot.innerHTML = html;
+    this.autopilot.style.display = html ? 'block' : 'none';
   }
 
   private el(id: string): HTMLElement {
@@ -98,4 +121,8 @@ export class Hud {
     clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => (this.toast.style.opacity = '0'), 4200);
   }
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 }

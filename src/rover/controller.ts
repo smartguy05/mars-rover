@@ -12,11 +12,11 @@ const MAX_SPEED = 5; // m/s — arcade speed (real Perseverance tops out at 0.04
 const ACCEL = 4;
 const BRAKE = 8;
 const DRAG = 1.6;
-const STEER_RATE = 1.5; // rad/s at standstill
+export const STEER_RATE = 1.5; // rad/s at standstill
 const WHEEL_RADIUS = 0.26;
 const FOOT_X = 1.15; // wheel footprint half-extents
 const FOOT_Z = 1.15;
-const SLOPE_FADE = 0.45; // slope (tan) where uphill traction hits zero ≈ 24°
+export const SLOPE_FADE = 0.45; // slope (tan) where uphill traction hits zero ≈ 24°
 const POSE_DAMP = 6; // 1/s
 
 export interface RoverInput {

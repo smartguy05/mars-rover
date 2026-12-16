@@ -46,6 +46,7 @@ export function showStartScreen(quality: QualityName, text: MissionConfig['start
         <b>A / D</b><span>steer</span>
         <b>E</b><span>view Perseverance's photos at a waypoint</span>
         <b>F</b><span>first-person panorama at a waypoint</span>
+        <b>click a waypoint</b><span>autopilot there (map dot or 3D marker) · Esc or W/A/S/D cancels</span>
         <b>mouse drag / wheel</b><span>orbit / zoom camera</span>
         <b>G</b><span>cycle graphics quality</span>
       </div>

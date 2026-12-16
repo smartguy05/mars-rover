@@ -4,10 +4,12 @@ import type { GameState } from '../game';
 import type { Waypoint } from '../waypoints/waypoints';
 
 // Canvas minimap (top-right): shaded elevation underlay, Perseverance's real
-// traverse polyline, waypoint dots, objective ring, rover arrow, click-to-teleport.
+// traverse polyline, waypoint dots, objective ring, rover arrow, autopilot route.
+// Clicking a waypoint dot starts the autopilot; clicking anywhere else teleports.
 // The static layers render once to an offscreen canvas.
 
 const SIZE = 230;
+const DOT_HIT_PX = 5; // a click this close to a waypoint dot picks it
 
 export class Minimap {
   private readonly canvas: HTMLCanvasElement;
@@ -26,6 +28,7 @@ export class Minimap {
     waypoints: Waypoint[],
     urls: { heightMini: string; traverse: string },
     onTeleport: (x: number, z: number) => void,
+    onPickWaypoint: (rmc: string) => void,
   ) {
     this.meta = meta;
     this.urls = urls;
@@ -47,8 +50,22 @@ export class Minimap {
 
     this.canvas.addEventListener('click', (e) => {
       const rect = this.canvas.getBoundingClientRect();
-      const px = e.clientX - rect.left;
-      const py = e.clientY - rect.top;
+      const px = ((e.clientX - rect.left) * this.canvas.width) / rect.width;
+      const py = ((e.clientY - rect.top) * this.canvas.height) / rect.height;
+      let pick: Waypoint | null = null;
+      let pickD = DOT_HIT_PX * DOT_HIT_PX;
+      for (const w of this.waypoints) {
+        const d = (w.x * this.sx - px) ** 2 + (w.z * this.sy - py) ** 2;
+        if (d <= pickD) {
+          pickD = d;
+          pick = w;
+        }
+      }
+      if (pick) {
+        this.clickFx = { x: pick.x, z: pick.z, t: performance.now() };
+        onPickWaypoint(pick.rmc);
+        return;
+      }
       const x = Math.min(Math.max(px / this.sx, 0), this.meta.width_m);
       const z = Math.min(Math.max(py / this.sy, 0), this.meta.height_m);
       this.clickFx = { x, z, t: performance.now() };
@@ -97,7 +114,13 @@ export class Minimap {
     this.draw(0, 0, 0, null as unknown as GameState);
   }
 
-  draw(roverX: number, roverZ: number, heading: number, game: GameState | null): void {
+  draw(
+    roverX: number,
+    roverZ: number,
+    heading: number,
+    game: GameState | null,
+    route: { x: number; z: number }[] | null = null,
+  ): void {
     const { ctx } = this;
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.drawImage(this.base, 0, 0);
@@ -124,6 +147,24 @@ export class Minimap {
       }
     }
 
+    // autopilot route
+    if (route && route.length > 1) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(140,215,255,.95)';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(route[0].x * this.sx, route[0].z * this.sy);
+      for (const p of route) ctx.lineTo(p.x * this.sx, p.z * this.sy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const end = route[route.length - 1];
+      ctx.beginPath();
+      ctx.arc(end.x * this.sx, end.z * this.sy, 3.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // rover arrow
     const px = roverX * this.sx;
     const py = roverZ * this.sy;
@@ -139,7 +180,7 @@ export class Minimap {
     ctx.fill();
     ctx.restore();
 
-    // teleport click feedback — an expanding, fading ring
+    // click feedback — an expanding, fading ring
     if (this.clickFx) {
       const age = performance.now() - this.clickFx.t;
       if (age > 1000) {
