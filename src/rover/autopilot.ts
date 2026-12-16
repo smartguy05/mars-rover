@@ -42,6 +42,7 @@ const STALL_S = 1.5;
 const STALL_SPEED = 0.15;
 const BACKUP_S = 2.5;
 const MAX_REPLANS = 2;
+const STALL_AHEAD_M = 4; // a stall marks the cell this far ahead of the rover as blocked for the replans
 const OFF_ROUTE_M = 30; // pushed this far off the route → replan
 // controller.ts tapers steering authority as STEER_RATE / (1 + |speed|·0.45)
 const STEER_TAPER = 0.45;
@@ -100,6 +101,14 @@ export class Autopilot {
   private stallT = 0;
   private backupT = 0;
   private replans = 0;
+  /**
+   * Cells the rover stalled in front of during this drive. The slope grid
+   * averages over 8 m, so a short pitch steeper than the traction limit (the
+   * flank of a boulder, a crater lip) can sit inside a cell that looks
+   * passable; without this, every replan sent the rover back up the same
+   * pitch (Tracy's Rock → Station 7 on Apollo 17). Cleared with each new drive.
+   */
+  private stallCells = new Set<number>();
   /** a stall this close to the target counts as arrival (inside the game's visit radius) */
   private readonly closeEnoughM: number;
 
@@ -131,7 +140,10 @@ export class Autopilot {
 
   /** start (or restart) a drive to `target` from the rover's current position */
   start(target: AutopilotTarget, fromX: number, fromZ: number): void {
-    if (this.target?.rmc !== target.rmc || this.state === 'idle') this.replans = 0;
+    if (this.target?.rmc !== target.rmc || this.state === 'idle') {
+      this.replans = 0;
+      this.stallCells.clear();
+    }
     this.target = target;
     this.state = 'planning';
     this.route = null;
@@ -274,8 +286,15 @@ export class Autopilot {
         out.steer = 0;
       } else {
         this.backupT = BACKUP_S;
+        const ax = x - Math.sin(heading) * STALL_AHEAD_M;
+        const az = z - Math.cos(heading) * STALL_AHEAD_M;
+        this.stallCells.add(this.cellOf(ax, az));
       }
     }
+  }
+
+  private cellOf(x: number, z: number): number {
+    return clampInt(Math.floor(z / CELL_M), 0, this.gh - 1) * this.gw + clampInt(Math.floor(x / CELL_M), 0, this.gw - 1);
   }
 
   private pointAt(s: number): Pt {
@@ -307,8 +326,7 @@ export class Autopilot {
     const id = ++this.searchId;
     this.heapN = 0;
 
-    const cellOf = (x: number, z: number) =>
-      clampInt(Math.floor(z / CELL_M), 0, gh - 1) * gw + clampInt(Math.floor(x / CELL_M), 0, gw - 1);
+    const cellOf = (x: number, z: number) => this.cellOf(x, z);
     const start = cellOf(sx, sz);
     const goal = cellOf(tx, tz);
     const gx = goal % gw;
@@ -332,7 +350,9 @@ export class Autopilot {
     // where the rover stalls (e.g. 26_2018 approached from the south).
     const freeStart = slope[start] >= BLOCK_SLOPE;
     const freeGoal = slope[goal] >= BLOCK_SLOPE;
+    const stalls = this.stallCells;
     const passMul = (i: number, cx: number, cz: number): number => {
+      if (stalls.size && i !== goal && i !== start && stalls.has(i)) return -1;
       const sl = slope[i];
       if (sl < BLOCK_SLOPE) return 1 + SLOPE_COST * (sl / BLOCK_SLOPE) ** 2;
       if (
