@@ -150,7 +150,7 @@ STOPS = [
          readout=(226, 4.0, '166:47:00'), sources=[ALSJ + ' a17.sta8.html']),
     dict(id='eva3_stn9', eva=3, label='Van Serg', time='EVA 3 · Station 9',
          note='A young, blocky crater thought to be a volcanic vent; its blocks turned out to be impact breccia.',
-         pos=(10109.0, 2845.0), confirm='image: Van Serg crater (pattern matches the ALSJ labelled pan-camera detail a17.site-n2lbl.jpg); rover on its south-east rim as in the transcript',
+         pos=(10105.0, 2845.0), confirm='image: Van Serg crater (pattern matches the ALSJ labelled pan-camera detail a17.site-n2lbl.jpg); rover on its south-east rim as in the transcript',
          readout=(230, 2.2, '167:53:07'), sources=[ALSJ + ' a17.trvsta9.html, a17.sta9.html']),
     dict(id='eva3_vip', eva=3, label='VIP site', time='EVA 3',
          note='Where Cernan parked the rover for the last time, east of the LM, so its TV camera could film the lift-off.',

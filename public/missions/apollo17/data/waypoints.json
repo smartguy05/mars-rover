@@ -398,7 +398,7 @@
     "label": "Van Serg",
     "timeLabel": "EVA 3 · Station 9",
     "Note": "A young, blocky crater thought to be a volcanic vent; its blocks turned out to be impact breccia.",
-    "lon": 30.8322374,
+    "lon": 30.832097,
     "lat": 20.2324608,
     "dist_total_m": 0,
     "position": "image: Van Serg crater (pattern matches the ALSJ labelled pan-camera detail a17.site-n2lbl.jpg); rover on its south-east rim as in the transcript",
@@ -415,7 +415,7 @@
    "geometry": {
     "type": "Point",
     "coordinates": [
-     30.8322374,
+     30.832097,
      20.2324608
     ]
    }
