@@ -117,6 +117,7 @@ export async function boot(mission: Mission): Promise<void> {
     mission.asset('data/panos.json'),
     (rmc, half) => mission.asset(`pano/${rmc}_${half}.webp`),
     (w) => words.stop(words.t.panoCaption, w),
+    words.t.panoBakedNote,
   );
   let nearby: Waypoint | null = null;
 

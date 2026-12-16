@@ -36,6 +36,8 @@ export interface MissionText {
   photoCaption: string;
   /** panorama caption prefix */
   panoCaption: string;
+  /** baked panorama caption: what the image is made of (after the prefix and local time) */
+  panoBakedNote: string;
   /** HUD lines */
   visitedCount: string;
   /** "Perseverance had driven …" under the stats; empty string hides it */
@@ -58,6 +60,7 @@ export const MARS_TEXT: MissionText = {
   photosSub: '{source} · site {site}, drive {drive} · {m} m into the mission',
   photoCaption: '{instrument} · sol {sol} · {id}',
   panoCaption: 'Sol {sol}',
+  panoBakedNote: 'real Navcam photos · sky and gaps reconstructed',
   visitedCount: '{n} waypoints visited',
   realDistance: 'Perseverance had driven {km} km here',
   allObjectives: 'Free roam — every photo waypoint still awards science points.',

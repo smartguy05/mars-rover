@@ -26,6 +26,7 @@
     "photosSub": "{source} · {note}",
     "photoCaption": "{instrument} · {unit} {sol} · {id}",
     "panoCaption": "{stop}",
+    "panoBakedNote": "the crew’s photographs · sky and gaps reconstructed",
     "visitedCount": "{n} stop{s} visited",
     "realDistance": "",
     "allObjectives": "Free roam — every stop still awards science points.",

@@ -139,6 +139,7 @@ export class Panorama {
   private readonly provider: PhotoProvider;
   private readonly panoImageUrl: (rmc: string, half: 'e' | 'w') => string;
   private readonly captionPrefix: (wp: Waypoint) => string;
+  private readonly bakedNote: string;
   readonly camera: THREE.PerspectiveCamera;
 
   // Lazily created on first open(), then cached across opens/closes.
@@ -183,7 +184,8 @@ export class Panorama {
   /**
    * `panoIndexUrl` is the mission's panos.json; `panoImageUrl` gives the URL of
    * one baked half ('e' or 'w') of a stop's panorama; `captionPrefix` names the
-   * stop in the caption (default "Sol <sol>").
+   * stop in the caption (default "Sol <sol>") and `bakedNote` says what a
+   * baked panorama is made of.
    */
   constructor(
     field: Heightfield,
@@ -191,7 +193,9 @@ export class Panorama {
     panoIndexUrl: string,
     panoImageUrl: (rmc: string, half: 'e' | 'w') => string,
     captionPrefix: (wp: Waypoint) => string = (wp) => `Sol ${wp.sol}`,
+    bakedNote = 'real Navcam photos · sky and gaps reconstructed',
   ) {
+    this.bakedNote = bakedNote;
     this.field = field;
     this.provider = provider;
     this.panoImageUrl = panoImageUrl;
@@ -469,7 +473,7 @@ export class Panorama {
     const caption = document.createElement('div');
     caption.id = 'pano-caption';
     caption.textContent = baked
-      ? `${this.captionPrefix(wp)}${baked.lmst ? ` · ${baked.lmst} local time` : ''} — real Navcam photos · sky and gaps reconstructed · drag to look · scroll to zoom · Esc to exit`
+      ? `${this.captionPrefix(wp)}${baked.lmst ? ` · ${baked.lmst} local time` : ''} — ${this.bakedNote} · drag to look · scroll to zoom · Esc to exit`
       : `${this.captionPrefix(wp)} — drag to look · scroll to zoom · Esc to exit`;
     document.body.appendChild(caption);
     this.caption = caption;
