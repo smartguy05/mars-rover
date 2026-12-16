@@ -24,7 +24,7 @@ export interface MissionConfig {
    * elevation above the horizon, degrees). The engine's sun must agree with it.
    */
   sun: { azimuthDeg: number; elevationDeg: number };
-  /** Vehicle id; the model is /vehicles/<vehicle>.glb. */
+  /** Vehicle id, a key of src/rover/vehicles.ts (`perseverance`, `lrv`). */
   vehicle: string;
   /** Mission clock: its unit label (SOL, EVA, …) and its value when a fresh game starts. */
   time: { unit: string; start: number };

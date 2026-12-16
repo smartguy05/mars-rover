@@ -4,14 +4,14 @@
   "body": "moon",
   "spawn": { "lon": 30.773033, "lat": 20.1914974, "headingDeg": 250 },
   "sun": { "azimuthDeg": 259, "elevationDeg": 26 },
-  "vehicle": "perseverance",
+  "vehicle": "lrv",
   "time": { "unit": "EVA", "start": 1 },
   "photos": "static",
   "saveKey": "apollo17-save-v1",
   "loading": { "title": "TAURUS-LITTROW", "status": "loading real lunar terrain…", "tab": "Moon — Apollo 17, Taurus-Littrow" },
   "start": {
     "title": "TAURUS-LITTROW",
-    "blurb": "You're driving on the real Moon — a 12.3 × 7.4 km stretch of the Taurus-Littrow valley where Apollo 17 landed in December 1972, built from the Lunar Reconnaissance Orbiter's 2 m elevation models and half-metre orbital imagery. You start beside the lunar module's descent stage, looking down the valley toward the South Massif. The markers are the crew's real stops on their three moonwalks, from the ALSEP and Steno to Nansen, Shorty's orange soil, Tracy's Rock and Van Serg; the crew's photographs come in a later update.",
+    "blurb": "You're driving on the real Moon — a 12.3 × 7.4 km stretch of the Taurus-Littrow valley where Apollo 17 landed in December 1972, built from the Lunar Reconnaissance Orbiter's 2 m elevation models and half-metre orbital imagery. You drive the Lunar Roving Vehicle, Gene Cernan at the T-handle and Harrison Schmitt beside him, starting beside the lunar module's descent stage and looking down the valley toward the South Massif. The markers are the crew's real stops on their three moonwalks, from the ALSEP and Steno to Nansen, Shorty's orange soil, Tracy's Rock and Van Serg; the crew's photographs come in a later update.",
     "credits": "Elevation &amp; imagery: LROC NAC DTM and orthophoto mosaics of the Apollo 17 site, NASA/GSFC/Arizona State University · Hardware positions: Wagner et al. 2017 (LROC) · Stations &amp; rover navigation: Apollo Lunar Surface Journal, USGS Professional Paper 1080 · Not affiliated with NASA."
   },
   "text": {

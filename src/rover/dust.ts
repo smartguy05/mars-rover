@@ -1,24 +1,19 @@
 import * as THREE from 'three';
 import type { DustProfile } from '../bodies/types';
+import { PERSEVERANCE_DUST, type DustParams } from './vehicles';
 
 // Wheel dust, in one of two modes chosen by the body's DustProfile:
 // - 'puff' (Mars): a small recycled pool of soft sprites kicked up behind the
 //   rover that drift up and fade, held up by the thin atmosphere.
 // - 'ballistic' (Moon): grains thrown off the wheels in clean parabolas under
 //   the body's gravity. Nothing slows or holds them, so each one flies its arc
-//   and vanishes the moment it lands: no drift, no lingering haze.
+//   and vanishes the moment it lands: no drift, no lingering haze. Grains
+//   leave the vehicle's own wheels (vehicles.ts DustParams); wheels listed
+//   as `roosterTail` also throw a steep fan off the back of the tread that
+//   grows with speed.
 
 const COUNT = 90;
-const BALLISTIC_COUNT = 900;
-/** Perseverance's wheel contact points relative to the rover (lateral, behind), metres. */
-const WHEELS: [number, number][] = [
-  [-1.1, -1.2],
-  [1.1, -1.2],
-  [-1.1, 0],
-  [1.1, 0],
-  [-1.1, 1.2],
-  [1.1, 1.2],
-];
+const BALLISTIC_COUNT = 2400;
 
 export class DustEmitter {
   readonly points: THREE.Points;
@@ -32,10 +27,19 @@ export class DustEmitter {
   private cursor = 0;
   private emitDebt = 0;
   private liveCount = 0;
+  private roosterDebt = 0;
+  private readonly wheels: [number, number][];
+  private readonly rooster: number[];
 
   /** `groundAt` (world height at x, z) is where ballistic grains land; puffs ignore it. */
-  constructor(profile: DustProfile, groundAt: ((x: number, z: number) => number) | null = null) {
+  constructor(
+    profile: DustProfile,
+    groundAt: ((x: number, z: number) => number) | null = null,
+    wheels: DustParams = PERSEVERANCE_DUST,
+  ) {
     this.profile = profile;
+    this.wheels = wheels.wheels;
+    this.rooster = wheels.roosterTail;
     this.groundAt = groundAt;
     const ballistic = profile.mode === 'ballistic';
     this.count = ballistic ? BALLISTIC_COUNT : COUNT;
@@ -129,11 +133,37 @@ export class DustEmitter {
     const fz = -Math.cos(heading) * dir;
     const rx = -fz;
     const rz = fx;
+    // rooster tails: a denser, steeper fan off the rear of the listed wheels,
+    // growing faster than linearly with speed
+    if (this.rooster.length && s > 1) this.roosterDebt += dt * 28 * s * s;
+    while (this.roosterDebt >= 1) {
+      this.roosterDebt -= 1;
+      const i = this.cursor;
+      this.cursor = (this.cursor + 1) % this.count;
+      const [side, behind] = this.wheels[this.rooster[Math.floor(Math.random() * this.rooster.length)]];
+      // off the tread as it lifts from the ground behind the contact patch:
+      // ground-frame velocity of a rim point there is forward and up, both a
+      // fraction of the rover's speed; the rover outruns them
+      const px = roverPos.x + rx * side * dir - fx * (behind + 0.35);
+      const pz = roverPos.z + rz * side * dir - fz * (behind + 0.35);
+      this.positions[i * 3] = px;
+      this.positions[i * 3 + 1] = (this.groundAt ? this.groundAt(px, pz) : roverPos.y) + 0.12;
+      this.positions[i * 3 + 2] = pz;
+      const a = 0.35 + 0.5 * Math.random(); // launch angle above the horizontal, backwards from the rim
+      const v = s * (0.35 + 0.35 * Math.random());
+      const fwd = s * 0.55 - Math.cos(a) * v * 0.6; // still moving forward, slower than the rover
+      const up = Math.sin(a) * v;
+      const lat = (Math.random() - 0.5) * 0.35 * s;
+      this.velocities[i * 3] = fx * fwd + rx * lat;
+      this.velocities[i * 3 + 1] = up;
+      this.velocities[i * 3 + 2] = fz * fwd + rz * lat;
+      this.life[i] = 1;
+    }
     while (this.emitDebt >= 1) {
       this.emitDebt -= 1;
       const i = this.cursor;
       this.cursor = (this.cursor + 1) % this.count;
-      const [side, behind] = WHEELS[Math.floor(Math.random() * WHEELS.length)];
+      const [side, behind] = this.wheels[Math.floor(Math.random() * this.wheels.length)];
       // thrown off the back-top of the tread: from the contact patch, up and
       // forward at a fraction of the rover's speed, so the rover outruns them
       // and they land behind it

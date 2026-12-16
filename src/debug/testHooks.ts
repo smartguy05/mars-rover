@@ -18,6 +18,8 @@ export interface MarsTestHooks {
   waypoints: () => { rmc: string; sol: number; x: number; z: number; note: string }[];
   game: () => { points: number; sol: number; visited: number; objective: string | null };
   wheelAngles: () => number[];
+  /** Steering angles (radians, + = toward a left turn) and each wheel's rim-to-ground gap (metres, − = sunk). */
+  wheels: () => { steerFront: number[]; steerRear: number[]; gapsM: number[] };
   pano: () => { open: boolean; baked: boolean; frames: PanoFrameInfo[]; lookAz: number; lookEl: number; fov: number };
   openPano: (rmc?: string) => Promise<boolean>;
   closePano: () => void;
@@ -29,6 +31,8 @@ export interface MarsTestHooks {
   driveTo: (rmc: string) => boolean;
   autopilot: () => AutopilotInfo;
   cancelAutopilot: () => void;
+  /** Hold the follow camera at an orbit around the rover (yaw from directly behind, + = toward its right side); null releases it. */
+  setCamera: (o: { yawDeg: number; pitchDeg: number; dist: number } | null) => void;
 }
 
 export interface AutopilotInfo {
@@ -73,6 +77,7 @@ export function installTestHooks(
     autopilot: () => AutopilotInfo;
     cancelAutopilot: () => void;
   },
+  setCamera: MarsTestHooks['setCamera'],
 ): void {
   window.__mars = {
     ready: true,
@@ -101,7 +106,12 @@ export function installTestHooks(
     waypoints: getWaypoints,
     game: getGame,
     wheelAngles: () => rover.wheelAngles,
+    wheels: () => {
+      const s = rover.steerAngles;
+      return { steerFront: s.front, steerRear: s.rear, gapsM: rover.wheelGaps() };
+    },
     ...panoApi,
     ...autopilotApi,
+    setCamera,
   };
 }

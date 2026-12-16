@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import type { BakeEye } from '../rover/vehicles';
 
 // Offline helper for tools/pano_render.mjs: renders the game world as a full
 // 360x180 equirectangular image from a waypoint's mast-camera position. The
@@ -33,6 +34,8 @@ export interface BakeViewDeps {
   light: () => void;
   hide: THREE.Object3D[];
   roverRoot: THREE.Object3D;
+  /** Where the eye goes when `rover` is set: the vehicle's mast camera or a standing astronaut's. */
+  bakeEye: BakeEye;
   skyAlpha: { value: number };
   /** The body's colour grade (SurfaceProfile.gradeGlsl), so fills match the in-game look. */
   gradeGlsl: string;
@@ -72,8 +75,9 @@ const EQUIRECT_VERT = /* glsl */ `
   }
 `;
 
-// The eye sits inside the rover's mast head; a near plane this far out clips
-// the head away while keeping the deck and wheels a metre and more below.
+// With a mast eye the eye sits inside the rover's mast head; a near plane this
+// far out clips the head away while keeping the deck and wheels a metre and
+// more below.
 const NEAR_M = 0.5;
 
 /** World-space centre of the highest part of the rover model: the mast head. */
@@ -152,7 +156,14 @@ export function createPanoBaker(deps: BakeViewDeps) {
       cubeCam = new THREE.CubeCamera(NEAR_M, deps.farM, cubeRT);
     }
     cubeCam!.position.set(o.x + o.eye[0], deps.groundAt(o.x, o.z) + o.eye[1], o.z + o.eye[2]);
-    if (o.rover) {
+    if (o.rover && deps.bakeEye.kind === 'astronaut') {
+      // a crew member's chest camera, standing off the vehicle's left side
+      // (the vehicle is in view, as in the Apollo station panoramas)
+      const root = deps.roverRoot;
+      const sx = root.position.x - Math.cos(o.heading) * deps.bakeEye.side;
+      const sz = root.position.z + Math.sin(o.heading) * deps.bakeEye.side;
+      cubeCam!.position.set(sx, deps.groundAt(sx, sz) + deps.bakeEye.height, sz);
+    } else if (o.rover) {
       // Sit where the model's own mast cameras are (top of the mast, a little
       // forward of the head's centre) so the deck below lines up the way the
       // real Navcam sees it, rather than trusting the telemetry offset against

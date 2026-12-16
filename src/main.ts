@@ -13,7 +13,7 @@ import { ChunkedTerrain } from './terrain/chunkedTerrain';
 import { Backdrop } from './terrain/backdrop';
 import { RockField } from './terrain/rocks';
 import { PebbleField } from './terrain/pebbles';
-import { createRoverModel } from './rover/model';
+import { vehicleSpec } from './rover/vehicles';
 import { RoverController, type RoverInput } from './rover/controller';
 import { Autopilot } from './rover/autopilot';
 import { FollowCamera } from './camera/followCamera';
@@ -83,24 +83,23 @@ export async function boot(mission: Mission): Promise<void> {
   const pebbles = new PebbleField(field, meta, surface.rocks);
   scene.add(pebbles.group);
 
-  // vehicles are shared between missions
-  const roverModel = (await import('./rover/gltfModel')
-    .then((m) => m.loadRoverGlb(`/vehicles/${mission.vehicle}.glb`))
-    .catch(() => null)) ?? createRoverModel();
+  // vehicles are shared between missions (src/rover/vehicles.ts)
+  const vehicle = vehicleSpec(mission.vehicle);
+  const roverModel = await vehicle.load();
   scene.add(roverModel.root);
 
   const spawn = lonLatToWorld(meta, mission.spawn.lon, mission.spawn.lat);
-  const rover = new RoverController(roverModel, field, meta, spawn.x, spawn.z);
+  const rover = new RoverController(roverModel, field, meta, spawn.x, spawn.z, vehicle.drive);
   // compass azimuth (clockwise from north) -> game heading (counter-clockwise, 0 = north)
   if (mission.spawn.headingDeg !== undefined) rover.heading = -THREE.MathUtils.degToRad(mission.spawn.headingDeg);
-  const followCam = new FollowCamera(rover, field, renderer.domElement);
+  const followCam = new FollowCamera(rover, field, renderer.domElement, vehicle.camera);
   if (followCam.camera.far !== surface.view.farM) {
     followCam.camera.far = surface.view.farM;
     followCam.camera.updateProjectionMatrix();
   }
   const { lighting } = body.createEnvironment(scene, renderer, followCam.camera, quality, mission);
   const pipeline = new RenderPipeline(renderer, scene, followCam.camera, quality, surface.gradeGlsl);
-  const tracks = quality.tracks ? new WheelTracks(field) : null;
+  const tracks = quality.tracks ? new WheelTracks(field, vehicle.tracks) : null;
   if (tracks) scene.add(tracks.mesh);
   const input = new Input();
   const scripted: RoverInput = { throttle: 0, steer: 0 };
@@ -218,7 +217,7 @@ export async function boot(mission: Mission): Promise<void> {
     },
     surface.view.minimapFilter,
   );
-  const dust = new DustEmitter(surface.dust, (x, z) => field.heightAt(x, z));
+  const dust = new DustEmitter(surface.dust, (x, z) => field.heightAt(x, z), vehicle.dust);
   // ballistic grains fly in real time; Mars's puffs keep their per-frame step
   const dustRealTime = surface.dust.mode === 'ballistic';
   scene.add(dust.points);
@@ -301,6 +300,7 @@ export async function boot(mission: Mission): Promise<void> {
       light: () => lighting.update(followCam.camera, rover.position),
       hide: [markers.group, dust.points, ...(tracks ? [tracks.mesh] : [])],
       roverRoot: roverModel.root,
+      bakeEye: vehicle.bakeEye,
       skyAlpha: lighting.skyAlpha,
       gradeGlsl: surface.gradeGlsl,
       farM: surface.view.farM,
@@ -324,7 +324,13 @@ export async function boot(mission: Mission): Promise<void> {
       search: { ...autopilot.lastSearch },
     }),
     cancelAutopilot: () => autopilot.cancel(),
-  });
+  }, (o) =>
+    followCam.setOrbit(o && {
+      yawOffset: THREE.MathUtils.degToRad(o.yawDeg),
+      pitch: THREE.MathUtils.degToRad(o.pitchDeg),
+      dist: o.dist,
+    }),
+  );
 
   addEventListener('resize', () => {
     followCam.resize();

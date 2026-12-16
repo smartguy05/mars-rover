@@ -6,8 +6,17 @@ import * as THREE from 'three';
 export interface RoverModel {
   root: THREE.Group;
   wheels: THREE.Object3D[]; // spun by the controller about their local X
-  frontWheels: THREE.Object3D[]; // steer visually
+  frontWheels: THREE.Object3D[]; // steer visually (rotation.y)
   wheelSpinSign: number; // +1/-1 so positive speed rolls wheels forward
+  /** Four-wheel steering: steered opposite to the front wheels (rotation.y). Absent = rear wheels don't steer. */
+  rearWheels?: THREE.Object3D[];
+  /**
+   * Independent suspension: one mount per footprint corner, in the order
+   * front-left, front-right, rear-left, rear-right. The controller moves each
+   * mount's position.y (from its rest height, read once) so its wheel meets
+   * the ground; see DriveParams.suspensionTravelM. Absent = rigid.
+   */
+  suspension?: THREE.Object3D[];
 }
 
 export function createRoverModel(): RoverModel {
