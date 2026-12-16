@@ -23,6 +23,8 @@ import type { Heightfield } from './heightfield';
 const NEAR_STEP_M = 64;
 const GROWTH = 1.03;
 const BLEND_M = 600;
+/** Depth of the skirt hung below the backdrop's edge along the play area (see buildGeometry). */
+const SKIRT_M = 30;
 
 /** Grid lines from `a` to `b` (a < 0 ≤ … ≤ span < b): uniform inside [0, span], growing outside. */
 function gridLines(a: number, span: number, b: number): number[] {
@@ -175,10 +177,47 @@ function buildGeometry(
       indices.push(a, c, b, b, c, d);
     }
   }
+  // Skirt: the boundary vertices are 64 m apart, while the terrain's edge follows
+  // the heightfield every few metres, so wherever the ground dips between two of
+  // them a slit opens between terrain and backdrop and the black sky shows
+  // through from inside the play area. A strip hanging SKIRT_M below the
+  // boundary, facing inward, closes it (it is behind the terrain everywhere else).
+  const ring: number[] = []; // boundary vertex indices, in order around the play area
+  const iAt = (v: number, lines: number[]) => lines.indexOf(v);
+  const i0 = iAt(0, xs), i1 = iAt(W, xs), j0 = iAt(0, zs), j1 = iAt(H, zs);
+  if (i0 >= 0 && i1 >= 0 && j0 >= 0 && j1 >= 0) {
+    for (let i = i0; i < i1; i++) ring.push(j0 * nx + i);
+    for (let j = j0; j < j1; j++) ring.push(j * nx + i1);
+    for (let i = i1; i > i0; i--) ring.push(j1 * nx + i);
+    for (let j = j1; j > j0; j--) ring.push(j * nx + i0);
+  }
+  const base = nx * nz;
+  const n = ring.length;
+  const pos2 = new Float32Array((base + n) * 3);
+  pos2.set(positions);
+  const nor2 = new Float32Array((base + n) * 3);
+  nor2.set(normals);
+  const uv2 = new Float32Array((base + n) * 2);
+  uv2.set(uvs);
+  ring.forEach((v, k) => {
+    pos2.set([positions[v * 3], positions[v * 3 + 1] - SKIRT_M, positions[v * 3 + 2]], (base + k) * 3);
+    nor2.set(normals.subarray(v * 3, v * 3 + 3), (base + k) * 3);
+    uv2.set(uvs.subarray(v * 2, v * 2 + 2), (base + k) * 2);
+  });
+  // the ring runs east along the north edge, then south, west and north, so the
+  // play area is on its right seen from above; (a, a', b) and (b, a', b') then
+  // wind counter-clockwise seen from inside, i.e. face inward
+  for (let k = 0; k < n; k++) {
+    const a = ring[k];
+    const b = ring[(k + 1) % n];
+    const a2 = base + k;
+    const b2 = base + ((k + 1) % n);
+    indices.push(a, a2, b, b, a2, b2);
+  }
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setAttribute('position', new THREE.BufferAttribute(pos2, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nor2, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv2, 2));
   geo.setIndex(indices);
   return geo;
 }
