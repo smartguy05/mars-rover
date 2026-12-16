@@ -22,7 +22,7 @@ export interface MarsTestHooks {
   closePano: () => void;
   setPanoLook: (azDeg: number, elDeg: number) => void;
   bakeView: (o: BakeViewOpts) => Promise<{ color: string; mask: string }>;
-  /** start the autopilot toward a waypoint (also zeroes the setInput input); false if unknown rmc or photos are open */
+  /** start the autopilot toward a waypoint (also zeroes the setInput input); false if unknown rmc or the photo browser / a panorama is open or loading */
   driveTo: (rmc: string) => boolean;
   autopilot: () => AutopilotInfo;
   cancelAutopilot: () => void;

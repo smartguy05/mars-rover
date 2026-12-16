@@ -129,7 +129,7 @@ export async function boot(mission: Mission): Promise<void> {
     return w ? { x: w.x, z: w.z } : null;
   });
   // autopilot: click a waypoint (minimap dot or 3D marker) to drive there
-  const autopilot = new Autopilot(field, meta);
+  const autopilot = new Autopilot(field, meta, VISIT_RADIUS_M);
   const autoInput: RoverInput = { throttle: 0, steer: 0 };
   const stopLabel = (w: Waypoint) => `sol ${w.sol} stop`;
   autopilot.onEnd = (result, target) => {
@@ -138,7 +138,10 @@ export async function boot(mission: Mission): Promise<void> {
   };
   const driveTo = (rmc: string): boolean => {
     const w = wpByRmc.get(rmc);
-    if (!w || overlay.isOpen || pano.isOpen) return false;
+    // input.enabled is false while the start screen, the photo browser or a
+    // panorama is up — including while a panorama is still loading, when
+    // pano.isOpen is not yet true (a drive started then kept running under it)
+    if (!w || !input.enabled || overlay.isOpen || pano.isOpen) return false;
     autopilot.start({ rmc, label: stopLabel(w), x: w.x, z: w.z }, rover.position.x, rover.position.z);
     return true;
   };

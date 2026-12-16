@@ -16,20 +16,31 @@ import { SLOPE_FADE, STEER_RATE, type RoverInput } from './controller';
 // both the build and every search run as a generator that yields whenever its
 // per-frame time slice is used up, so planning never hitches a frame no matter
 // how large the map is. Each search is also bounded: it only explores a window
-// around start and goal, and gives up after MAX_EXPANSIONS cells.
+// around start and goal (no route = every cell of that window reachable from
+// the start was tried).
 
 const CELL_M = 8;
 const BLOCK_SLOPE = SLOPE_FADE * 0.75; // ≈ 0.34 measured over 4 m; rover still makes ~1 m/s there
 const SLOPE_COST = 5; // step cost multiplier = 1 + SLOPE_COST·(slope/BLOCK_SLOPE)²
 const EDGE_MARGIN_M = 12; // controller has a soft wall 8 m inside the map edge
-const FREE_RADIUS_M = 16; // around start and goal every cell counts as passable
+const FREE_RADIUS_M = 16; // around a blocked start or goal cell, blocked cells count as passable…
+const FREE_COST = 1 + SLOPE_COST * 8; // …but expensive, so the route leaves them quickly
 const WINDOW_MIN_M = 600; // search window = start/goal bbox grown by max(this, 0.75·distance)
-const MAX_EXPANSIONS = 400_000;
+// Safety cap only: a search may expand every cell of its window (time-sliced, so that
+// costs latency, not frame time). A fixed 400k cap made long drives on a 12 × 7 km
+// map report "no route" when a detour existed.
+const MAX_EXPANSIONS = 2_000_000;
 const HEURISTIC_WEIGHT = 1.15; // slightly greedy: far fewer expansions, near-optimal paths
 const SMOOTH_MAX_CELLS = 40; // longest straight segment the string-puller tries (320 m)
 
 const ARRIVE_M = 3; // stop this close to the waypoint (visit radius is 10 m)
 const STUCK_S = 10; // no progress for this long → replan, then give up
+// stalled (throttle on, wheels not moving: facing a slope past the traction
+// limit, or the map-edge wall) for this long → back up, or, already inside the
+// visit radius, call it arrived. The controller cannot turn at standstill.
+const STALL_S = 1.5;
+const STALL_SPEED = 0.15;
+const BACKUP_S = 2.5;
 const MAX_REPLANS = 2;
 const OFF_ROUTE_M = 30; // pushed this far off the route → replan
 // controller.ts tapers steering authority as STEER_RATE / (1 + |speed|·0.45)
@@ -86,14 +97,19 @@ export class Autopilot {
   private s = 0;
   private bestRemaining = Infinity;
   private stuckT = 0;
+  private stallT = 0;
+  private backupT = 0;
   private replans = 0;
+  /** a stall this close to the target counts as arrival (inside the game's visit radius) */
+  private readonly closeEnoughM: number;
 
   /** diagnostics for the test hooks */
   lastSearch = { expansions: 0, ms: 0, gridMs: 0 };
 
-  constructor(field: Heightfield, meta: TerrainMeta) {
+  constructor(field: Heightfield, meta: TerrainMeta, visitRadiusM = 10) {
     this.field = field;
     this.meta = meta;
+    this.closeEnoughM = visitRadiusM * 0.8;
     this.gw = Math.ceil(meta.width_m / CELL_M);
     this.gh = Math.ceil(meta.height_m / CELL_M);
   }
@@ -124,6 +140,8 @@ export class Autopilot {
     this.s = 0;
     this.bestRemaining = Infinity;
     this.stuckT = 0;
+    this.stallT = 0;
+    this.backupT = 0;
     this.lastResult = null;
     this.job = this.plan(fromX, fromZ, target.x, target.z);
   }
@@ -171,7 +189,8 @@ export class Autopilot {
     if (this.state !== 'driving' || !this.route || !this.target) return;
     const route = this.route;
 
-    if (Math.hypot(this.target.x - x, this.target.z - z) < ARRIVE_M) {
+    const toTarget = Math.hypot(this.target.x - x, this.target.z - z);
+    if (toTarget < ARRIVE_M) {
       this.s = this.routeM;
       this.state = 'stopping';
       return;
@@ -214,6 +233,16 @@ export class Autopilot {
     }
 
     const v = Math.abs(speed);
+    if (this.backupT > 0) {
+      // reversing out of a stall, swinging the nose toward the route
+      // (reversing flips the steering sense, hence the minus)
+      this.backupT -= dt;
+      const p = this.pointAt(this.s + 8);
+      const a = wrap(Math.atan2(-(p.x - x), -(p.z - z)) - heading);
+      out.throttle = -0.6;
+      out.steer = -Math.sign(a);
+      return;
+    }
     const look = Math.min(14, Math.max(6, 5 + v * 1.6));
     const p = this.pointAt(this.s + look);
     const far = this.pointAt(this.s + look * 2.5);
@@ -232,6 +261,21 @@ export class Autopilot {
     const turnF = clamp(1.15 - turn / 0.9, 0.3, 1);
     const arriveF = clamp(remaining / 30, 0.22, 1);
     out.throttle = Math.min(turnF, arriveF);
+
+    if (v < STALL_SPEED) this.stallT += dt;
+    else this.stallT = 0;
+    if (this.stallT > STALL_S) {
+      this.stallT = 0;
+      if (toTarget < this.closeEnoughM) {
+        // stalled on the slope up to the waypoint, but already inside its visit radius
+        this.s = this.routeM;
+        this.state = 'stopping';
+        out.throttle = 0;
+        out.steer = 0;
+      } else {
+        this.backupT = BACKUP_S;
+      }
+    }
   }
 
   private pointAt(s: number): Pt {
@@ -281,16 +325,26 @@ export class Autopilot {
     const freeR2 = (FREE_RADIUS_M / CELL_M) ** 2;
     const sxC = start % gw;
     const szC = (start / gw) | 0;
+    // Only when the rover stands on (or the waypoint sits on) a blocked cell are
+    // the blocked cells around it opened up, and then at a high price, so the
+    // route leaves / reaches the steep spot by the shortest way. Opening them
+    // unconditionally sent routes up scarps right next to flat waypoints,
+    // where the rover stalls (e.g. 26_2018 approached from the south).
+    const freeStart = slope[start] >= BLOCK_SLOPE;
+    const freeGoal = slope[goal] >= BLOCK_SLOPE;
     const passMul = (i: number, cx: number, cz: number): number => {
       const sl = slope[i];
       if (sl < BLOCK_SLOPE) return 1 + SLOPE_COST * (sl / BLOCK_SLOPE) ** 2;
-      // let the rover leave / reach a steep spot it is already standing on
-      if ((cx - sxC) ** 2 + (cz - szC) ** 2 <= freeR2 || (cx - gx) ** 2 + (cz - gz) ** 2 <= freeR2) {
-        return 1 + SLOPE_COST * 2;
+      if (
+        (freeStart && (cx - sxC) ** 2 + (cz - szC) ** 2 <= freeR2) ||
+        (freeGoal && (cx - gx) ** 2 + (cz - gz) ** 2 <= freeR2)
+      ) {
+        return FREE_COST;
       }
       return -1;
     };
     const h = (cx: number, cz: number) => Math.hypot(cx - gx, cz - gz) * HEURISTIC_WEIGHT;
+    const cellH = (cx: number, cz: number) => this.field.heightAt((cx + 0.5) * CELL_M, (cz + 0.5) * CELL_M);
 
     seen[start] = id;
     g[start] = 0;
@@ -298,6 +352,7 @@ export class Autopilot {
     this.push(start, h(sxC, szC));
     let expansions = 0;
     let found = false;
+    const maxExpansions = Math.min(MAX_EXPANSIONS, (wx1 - wx0 + 1) * (wz1 - wz0 + 1));
 
     while (this.heapN > 0) {
       const cur = this.pop();
@@ -307,7 +362,7 @@ export class Autopilot {
         found = true;
         break;
       }
-      if (++expansions > MAX_EXPANSIONS) break;
+      if (++expansions > maxExpansions) break;
       if ((expansions & 1023) === 0 && performance.now() > this.deadline) {
         active += performance.now() - sliceStart;
         yield;
@@ -326,8 +381,12 @@ export class Autopilot {
           if (nx < wx0 || nx > wx1) continue;
           const ni = nz * gw + nx;
           if (closed[ni] === id) continue;
-          const mul = passMul(ni, nx, nz);
+          let mul = passMul(ni, nx, nz);
           if (mul < 0) continue;
+          // in the opened-up steep zone, climbing is what the rover cannot do: make it dearer
+          if (mul === FREE_COST && cellH(nx, nz) - cellH(cx, cz) > BLOCK_SLOPE * CELL_M * (dx !== 0 && dz !== 0 ? Math.SQRT2 : 1)) {
+            mul *= 4;
+          }
           // no corner cutting past a blocked cell
           if (dx !== 0 && dz !== 0 && (passMul(cz * gw + nx, nx, cz) < 0 || passMul(nz * gw + cx, cx, nz) < 0)) continue;
           const step = (dx !== 0 && dz !== 0 ? Math.SQRT2 : 1) * 0.5 * (mul + Math.max(1, mulCur));
