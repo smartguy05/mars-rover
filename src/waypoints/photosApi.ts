@@ -76,9 +76,9 @@ function parsePointing(img: any): PhotoPointing | undefined {
 }
 
 export const CAMERA_TABS: PhotoTab[] = [
-  { label: 'Mastcam-Z', match: (i) => i.startsWith('MCZ_') },
-  { label: 'Navcam', match: (i) => i.startsWith('NAVCAM_') },
-  { label: 'Hazcam', match: (i) => i.includes('HAZCAM') },
+  { label: 'Mastcam-Z', match: (p) => p.instrument.startsWith('MCZ_') },
+  { label: 'Navcam', match: (p) => p.instrument.startsWith('NAVCAM_') },
+  { label: 'Hazcam', match: (p) => p.instrument.includes('HAZCAM') },
   { label: 'All', match: () => true },
 ];
 

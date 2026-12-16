@@ -98,7 +98,7 @@ def to_readout(p):
 # id, eva, label, timeLabel, note, position, confirm, readout (bearing, range km, GET) or None, sources
 STOPS = [
     dict(id='eva1_lm', eva=1, label='Lunar module Challenger', time='EVA 1',
-         note='The lunar module’s descent stage, still standing where Cernan and Schmitt landed on 11 December 1972.',
+         note='Challenger, where Cernan and Schmitt landed on 11 December 1972; its descent stage still stands there.',
          pos=LM, confirm='image: the descent stage and its shadow (table point shifted by IMAGE_SHIFT)',
          readout=None, sources=[WAGNER]),
     dict(id='eva1_alsep', eva=1, label='ALSEP', time='EVA 1',

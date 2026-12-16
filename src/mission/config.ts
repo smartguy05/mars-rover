@@ -35,6 +35,8 @@ export interface MissionConfig {
   loading: { title: string; status: string; tab: string };
   /** Start screen: heading, blurb (HTML) and data credits (HTML). */
   start: { title: string; blurb: string; credits: string };
+  /** Static scenery left at the site (src/world/props.ts), a file in the mission folder; absent = none. */
+  props?: string;
   /** Overrides for the in-game wording (src/mission/wording.ts); absent = the Mars wording. */
   text?: Partial<MissionText>;
 }

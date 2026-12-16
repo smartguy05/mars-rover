@@ -20,6 +20,23 @@ export interface RawPhoto {
   large: string; // ~1200px
   fullRes: string;
   pointing?: PhotoPointing;
+  // Optional, for self-hosted mission photographs (staticPhotos.ts); the photo
+  // browser shows them when present.
+  /** Short caption. */
+  caption?: string;
+  /** Who took it, when known. */
+  photographer?: string;
+  /** 'colour' or 'bw' film. */
+  film?: 'colour' | 'bw';
+  /** Mission clock reading (Apollo: ground elapsed time, h:mm:ss); getApprox: inferred from neighbouring frames. */
+  get?: string;
+  getApprox?: boolean;
+  /** Film magazine (Apollo). */
+  magazine?: string;
+  /** Tab key (static provider). */
+  tab?: string;
+  /** Page about this photo on its source's site (an outbound link, never loaded). */
+  link?: string;
 }
 
 // Site frame: X north, Y east, Z down. mastAz is clockwise/east-positive from north.
@@ -41,10 +58,10 @@ export interface PhotoResult {
   joined: boolean; // true if filtered to this exact waypoint position
 }
 
-/** A tab in the photo browser; `match` tests a photo's instrument. */
+/** A tab in the photo browser; `match` tests whether a photo belongs in it. */
 export interface PhotoTab {
   label: string;
-  match: (instrument: string) => boolean;
+  match: (photo: RawPhoto) => boolean;
 }
 
 export interface PhotoProvider {

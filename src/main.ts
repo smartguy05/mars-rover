@@ -110,6 +110,13 @@ export async function boot(mission: Mission): Promise<void> {
   const waypoints = await loadWaypoints(meta, mission.asset('data/waypoints.json'));
   const markers = new WaypointMarkers(waypoints, field);
   scene.add(markers.group);
+  // hardware left at the site (Apollo: the LM, the flag, the ALSEP), before the
+  // material traversal below so its materials get the shadow cascades
+  if (mission.props) {
+    const { loadProps } = await import('./world/props');
+    const props = await loadProps(mission.asset(mission.props), field, waypoints, (lon, lat) => lonLatToWorld(meta, lon, lat));
+    if (props) scene.add(props);
+  }
   const overlay = new PhotoOverlay(photos, words);
   const pano = new Panorama(
     field,
