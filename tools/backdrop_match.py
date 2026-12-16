@@ -3,12 +3,14 @@
 
 Usage: python3 tools/backdrop_match.py <mission> [--dry-run]
 
-The backdrop texture (meta.json `backdrop.texture`) is stretched over its own,
-much wider region, which takes in the bright massif summits, so the same
-ground comes out darker in it than in the play area's tiles (Apollo 17: about
-backdrop = -15.6 + 0.92 x tiles, so the valley floor just past the play-area
-edge was ~30 % darker than just inside it, a visible band from the ground).
-The backdrop also covers the play area, so the two can be compared there:
+The backdrop texture (meta.json `backdrop.texture`) and the play area's tiles
+can come out at different brightness for the same ground: the browse-tile
+backdrop Apollo 17 started with was stretched over its own, brighter region
+(backdrop = -15.6 + 0.92 x tiles, a visible band ~30 % darker just past the
+edge). tools/lroc_build.py now puts the backdrop on the tiles' own I/F
+stretch, so the fit is close to identity (within ~1 grey level) and this is a
+safety net. The backdrop also covers the play area, so the two can be
+compared there:
 
 1. a global linear fit backdrop = a + b * tiles over the whole overlap, inverted
    and applied to every backdrop pixel;
@@ -17,9 +19,9 @@ The backdrop also covers the play area, so the two can be compared there:
    over 1.5 km, so the two meet at the same brightness at the edge.
 
 The tint is linear in grey and nearly neutral, so the correction is applied to
-each RGB channel alike. Rewrites the texture in place. Run it after
-tools/backdrop_repair.py (whose hole finder looks for the no-data tint), once
-per freshly built backdrop texture: it records `matched` in meta.json's
+each RGB channel alike. Rewrites the texture in place. Run it once per freshly
+built backdrop texture (tools/lroc_build.py rewrites it on every run, and the
+match is lost with it): it records `matched` in meta.json's
 `backdrop` and refuses to run again (a second fit would shift it a little
 more), unless --force.
 """
