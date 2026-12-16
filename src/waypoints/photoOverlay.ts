@@ -1,5 +1,6 @@
 import type { Waypoint } from './waypoints';
 import type { PhotoProvider, RawPhoto } from './photoProvider';
+import { Wording } from '../mission/wording';
 
 // Full-screen DOM photo browser for a waypoint's real rover photos.
 // DOM <img> only — the NASA image host has no CORS headers, so pixels must
@@ -59,13 +60,15 @@ export class PhotoOverlay {
   private el: HTMLElement | null = null;
   private onClose: (() => void) | null = null;
   private readonly provider: PhotoProvider;
+  private readonly wording: Wording;
 
   get isOpen(): boolean {
     return this.el !== null;
   }
 
-  constructor(provider: PhotoProvider) {
+  constructor(provider: PhotoProvider, wording = new Wording(undefined, 'SOL')) {
     this.provider = provider;
+    this.wording = wording;
     const style = document.createElement('style');
     style.textContent = CSS;
     document.head.appendChild(style);
@@ -83,11 +86,11 @@ export class PhotoOverlay {
 
     const el = document.createElement('div');
     el.id = 'photo-overlay';
-    const title = wp.note ? wp.note : `Waypoint ${wp.rmc}`;
+    const t = this.wording.t;
     el.innerHTML = `
       <header>
-        <h2>Sol ${wp.sol} — ${escapeHtml(title)}</h2>
-        <span class="sub">${escapeHtml(this.provider.sourceLabel)} · site ${wp.site}, drive ${wp.drive} · ${wp.distTotalM.toFixed(0)} m into the mission</span>
+        <h2>${escapeHtml(this.wording.stop(t.photosTitle, wp))}</h2>
+        <span class="sub">${escapeHtml(this.wording.stop(t.photosSub, wp, { source: this.provider.sourceLabel }))}</span>
         <div class="actions">
           ${onPano ? '<button class="pano">View panorama</button>' : ''}
           <button class="close" title="close (Esc)">×</button>
@@ -179,7 +182,7 @@ export class PhotoOverlay {
     box.id = 'photo-lightbox';
     box.innerHTML = `
       <img src="${p.large || p.medium}" alt="${p.imageid}" />
-      <div class="caption">${p.instrument} · sol ${p.sol} · ${p.imageid}
+      <div class="caption">${this.wording.plain(this.wording.t.photoCaption, { instrument: p.instrument, sol: p.sol, id: p.imageid })}
         ${p.fullRes ? `· <a href="${p.fullRes}" target="_blank" rel="noreferrer">full resolution ↗</a>` : ''}
       </div>
     `;

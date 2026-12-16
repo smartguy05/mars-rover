@@ -24,7 +24,7 @@ Starting point: pull request `smartguy05/mars-rover#1` is **merged**; branch `cl
 - Apollo 17 terrain exists as GeoTIFF. The site **mosaic is only 5 m/px** elevation with a 1.2 m orthophoto (lon 29.91–31.66, lat 19.39–21.30, about 53 × 58 km).
 - Component strips `NAC_DTM_APOLLO17_1`, `_2`, `_5`, `_6` are **2 m elevation with 0.6 m orthophotos** and together span lon 30.40–30.99 without gaps, which covers every station. Strips `_10`/`_11` are 3 m / 1.0 m.
 - Each strip has two orthophotos (left/right image of the stereo pair), so there is a choice of sun angle per strip.
-- The files themselves are on `pds.lroc.im-ldi.com`, which redirects to `pds.mcp.nasa.gov` (reachable since phase 3's rebuild; see CLAUDE.md "Apollo 17 terrain" for the direct file URLs). The Apollo Lunar Surface Journal has moved to `apollojournals.org` (also not reachable yet).
+- The files themselves are on `pds.lroc.im-ldi.com`, which redirects to `pds.mcp.nasa.gov` (reachable since phase 3's rebuild; see CLAUDE.md "Apollo 17 terrain" for the direct file URLs). The Apollo Lunar Surface Journal has moved to `apollojournals.org` (reachable since phase 4).
 
 ### Not verified (check at the start of the phase that needs it)
 
@@ -118,6 +118,7 @@ Each phase ends with `npx tsc --noEmit`, `npm run build`, and the checks listed.
 
 **4. Stations, route, objectives.** Station and hardware coordinates from the published LROC/journal tables (verify first), converted to `waypoints.json`; traverse polyline digitised over the orthophoto for the minimap; `objectives.json` for the three moonwalks (lunar module, ALSEP, Steno, Nansen, Shorty's orange soil, Camelot, Tracy's Rock, Van Serg). HUD shows moonwalk number.
 - Check: `__mars.waypoints()` positions land on the visible features; visiting awards points; save uses its own key.
+- Status: done. 15 stops (LM, ALSEP, Station 1, SEP site; Stations 2, 2a, 3, 4, 5; Turning Point Rock, Stations 6–9, VIP site) from `tools/apollo17_stops.py`: hardware from Wagner et al. 2017, stations from the ALSJ rover readouts (relative to the SEP transmitter) refined on the orthophoto — 1, 2 and 3 by matching the ALSJ's labelled LROC details, 4, 5, 6, Turning Point Rock and Van Serg on the feature itself, 8 probable, 2a and 7 from the readouts alone. Traverse from the readouts fitted to the stops plus the USGS route for Station 3 → Shorty; 11 objectives; the clock shows the EVA. All in-game wording comes from the mission (`src/mission/wording.ts`; Jezero's strings unchanged). Stops have no photos or panoramas yet (phase 6): the prompt says "none here yet", E opens an empty browser, F says there is no panorama.
 
 **5. Lunar rover and astronauts.** As above.
 - Check: `wheelAngles()` advance; pose fits slopes; shadows correct on all quality presets.

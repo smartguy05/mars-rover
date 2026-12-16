@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { loadMeta, lonLatToWorld } from './world/coords';
 import type { Mission } from './mission/config';
+import { Wording } from './mission/wording';
 import { loadBody } from './bodies';
 import { createPhotoProvider } from './waypoints/photoProvider';
 import { RenderPipeline } from './render/pipeline';
@@ -38,6 +39,7 @@ const CLICK_DRAG_PX = 5; // a mouse press that moved further than this was a cam
 
 /** Starts the game for one mission (entry.ts loads this module and the mission config). */
 export async function boot(mission: Mission): Promise<void> {
+  const words = new Wording(mission.text, mission.time.unit);
   const status = (msg: string) => {
     const el = document.getElementById('loading-status');
     if (el) el.textContent = msg;
@@ -89,6 +91,8 @@ export async function boot(mission: Mission): Promise<void> {
 
   const spawn = lonLatToWorld(meta, mission.spawn.lon, mission.spawn.lat);
   const rover = new RoverController(roverModel, field, meta, spawn.x, spawn.z);
+  // compass azimuth (clockwise from north) -> game heading (counter-clockwise, 0 = north)
+  if (mission.spawn.headingDeg !== undefined) rover.heading = -THREE.MathUtils.degToRad(mission.spawn.headingDeg);
   const followCam = new FollowCamera(rover, field, renderer.domElement);
   if (followCam.camera.far !== surface.view.farM) {
     followCam.camera.far = surface.view.farM;
@@ -107,9 +111,13 @@ export async function boot(mission: Mission): Promise<void> {
   const waypoints = await loadWaypoints(meta, mission.asset('data/waypoints.json'));
   const markers = new WaypointMarkers(waypoints, field);
   scene.add(markers.group);
-  const overlay = new PhotoOverlay(photos);
-  const pano = new Panorama(field, photos, mission.asset('data/panos.json'), (rmc, half) =>
-    mission.asset(`pano/${rmc}_${half}.webp`),
+  const overlay = new PhotoOverlay(photos, words);
+  const pano = new Panorama(
+    field,
+    photos,
+    mission.asset('data/panos.json'),
+    (rmc, half) => mission.asset(`pano/${rmc}_${half}.webp`),
+    (w) => words.stop(words.t.panoCaption, w),
   );
   let nearby: Waypoint | null = null;
 
@@ -141,11 +149,11 @@ export async function boot(mission: Mission): Promise<void> {
   const hud = new Hud((rmc) => {
     const w = wpByRmc.get(rmc);
     return w ? { x: w.x, z: w.z } : null;
-  }, mission.time.unit);
+  }, mission.time.unit, words);
   // autopilot: click a waypoint (minimap dot or 3D marker) to drive there
   const autopilot = new Autopilot(field, meta, VISIT_RADIUS_M);
   const autoInput: RoverInput = { throttle: 0, steer: 0 };
-  const stopLabel = (w: Waypoint) => `sol ${w.sol} stop`;
+  const stopLabel = (w: Waypoint) => words.stop(words.t.autopilotStop, w);
   autopilot.onEnd = (result, target) => {
     if (result === 'no-route') hud.showToast(`No route to ${target.label}`, 'every way there is too steep for the rover');
     else if (result === 'stuck') hud.showToast('Autopilot gave up', `the rover could not make progress toward ${target.label}`);
@@ -231,7 +239,7 @@ export async function boot(mission: Mission): Promise<void> {
     const ok = await pano.open(wp, () => (input.enabled = true));
     if (!ok) {
       input.enabled = true;
-      hud.showToast('No positioned photos at this stop', 'press E for the photo browser');
+      hud.showToast(words.t.noPanorama, words.t.noPanoramaSub);
     }
     return ok;
   };
@@ -356,8 +364,10 @@ export async function boot(mission: Mission): Promise<void> {
 
     nearby = nearestWaypoint(waypoints, rover.position.x, rover.position.z, PHOTO_RADIUS_M);
     if (nearby && !overlay.isOpen && !pano.isOpen) {
-      const label = nearby.note || `waypoint ${nearby.rmc}`;
-      prompt.innerHTML = `<b>E</b> photos · <b>F</b> panorama — Perseverance's sol ${nearby.sol} stop <span style="opacity:.65">(${label})</span>`;
+      // a stop the provider knows has no photos, and no baked panorama: say so up front
+      const empty = photos.hasPhotos?.(nearby) === false && !pano.hasBaked(nearby.rmc);
+      const html = words.stop(empty ? words.t.promptEmpty : words.t.prompt, nearby);
+      prompt.innerHTML = html;
       prompt.style.display = 'block';
     } else {
       prompt.style.display = 'none';
@@ -373,7 +383,7 @@ export async function boot(mission: Mission): Promise<void> {
       if (res.objective) {
         hud.showToast(`⭐ ${res.objective.name} — +${res.gained} science pts`, res.objective.blurb);
       } else {
-        hud.showToast(`Waypoint sol ${w.sol} — +${res.gained} science pts`, 'press E to see what Perseverance photographed here');
+        hud.showToast(words.stop(words.t.visitToast, w, { pts: res.gained }), words.stop(words.t.visitToastSub, w));
       }
       game.save(rover.position.x, rover.position.z, rover.heading, rover.odometerM);
     }
@@ -407,6 +417,9 @@ export async function boot(mission: Mission): Promise<void> {
   document.getElementById('loading')?.classList.add('hidden');
   if (!new URLSearchParams(location.search).has('test')) {
     input.enabled = false;
-    showStartScreen(quality.name, mission.start, () => (input.enabled = true), photos.controlsHint);
+    showStartScreen(quality.name, mission.start, () => (input.enabled = true), photos.controlsHint, {
+      panorama: words.t.startPanorama,
+      click: words.t.startClick,
+    });
   }
 }

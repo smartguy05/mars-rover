@@ -1,4 +1,5 @@
 import type { GameState } from '../game';
+import { Wording } from '../mission/wording';
 
 // Plain-DOM HUD: mission stats top-left, current-objective card with compass
 // arrow bottom-right, autopilot status line top-centre, transient toast
@@ -39,10 +40,16 @@ export class Hud {
   private readonly positionOf: (rmc: string) => { x: number; z: number } | null;
   /** the mission's time unit as the stats line shows it ("SOL", "EVA") */
   private readonly timeUnit: string;
+  private readonly wording: Wording;
 
-  constructor(positionOf: (rmc: string) => { x: number; z: number } | null, timeUnit = 'SOL') {
+  constructor(
+    positionOf: (rmc: string) => { x: number; z: number } | null,
+    timeUnit = 'SOL',
+    wording = new Wording(undefined, timeUnit),
+  ) {
     this.positionOf = positionOf;
     this.timeUnit = timeUnit;
+    this.wording = wording;
     const style = document.createElement('style');
     style.textContent = CSS;
     document.head.appendChild(style);
@@ -85,13 +92,14 @@ export class Hud {
     nearestRealDistM: number | null,
   ): void {
     const km = (odometerM / 1000).toFixed(2);
-    const real = nearestRealDistM != null && nearestRealDistM > 0
-      ? `<div class="real">Perseverance had driven ${(nearestRealDistM / 1000).toFixed(2)} km here</div>`
+    const t = this.wording.t;
+    const real = nearestRealDistM != null && nearestRealDistM > 0 && t.realDistance
+      ? `<div class="real">${this.wording.plain(t.realDistance, { km: (nearestRealDistM / 1000).toFixed(2) })}</div>`
       : '';
     this.stats.innerHTML =
       `${this.timeUnit} <b>${game.sol}</b> &nbsp;·&nbsp; <b>${km}</b> km driven &nbsp;·&nbsp; ` +
       `<b>${game.points}</b> science pts` +
-      `<div class="real">${game.visited.size} waypoints visited</div>${real}`;
+      `<div class="real">${this.wording.plain(t.visitedCount, { n: game.visited.size })}</div>${real}`;
 
     const obj = game.currentObjective;
     if (!obj && game.objectives.length === 0) {
@@ -103,7 +111,7 @@ export class Hud {
     if (!obj) {
       this.objective.innerHTML =
         '<div class="kicker">MISSION LOG</div><div class="name">All objectives reached!</div>' +
-        '<div class="blurb">Free roam — every photo waypoint still awards science points.</div>';
+        `<div class="blurb">${t.allObjectives}</div>`;
       return;
     }
     const target = this.positionOf(obj.rmc);

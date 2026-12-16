@@ -5,6 +5,8 @@
 //
 // This module must stay free of Three.js: the landing page imports its types.
 
+import type { MissionText } from './wording';
+
 export type BodyId = 'mars' | 'moon';
 export type PhotoProviderId = 'mars-raw-api' | 'static';
 
@@ -12,8 +14,11 @@ export interface MissionConfig {
   id: string;
   title: string;
   body: BodyId;
-  /** Where a fresh game starts (degrees on the body's sphere). */
-  spawn: { lon: number; lat: number };
+  /**
+   * Where a fresh game starts (degrees on the body's sphere) and, optionally,
+   * the compass direction the rover faces there (default: north).
+   */
+  spawn: { lon: number; lat: number; headingDeg?: number };
   /**
    * Sun direction the orbital imagery was photographed under (compass azimuth,
    * elevation above the horizon, degrees). The engine's sun must agree with it.
@@ -30,6 +35,8 @@ export interface MissionConfig {
   loading: { title: string; status: string; tab: string };
   /** Start screen: heading, blurb (HTML) and data credits (HTML). */
   start: { title: string; blurb: string; credits: string };
+  /** Overrides for the in-game wording (src/mission/wording.ts); absent = the Mars wording. */
+  text?: Partial<MissionText>;
 }
 
 export interface Mission extends MissionConfig {

@@ -61,6 +61,12 @@ export interface PhotoProvider {
   readonly loadingNote?: string;
   /** The start screen's line for the E key (default: "view Perseverance's photos at a waypoint"). */
   readonly controlsHint?: string;
+  /**
+   * Whether a stop has photos, if the provider knows without a network round
+   * trip (null: not known yet). Absent: assume it may have some (the Mars API).
+   * Used to tell the player up front that a stop has nothing to show yet.
+   */
+  hasPhotos?(wp: Waypoint): boolean | null;
 }
 
 /** `staticUrl` is the mission's data/photos.json, used by the 'static' provider. */
