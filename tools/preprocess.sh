@@ -13,7 +13,8 @@
 # Source kinds:
 #   usgs-geotiff   GDAL remote-crops the GeoTIFFs over HTTP (/vsicurl, no full download);
 #                  needs gdal-bin, python3-pil, python3-numpy
-#   lroc-zoomify   LROC NAC DTM browse tiles -> tools/lroc_build.py (python3 numpy, pil, scipy)
+#   lroc-geotiff   LROC NAC DTM GeoTIFFs + orthophoto .IMG mosaics from the PDS -> tools/lroc_build.py
+#                  (gdal-bin, python3 numpy, pil, scipy); downloads cached in work/pds/
 #
 # Outputs land in the mission's $TERRAIN (committed); scratch goes to work/<mission>/.
 set -euo pipefail
@@ -61,7 +62,7 @@ diff = {k: (old.get(k), new.get(k)) for k in set(new) | set(old)
 print(json.dumps(diff, indent=1) if diff else 'none: same box, grid, resolution and CRS')
 PY
   else
-    echo "(lroc-zoomify: the grid and origin are derived in tools/lroc_build.py from the anchor; box above)"
+    echo "(lroc-geotiff: tools/lroc_build.py snaps this box to the DTM's pixel centres; box above)"
   fi
   exit 0
 fi
@@ -97,14 +98,13 @@ usgs-geotiff)
   mkdir -p "$TERRAIN/tex"
   python3 tools/tile_and_tint.py "$WORK/ortho_crop.png" "$WORK/bbox.json" "$ZMIN" "$ZMAX" "$SOURCE" "$HRES" "$ORTHO_MPP" "$TERRAIN"
   ;;
-lroc-zoomify)
+lroc-geotiff)
+  command -v gdalwarp >/dev/null || { echo "gdal-bin required (apt-get install -y gdal-bin)"; exit 1; }
   python3 -c 'import PIL, numpy, scipy' || { echo "python3 numpy, pillow and scipy required"; exit 1; }
-  export SOURCE_LABEL TIME_RANGE ANCHOR_LON ANCHOR_LAT ANCHOR_PX_X ANCHOR_PX_Y ANCHOR_NOTE
-  export DTM_RES DTM_GREY DTM_SHADE DTM_DISC DTM_LEGEND DTM_LEGEND_RANGE
-  export FILL_RES FILL_GREY FILL_SHADE FILL_DISC FILL_LEGEND FILL_LEGEND_RANGE FILL_GUESS
-  export ORTHO_RES ORTHO FILL_ORTHO_RES FILL_ORTHO ORTHO_MPP TEX_TILE_PX
+  export SOURCE_LABEL TIME_RANGE ANCHOR_LON ANCHOR_LAT ANCHOR_NOTE CENTER_LON_DEG PDS_BASE
+  export DTM FILL_DTM ORTHO FILL_ORTHO BACKDROP_ORTHO ORTHO_MPP TEX_TILE_PX
   export BACKDROP_RES BACKDROP_TEX_RES BACKDROP_PAD_M
-  # downloaded tiles are untrusted data: -I keeps the working directory off sys.path
+  # downloaded products are untrusted data: -I keeps the working directory off sys.path
   python3 -I tools/lroc_build.py
   ;;
 *)

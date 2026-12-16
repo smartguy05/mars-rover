@@ -1,15 +1,15 @@
 {
   "crs": "Equirectangular Moon sphere (R=1737400m, std parallel 20)",
-  "origin_x": 868445.9006241375,
-  "origin_y": 616361.9007490445,
+  "origin_x": 868444.1535928342,
+  "origin_y": 616361.0000001859,
   "width_m": 12288,
   "height_m": 7424,
   "chunk_m": 256,
   "chunks_x": 48,
   "chunks_y": 29,
-  "z_min": -2741.8759765625,
-  "z_max": -1724.2783203125,
-  "height_res_m": 2.0,
+  "z_min": -2756.8662109375,
+  "z_max": -1721.4139404296875,
+  "height_res_m": 2.0000000000006,
   "tex_tile_px": 512,
   "tex_m_per_px": 0.5,
   "source": "lroc-nac-dtm-2m",
@@ -22,47 +22,40 @@
   "anchor": {
     "lon": 30.7723,
     "lat": 20.1911,
-    "note": "LM descent stage, LROC 2016 coordinates; located by eye in NAC_DTM_APOLLO17_2M_MOSAIC_60CM"
+    "note": "LM descent stage, LROC anthropogenic-objects table (Wagner et al. 2017): elevation -2626.3 m, +-3.5 m"
   },
-  "elevation_calibration": {
-    "main": [
-      -2834.38202247191,
-      10.0561797752809
-    ],
-    "fill": [
-      -2888.491028047897,
-      9.74736291538471
-    ],
-    "fill_legend_fit": [
-      -2883.191489361702,
-      9.787234042553191
-    ]
+  "sources": {
+    "DTM": "NAC_DTM_APOLLO17_2M.TIF",
+    "FILL_DTM": "NAC_DTM_APOLLO17.TIF",
+    "ORTHO": "NAC_DTM_APOLLO17_2M_MOSAIC_60CM.IMG",
+    "FILL_ORTHO": "NAC_DTM_APOLLO17_MOSAIC_120CM.IMG",
+    "BACKDROP_ORTHO": "NAC_DTM_APOLLO17_MOSAIC_5M.IMG"
   },
   "backdrop": {
     "height": "backdrop_height.png",
     "texture": "backdrop_tex.webp",
-    "note": "coarse surroundings for a backdrop mesh; heights are a 10 m grey-DTM browse, so only good for distant views. Sample (i, j) sits at world x = world_x0 + (i + 0.5) * res_m, z = world_z0 + (j + 0.5) * res_m, y = z_min + v * (z_max - z_min) - meta.z_min; the texture spans the same rectangle.",
+    "note": "coarse surroundings for a backdrop mesh, from the 5 m DTM (area-averaged) and the 5 m orthophoto mosaic. Sample (i, j) sits at world x = world_x0 + (i + 0.5) * res_m, z = world_z0 + (j + 0.5) * res_m, y = z_min + v * (z_max - z_min) - meta.z_min; the texture spans the same rectangle.",
     "world_x0": -15000.0,
     "world_z0": -15000.0,
     "width_m": 42280.0,
-    "height_m": 37400.0,
+    "height_m": 37440.0,
     "res_m": 40.0,
     "samples": [
       1057,
-      935
+      936
     ],
-    "z_min": -2878.7436651325124,
-    "z_max": -402.9134846247962,
+    "z_min": -2993.572509765625,
+    "z_max": -197.8066864013672,
     "tex_m_per_px": 20.0,
     "tex_px": [
       2114,
-      1870
+      1872
     ],
-    "coverage": 0.9679893149312705,
+    "coverage": 0.9687027468484423,
     "matched": {
       "fit": [
-        -15.605,
-        0.9159
+        -0.167,
+        0.9938
       ],
       "residual_sigma_m": 300,
       "fade_m": 1500

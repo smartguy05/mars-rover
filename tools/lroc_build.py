@@ -1,55 +1,69 @@
 #!/usr/bin/env python3
-"""Build a mission's terrain from LROC NAC DTM products (called by tools/preprocess.sh).
+"""Build a mission's terrain from LROC NAC DTM products (source kind lroc-geotiff).
 
-Reads its settings from the environment (tools/missions/<id>.sh, exported by
-preprocess.sh) and work/<id>/bbox.json (tools/compute_bbox.mjs). Steps, each
-cached under work/<id>/ so a re-run only redoes what changed:
+Called by tools/preprocess.sh, which exports the mission definition
+(tools/missions/<id>.sh) and writes work/<id>/bbox.json (tools/compute_bbox.mjs).
 
-  fetch     browse tiles of the DTM products and orthophotos (tools/lroc_zoomify.py)
-  register  the gap-fill products (5 m DTM, 1.2 m ortho mosaic) onto the main DTM's
-            pixel grid, by correlating their hillshades
-  heights   grey + hillshade -> metres for both DTMs (tools/lroc_heights.py), the
-            5 m one filling the main one's holes and strip gaps
-  ortho     the main orthophoto mosaic resampled to TEX m/px on the game grid, gaps
-            filled from the 1.2 m mosaic, strip seams levelled in the gradient domain
-  write     height_full.png / height_mini.png / tex/<cx>_<cy>.webp / backdrop_* /
-            meta.json in $TERRAIN
+Sources, all from the LROC RDR archive on PDS_BASE (pds.mcp.nasa.gov, an S3
+bucket behind CloudFront that answers ranged GETs; see fetch_*):
 
-Georeferencing: the browse tiles carry none, so the main DTM grid is tied to the
-CRS by one surveyed anchor (ANCHOR_LON/LAT at ANCHOR_PX_X/Y, continuous pixel
-coordinates of the main DTM) and its pixel size; the CRS is equirectangular on
-the body's sphere (RADIUS_M, LAT_TS_DEG), as in src/world/coords.ts.
+  DTM          the main 32-bit GeoTIFF DTM (Apollo 17: the 2 m strip mosaic)
+  FILL_DTM     the coarser site DTM (5 m) that fills the main one's holes and
+               gives the backdrop's heights
+  ORTHO        the main orthophoto mosaic (0.6 m, float32 I/F, PDS3 .IMG)
+  FILL_ORTHO   the coarser orthophoto mosaic (1.2 m, int16) for its gaps
+  BACKDROP_ORTHO  a coarse orthophoto mosaic (5 m) for the backdrop texture
+
+The GeoTIFFs are downloaded whole; of the .IMG mosaics only the rows and
+columns over the play area are kept (row ranges fetched in parts, cached), so
+the 10 GB 0.6 m mosaic costs ~1 GB. All products share one CRS: equirectangular
+on the IAU Moon sphere with standard parallel LAT_TS_DEG and central meridian
+CENTER_LON_DEG, which is the game's CRS (src/world/coords.ts) shifted in x by
+radians(CENTER_LON_DEG) * R * cos(LAT_TS). The play-area grid is snapped to the
+main DTM's pixel centres, so the heights are its samples, unresampled.
+
+Steps, each cached under work/<id>/ (delete a file to redo that step):
+
+  heights.npy    main DTM on the play-area grid, holes filled from FILL_DTM
+                 (offset to meet the rim, blended over BLEND_PX)
+  ortho_tex.png  ORTHO resampled (area average) to ORTHO_MPP on the game grid,
+                 gaps from FILL_ORTHO matched in brightness and feathered over
+                 FEATHER_M, one linear 8-bit stretch of the I/F. No seam
+                 levelling: the mosaic's strips are already equalised in I/F
+                 (README multipliers) and no column-long step is left; what
+                 differs between strips is the sun they were taken under.
+  write          height_full.png, height_mini.png, tex/, backdrop_*, meta.json
 """
 import json
 import math
 import os
+import subprocess
 import sys
+import time
+import urllib.error
+import urllib.request
+import xml.etree.ElementTree as ET
 
 import numpy as np
 from PIL import Image
-from scipy import fft as sfft
 from scipy import ndimage as ndi
-
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import lroc_heights as LH  # noqa: E402
-from lroc_zoomify import Pyramid  # noqa: E402
 
 Image.MAX_IMAGE_PIXELS = None
 E = os.environ
 WORK = E['WORK']
 TERRAIN = E['TERRAIN']
+CACHE = E.get('PDS_CACHE', 'work/pds')  # downloads (untrusted data) live in their own directory
 os.makedirs(WORK, exist_ok=True)
+os.makedirs(CACHE, exist_ok=True)
 os.makedirs(f'{TERRAIN}/tex', exist_ok=True)
 
 R = float(E['RADIUS_M'])
 LAT_TS = float(E['LAT_TS_DEG'])
 KX = math.cos(math.radians(LAT_TS))
-DTM_RES = float(E['DTM_RES'])  # m per main-DTM pixel (2)
-FILL_RES = float(E['FILL_RES'])  # m per fill-DTM pixel (5)
-ORTHO_RES = float(E['ORTHO_RES'])  # m per main-ortho pixel (0.6)
-FILL_ORTHO_RES = float(E['FILL_ORTHO_RES'])  # m per fill-ortho pixel (1.2)
-TEX = float(E['ORTHO_MPP'])  # output m/px (0.5)
-MARGIN = 128  # main-DTM px fetched around the play area (SfS tiles, blending)
+X_SHIFT = math.radians(float(E['CENTER_LON_DEG'])) * R * KX  # game CRS x = product CRS x + X_SHIFT
+TEX = float(E['ORTHO_MPP'])
+UA = {'User-Agent': 'Mozilla/5.0 (generic)'}
+NODATA_F = -1e30
 bbox = json.load(open(f'{WORK}/bbox.json'))
 
 
@@ -57,346 +71,295 @@ def log(msg: str) -> None:
     print(msg, file=sys.stderr, flush=True)
 
 
-def cached(name: str):
-    return os.path.exists(f'{WORK}/{name}')
+# ------------------------------------------------------------------- fetching
+
+def http(url: str, rng: tuple[int, int] | None = None) -> bytes:
+    h = dict(UA)
+    if rng:
+        h['Range'] = f'bytes={rng[0]}-{rng[1] - 1}'
+    for k in range(6):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=120) as r:
+                data = r.read()
+            if rng and len(data) != rng[1] - rng[0]:
+                raise IOError(f'short read {len(data)} of {rng[1] - rng[0]}')
+            return data
+        except (urllib.error.URLError, IOError, TimeoutError) as e:
+            wait = 30 * (k + 1)
+            if isinstance(e, urllib.error.HTTPError) and e.code == 429:
+                wait = int(e.headers.get('Retry-After', 600))
+                if wait > 900:
+                    raise SystemExit(f'{url}: rate limited, retry after {wait} s')
+            log(f'  {url}: {e}; retrying in {wait} s')
+            time.sleep(wait)
+    raise SystemExit(f'{url}: giving up')
 
 
-# ------------------------------------------------------------------ geometry
+def fetch_file(rel: str) -> str:
+    """Whole product file, cached in CACHE."""
+    fn = f'{CACHE}/{os.path.basename(rel)}'
+    if not os.path.exists(fn):
+        url = f'{E["PDS_BASE"]}/{rel}'
+        log(f'  download {url}')
+        tmp = fn + '.part'
+        subprocess.run(['curl', '-sS', '-f', '-L', '-C', '-', '-A', UA['User-Agent'], '-o', tmp, url], check=True)
+        os.replace(tmp, fn)
+    return fn
 
-def crs_x(lon):
-    return math.radians(lon) * R * KX
+
+def gdal_geo(fn: str) -> dict:
+    """Size, geotransform and nodata of a local raster (gdalinfo -json)."""
+    j = json.loads(subprocess.run(['gdalinfo', '-json', fn], check=True, capture_output=True, text=True).stdout)
+    gt = j['geoTransform']
+    return {'w': j['size'][0], 'h': j['size'][1], 'x0': gt[0], 'dx': gt[1], 'y0': gt[3], 'dy': gt[5],
+            'nodata': j['bands'][0].get('noDataValue')}
 
 
-def crs_y(lat):
-    return math.radians(lat) * R
+def img_layout(rel: str) -> dict:
+    """Array layout of a PDS3 .IMG from its PDS4 label, geotransform from GDAL's PDS3 reading."""
+    xml = fetch_file(rel[:-4] + '.xml')
+    ns = {'p': 'http://pds.nasa.gov/pds4/pds/v1'}
+    arr = ET.parse(xml).getroot().find('.//p:Array_2D_Image', ns)
+    off = int(arr.find('p:offset', ns).text)
+    dtype = {'IEEE754LSBSingle': '<f4', 'SignedLSB2': '<i2', 'UnsignedByte': 'u1'}[
+        arr.find('p:Element_Array/p:data_type', ns).text]
+    n = {a.find('p:axis_name', ns).text: int(a.find('p:elements', ns).text) for a in arr.findall('p:Axis_Array', ns)}
+    # GDAL reads the attached PDS3 header for the geotransform (the PDS4 labels of
+    # these mosaics give |x| of the corner without the half-pixel and the sign)
+    head = f'{CACHE}/{os.path.basename(rel)[:-4]}.head.IMG'
+    if not os.path.exists(head):
+        # header + one image row is enough for the PDS driver to read the label
+        open(head, 'wb').write(http(f'{E["PDS_BASE"]}/{rel}', (0, off + n['Sample'] * np.dtype(dtype).itemsize)))
+    g = subprocess.run(['gdalinfo', '-json', head], capture_output=True, text=True)
+    j = json.loads(g.stdout)
+    gt = j['geoTransform']
+    return {'offset': off, 'dtype': dtype, 'w': n['Sample'], 'h': n['Line'],
+            'x0': gt[0], 'dx': gt[1], 'y0': gt[3], 'dy': gt[5]}
 
 
-XA, YA = float(E['ANCHOR_PX_X']), float(E['ANCHOR_PX_Y'])
-xA, yA = crs_x(float(E['ANCHOR_LON'])), crs_y(float(E['ANCHOR_LAT']))
+def fetch_img_window(rel: str, x0: float, y0: float, x1: float, y1: float, part_rows: int = 1024) -> str:
+    """Rows/columns of a PDS3 .IMG over product-CRS box (x0, y1)-(x1, y0) -> local raw file + VRT."""
+    L = img_layout(rel)
+    c0 = max(0, int(math.floor((x0 - L['x0']) / L['dx'])))
+    c1 = min(L['w'], int(math.ceil((x1 - L['x0']) / L['dx'])))
+    r0 = max(0, int(math.floor((L['y0'] - y0) / -L['dy'])))
+    r1 = min(L['h'], int(math.ceil((L['y0'] - y1) / -L['dy'])))
+    base = f'{CACHE}/{os.path.basename(rel)[:-4]}_r{r0}-{r1}_c{c0}-{c1}'
+    vrt = base + '.vrt'
+    if os.path.exists(vrt):
+        return vrt
+    isz = np.dtype(L['dtype']).itemsize
+    row = L['w'] * isz
+    with open(base + '.raw.part', 'wb') as out:
+        for a in range(r0, r1, part_rows):
+            b = min(r1, a + part_rows)
+            pf = f'{base}.{a}.part'
+            if not os.path.exists(pf):
+                data = http(f'{E["PDS_BASE"]}/{rel}', (L['offset'] + a * row, L['offset'] + b * row))
+                blk = np.frombuffer(data, L['dtype']).reshape(b - a, L['w'])[:, c0:c1]
+                blk.tofile(pf)
+            out.write(open(pf, 'rb').read())
+            os.remove(pf)
+            log(f'  {os.path.basename(rel)}: rows {b - r0}/{r1 - r0}')
+    os.replace(base + '.raw.part', base + '.raw')
+    gdt = {'<f4': 'Float32', '<i2': 'Int16', 'u1': 'Byte'}[L['dtype']]
+    nod = {'<f4': '-3.4028226550889045e+38', '<i2': '-32768', 'u1': '0'}[L['dtype']]
+    open(vrt, 'w').write(f'''<VRTDataset rasterXSize="{c1 - c0}" rasterYSize="{r1 - r0}">
+  <GeoTransform>{L["x0"] + c0 * L["dx"]!r}, {L["dx"]!r}, 0, {L["y0"] + r0 * L["dy"]!r}, 0, {L["dy"]!r}</GeoTransform>
+  <VRTRasterBand dataType="{gdt}" band="1" subClass="VRTRawRasterBand">
+    <NoDataValue>{nod}</NoDataValue>
+    <SourceFilename relativeToVRT="1">{os.path.basename(base)}.raw</SourceFilename>
+    <ImageOffset>0</ImageOffset><PixelOffset>{isz}</PixelOffset><LineOffset>{(c1 - c0) * isz}</LineOffset>
+    <ByteOrder>LSB</ByteOrder>
+  </VRTRasterBand>
+</VRTDataset>
+''')
+    return vrt
+
+
+def warp(src: str, x0: float, y0: float, x1: float, y1: float, res: float, rs: str) -> np.ndarray:
+    """src resampled onto the product-CRS grid with corners (x0, y0) top-left, (x1, y1) bottom-right.
+
+    Neither side carries an SRS here (all products share one), so gdalwarp only
+    resamples. Returns float32 with NaN for nodata.
+    """
+    out = f'{WORK}/_warp.bin'
+    for f in (out, out[:-4] + '.hdr', out + '.aux.xml'):
+        if os.path.exists(f):
+            os.remove(f)
+    nx, ny = int(round((x1 - x0) / res)), int(round((y0 - y1) / res))
+    subprocess.run(['gdalwarp', '-q', '-overwrite', '-of', 'ENVI', '-ot', 'Float32', '-r', rs,
+                    '-te', repr(x0), repr(y1), repr(x1), repr(y0), '-ts', str(nx), str(ny),
+                    '-dstnodata', 'nan', '-wm', '2048', '-multi', '-wo', 'NUM_THREADS=ALL_CPUS',
+                    src, out], check=True)
+    a = np.fromfile(out, '<f4').reshape(ny, nx)
+    a = np.where(a < NODATA_F, np.nan, a).astype(np.float32)
+    os.remove(out)
+    return a
+
+
+# ---------------------------------------------------------------- geometry
+
+dtm_fn = fetch_file(E['DTM'])
+D = gdal_geo(dtm_fn)
+DTM_RES = D['dx']
+ulx_p, uly_p = bbox['ulx'] - X_SHIFT, bbox['uly']  # play box in product CRS
+ix0 = int(round((ulx_p - D['x0']) / DTM_RES - 0.5))
+iy0 = int(round((D['y0'] - uly_p) / DTM_RES - 0.5))
 W = int(round(bbox['width_m'] / DTM_RES))
 H = int(round(bbox['height_m'] / DTM_RES))
-# sample i of the heightmap is main-DTM pixel ix0 + i (its centre)
-ix0 = int(round(XA + (bbox['ulx'] - xA) / DTM_RES - 0.5))
-iy0 = int(round(YA + (yA - bbox['uly']) / DTM_RES - 0.5))
-origin_x = xA + (ix0 + 0.5 - XA) * DTM_RES
-origin_y = yA - (iy0 + 0.5 - YA) * DTM_RES
-wx0, wy0 = ix0 - MARGIN, iy0 - MARGIN  # fetch window (main-DTM px)
-WW, WH = W + 2 * MARGIN, H + 2 * MARGIN
-log(f'play area: {W}x{H} samples at {DTM_RES} m from main-DTM px ({ix0}, {iy0}); '
-    f'origin {origin_x:.1f}, {origin_y:.1f}')
-
-
-def fetch(path: str, name: str, x0, y0, w, h, down=0) -> np.ndarray:
-    fn = f'{WORK}/{name}.png'
-    if not os.path.exists(fn):
-        Image.fromarray(Pyramid(path).window(int(x0), int(y0), int(w), int(h), down, 12)).save(fn)
-    return np.asarray(Image.open(fn))
-
-
-# ------------------------------------------------------------------- fetch
-
-def fetch_full(path, name):
-    p = Pyramid(path)
-    return fetch(path, name, 0, 0, p.w, p.h)
-
-
-def fetch_main():
-    g = fetch(E['DTM_GREY'], 'dtm_grey', wx0, wy0, WW, WH)
-    s = fetch(E['DTM_SHADE'], 'dtm_shade', wx0, wy0, WW, WH)
-    d = fetch(E['DTM_DISC'], 'dtm_disc', wx0, wy0, WW, WH)
-    leg = fetch_full(E['DTM_LEGEND'], 'dtm_legend')
-    return g, s, d, leg
-
-
-def fill_full():
-    p = Pyramid(E['FILL_SHADE'])
-    return p.w, p.h
-
-
-# ---------------------------------------------------------------- register
-
-def register_fill() -> tuple[float, float]:
-    """Offsets (cx, cy) with fill px = c + (FILL/DTM ratio)^-1 * main px (pixel indices)."""
-    fn = f'{WORK}/fill_register.json'
-    if os.path.exists(fn):
-        r = json.load(open(fn))
-        return r['cx'], r['cy']
-    k = DTM_RES / FILL_RES
-    s2 = fetch(E['DTM_SHADE'], 'dtm_shade', wx0, wy0, WW, WH).astype(np.float32)
-    fw, fh = fill_full()
-    guess = json.loads(E['FILL_GUESS'])  # approximate fill px of main px (0,0): [cx, cy]
-    big = fetch(E['FILL_SHADE'], 'fill_shade_reg', 0, 0, fw, fh).astype(np.float32)
-    res = []
-    n = 1600
-    for bx, by in [(300, 300), (WW - n - 300, 300), (300, WH - n - 300), (WW - n - 300, WH - n - 300)]:
-        blk = s2[by:by + n, bx:bx + n]
-        b5 = ndi.zoom(ndi.uniform_filter(blk, 3), k, order=1)
-        X2, Y2 = wx0 + bx, wy0 + by
-        X5, Y5 = guess[0] + k * X2, guess[1] + k * Y2
-        m = 96
-        x5i, y5i = int(X5) - m, int(Y5) - m
-        N = b5.shape[0]
-        ref = big[y5i:y5i + N + 2 * m, x5i:x5i + N + 2 * m]
-        A = ref - ref.mean()
-        B = np.zeros_like(A)
-        B[:N, :N] = b5 - b5.mean()
-        c = np.real(np.fft.ifft2(np.fft.fft2(A) * np.conj(np.fft.fft2(B))))[: 2 * m + 1, : 2 * m + 1]
-        iy, ix = np.unravel_index(np.argmax(c), c.shape)
-
-        def sub(v, i):
-            return 0.5 * (v[i - 1] - v[i + 1]) / (v[i - 1] - 2 * v[i] + v[i + 1]) if 0 < i < len(v) - 1 else 0.0
-        peak = c.max() / math.sqrt((A ** 2).sum() * (B ** 2).sum())
-        fx, fy = x5i + ix + sub(c[iy], ix), y5i + iy + sub(c[:, ix], iy)
-        res.append((float(fx - k * X2), float(fy - k * Y2), float(peak)))
-        log(f'  register block {bx},{by}: offset {res[-1][0]:.2f}, {res[-1][1]:.2f} (peak {peak:.2f})')
-    good = [r for r in res if r[2] > 0.4]
-    if len(good) < 2:
-        raise SystemExit('fill registration failed')
-    cx = float(np.median([r[0] for r in good]))
-    cy = float(np.median([r[1] for r in good]))
-    spread = max(np.ptp([r[0] for r in good]), np.ptp([r[1] for r in good]))
-    log(f'  fill offset {cx:.2f}, {cy:.2f} fill px (block spread {spread:.2f} px)')
-    json.dump({'cx': cx, 'cy': cy, 'spread_px': float(spread), 'blocks': res}, open(fn, 'w'), indent=1)
-    return cx, cy
+# CRS of sample (0, 0)'s centre = world (0, 0)
+OX_P = D['x0'] + (ix0 + 0.5) * DTM_RES
+OY_P = D['y0'] - (iy0 + 0.5) * DTM_RES
+origin_x, origin_y = OX_P + X_SHIFT, OY_P
+log(f'play area: {W}x{H} samples at {DTM_RES} m from DTM px ({ix0}, {iy0}); origin {origin_x:.2f}, {origin_y:.2f}')
+BLEND_PX = 24
+MARGIN_M = 512.0  # fetched around the play area (hole offsets, seam levelling)
 
 
 # ----------------------------------------------------------------- heights
 
-def legend_range(name):
-    top, bottom = (float(v) for v in E[name].split())
-    return top, bottom
+def fill_holes(h: np.ndarray, f: np.ndarray, blend_px: int) -> tuple[np.ndarray, dict]:
+    """Fill NaNs of h from f, offset so that the two meet at each hole's rim, blended over blend_px."""
+    hole = ~np.isfinite(h)
+    stats = {'hole_px': int(hole.sum())}
+    if not hole.any():
+        return h, stats
+    if not np.isfinite(f[hole]).all():
+        raise SystemExit('the fill DTM does not cover every hole')
+    # a DTM's edge pixels next to its own nodata are often off: drop 2 px
+    hole = ndi.binary_dilation(hole, iterations=2)
+    d = np.where(~hole & np.isfinite(f), h - f, 0.0)
+    w = (~hole & np.isfinite(f)).astype(np.float64)
+    # offset field: (h - f) near the rims, diffused into the holes
+    ring = ndi.binary_dilation(hole, iterations=3 * blend_px) & ~hole
+    w *= ring
+    off = np.zeros_like(d)
+    have = np.zeros(h.shape, bool)
+    for sig in (blend_px / 2, blend_px * 2, blend_px * 8, blend_px * 32):
+        # wide scales on a coarser grid (same result to well under a centimetre, far faster)
+        q = max(1, int(sig // 6))
+        if q > 1:
+            Hq, Wq = -(-h.shape[0] // q), -(-h.shape[1] // q)
+            pad = ((0, Hq * q - h.shape[0]), (0, Wq * q - h.shape[1]))
+            dq = np.pad(d * w, pad).reshape(Hq, q, Wq, q).sum((1, 3))
+            wq = np.pad(w, pad).reshape(Hq, q, Wq, q).sum((1, 3))
+            up = lambda a: ndi.zoom(a, q, order=1)[:h.shape[0], :h.shape[1]]  # noqa: E731
+            num, den = up(ndi.gaussian_filter(dq, sig / q)), up(ndi.gaussian_filter(wq, sig / q)) / 1.0
+            num, den = num / (q * q), den / (q * q)
+        else:
+            num = ndi.gaussian_filter(d * w, sig)
+            den = ndi.gaussian_filter(w, sig)
+        new = (den > 1e-3) & ~have
+        off[new] = num[new] / den[new]
+        have |= new
+    if not have[hole].all():
+        off[hole & ~have] = np.median(d[w > 0])
+    filled = np.where(hole, f + off, h)
+    dist = ndi.distance_transform_edt(~hole)
+    wm = np.clip(dist / blend_px, 0, 1)
+    out = wm * np.where(hole, 0, h) + (1 - wm) * (f + off)
+    out[hole] = filled[hole]
+    rim = ring & (dist <= blend_px)
+    stats.update({'offset_median_m': float(np.median(off[hole])), 'offset_p5_p95_m':
+                  [float(np.percentile(off[hole], 5)), float(np.percentile(off[hole], 95))],
+                  'rim_rms_m': float(np.sqrt(np.mean(d[rim & (w > 0)] ** 2))) if (rim & (w > 0)).any() else 0.0})
+    return out.astype(np.float32), stats
 
 
-def heights(cx, cy):
+def heights() -> np.ndarray:
     out = f'{WORK}/heights.npy'
     if os.path.exists(out):
         return np.load(out)
-    k = DTM_RES / FILL_RES
-    g, s, d, leg = fetch_main()
-    a, b = LH.calibrate(g, d, LH.parse_legend(leg, *legend_range('DTM_LEGEND_RANGE')))
-    # fill DTM over the fetch window (+ a margin for its own SfS tiles)
-    fx0 = int(cx + k * wx0) - 64
-    fy0 = int(cy + k * wy0) - 64
-    fww = int(k * WW) + 128
-    fwh = int(k * WH) + 128
-    fg = fetch(E['FILL_GREY'], 'fill_grey', fx0, fy0, fww, fwh)
-    fs = fetch(E['FILL_SHADE'], 'fill_shade', fx0, fy0, fww, fwh)
-    fd = fetch(E['FILL_DISC'], 'fill_disc', fx0, fy0, fww, fwh)
-    fl = fetch_full(E['FILL_LEGEND'], 'fill_legend')
-    la, lb = LH.calibrate(fg, fd, LH.parse_legend(fl, *legend_range('FILL_LEGEND_RANGE')))
-    # The crop holds few contours, so the fill's scale is tied to the main DTM
-    # instead: per fill grey level, the median main grey at the same ground
-    # point, line-fitted (weighted by count). The legend fit is only a check.
-    gs = ndi.gaussian_filter(g.astype(np.float32), 1.25 / k)
-    fj, fi = np.mgrid[0:fwh, 0:fww]
-    mx = (fx0 + fi - cx) / k - wx0
-    my = (fy0 + fj - cy) / k - wy0
-    inside = (mx > 8) & (my > 8) & (mx < WW - 8) & (my < WH - 8) & (fg > 0) & (fg < 255)
-    gm = ndi.map_coordinates(gs, [my[inside], mx[inside]], order=1)
-    fv = fg[inside]
-    ok = gm > 0.5
-    lv, xs, ys, ws = np.unique(fv[ok]), [], [], []
-    for v in lv:
-        m = gm[ok][fv[ok] == v]
-        if m.size >= 50:
-            xs.append(float(v)); ys.append(float(np.median(m))); ws.append(math.sqrt(m.size))
-    p1, p0 = np.polyfit(xs, ys, 1, w=ws)
-    fa, fb = a + b * p0, b * p1
-    log(f'  fill: elevation = {fa:.2f} + {fb:.4f} * grey from the 2 m overlap '
-        f'(legend fit on this crop: {la:.2f} + {lb:.4f} * grey)')
-    del fj, fi, mx, my, inside, gm, fv
-    log('heights: fill DTM')
-    hf = LH.rebuild(fg, fs.astype(np.float64), fa, fb, FILL_RES, None).astype(np.float64)
-    jj, ii = np.mgrid[0:WH, 0:WW]
-    X5 = cx + k * (wx0 + ii) - fx0
-    Y5 = cy + k * (wy0 + jj) - fy0
-    nan = ~np.isfinite(hf)
-    f = ndi.map_coordinates(np.where(nan, 0, hf), [Y5, X5], order=1, mode='nearest')
-    fn = ndi.map_coordinates(nan.astype(float), [Y5, X5], order=1, mode='nearest')
-    f[fn > 0.01] = np.nan
-    del jj, ii, X5, Y5
+    m = int(MARGIN_M / DTM_RES)
+    x0, y0 = OX_P - (m + 0.5) * DTM_RES, OY_P + (m + 0.5) * DTM_RES
+    x1, y1 = x0 + (W + 2 * m) * DTM_RES, y0 - (H + 2 * m) * DTM_RES
     log('heights: main DTM')
-    h = LH.rebuild(g, s.astype(np.float64), a, b, DTM_RES, f.astype(np.float32))
-    h = h[MARGIN:MARGIN + H, MARGIN:MARGIN + W]
+    h = warp(dtm_fn, x0, y0, x1, y1, DTM_RES, 'near')  # pixel-aligned: plain samples
+    log('heights: fill DTM')
+    f = warp(fetch_file(E['FILL_DTM']), x0, y0, x1, y1, DTM_RES, 'cubic')
+    both = np.isfinite(h) & np.isfinite(f)
+    diff = (h - f)[both]
+    log(f'  main - fill over the overlap: median {np.median(diff):+.2f} m, MAD {np.median(np.abs(diff - np.median(diff))):.2f} m')
+    h, st = fill_holes(h, f, BLEND_PX)
+    log(f'  holes: {st}')
+    h = h[m:m + H, m:m + W]
     if not np.isfinite(h).all():
         raise SystemExit('holes left in the heightmap')
     np.save(out, h)
-    json.dump({'main': [a, b], 'fill': [fa, fb], 'fill_legend_fit': [la, lb]}, open(f'{WORK}/calibration.json', 'w'))
+    json.dump({'main_minus_fill_median_m': float(np.median(diff)), **st}, open(f'{WORK}/fill_stats.json', 'w'), indent=1)
     return h
 
 
 # ------------------------------------------------------------------- ortho
 
-def ortho_coords(rows: np.ndarray, cols: np.ndarray):
-    """Main-DTM continuous px of output texel centres (rows/cols of the TEX m/px grid)."""
-    x = (cols + 0.5) * TEX  # world metres
-    z = (rows + 0.5) * TEX
-    X = ix0 + 0.5 + x / DTM_RES
-    Y = iy0 + 0.5 + z / DTM_RES
-    return X, Y
-
-
-def seam_columns(L: np.ndarray, nod: np.ndarray) -> np.ndarray:
-    """Columns of the coarse ortho grid that hold a strip seam.
-
-    NAC strips run north-south, so a seam is a brightness step that persists
-    along whole columns, while a crater's lit and dark walls step both ways
-    within a few rows. Step = mean log brightness 6 cells right minus 6 left;
-    its median along 301-row runs (~1.4 km), then over the column, must exceed
-    SEAM_STEP, and the per-row step must have that sign in at least
-    SEAM_AGREE of the rows (natural columns: 0.52 median, 0.63 at the 99th
-    percentile). One column per seam (the strongest within 15). The 1.2 m fill
-    gap is its own region, so its edges are excluded here.
-    """
-    k = 6
-    cs = np.cumsum(np.pad(L, ((0, 0), (1, 0))), axis=1)
-    step = np.zeros_like(L)
-    W_ = L.shape[1]
-    step[:, k:W_ - k] = ((cs[:, 2 * k + 1:] - cs[:, k + 1:W_ - k + 1]) - (cs[:, k:W_ - k] - cs[:, :W_ - 2 * k])) / k
-    step[ndi.binary_dilation(nod, iterations=2 * k)] = np.nan
-    med = ndi.median_filter(np.nan_to_num(step), size=(301, 1))
-    med[np.isnan(step)] = np.nan
-    with np.errstate(all='ignore'):
-        prof = np.nan_to_num(np.nanmedian(med, axis=0))
-        agree = np.nan_to_num(np.nanmean(np.sign(step) == np.sign(prof)[None, :], axis=0))
-    score = np.where((np.abs(prof) > SEAM_STEP) & (agree >= SEAM_AGREE), np.abs(prof), 0)
-    score[:k] = score[-k:] = 0
-    cols = (score > 0) & (score >= ndi.maximum_filter1d(score, 31))
-    for c in np.where(cols)[0]:
-        log(f'  seam at coarse column {c}: brightness step {prof[c]:+.3f} (log), sign agreement {agree[c]:.2f}')
-    return cols
-
-
-SEAM_STEP = 0.04
-SEAM_AGREE = 0.62
 FEATHER_M = 40.0
 
 
-def ortho(cx5, cy5):
+def ortho_window():
+    """Product-CRS corners of the texture grid (texel edges) plus MARGIN_M, and its size in texels."""
+    mt = int(MARGIN_M / TEX)
+    nx = int(round(bbox['width_m'] / TEX)) + 2 * mt
+    ny = int(round(bbox['height_m'] / TEX)) + 2 * mt
+    # world x of texel col c's centre is (c + 0.5) * TEX, world 0 = OX_P
+    x0 = OX_P - mt * TEX
+    y0 = OY_P + mt * TEX
+    return x0, y0, x0 + nx * TEX, y0 - ny * TEX, mt
+
+
+def ortho() -> tuple[np.ndarray, tuple[float, float]]:
+    """8-bit texture on the play-area grid, and the linear map (I/F lo, hi) -> 0..255 it used."""
     out = f'{WORK}/ortho_tex.png'
-    if os.path.exists(out):
-        return np.asarray(Image.open(out))
-    r = DTM_RES / ORTHO_RES  # ortho px per main-DTM px
-    ox0, oy0 = int(wx0 * r) // 8 * 8, int(wy0 * r) // 8 * 8  # whole d3 pixels
-    ow, oh = int(WW * r) + 4, int(WH * r) + 4
-    mos = fetch(E['ORTHO'], 'ortho_main', ox0, oy0, ow, oh)
-    mos_d3 = fetch(E['ORTHO'], 'ortho_main_d3', ox0, oy0, ow, oh, down=3)
-    # the 1.2 m fill mosaic shares the 5 m DTM's grid corner: its px = fill-DTM px * 5/1.2
-    rf = FILL_RES / FILL_ORTHO_RES
-    k = DTM_RES / FILL_RES
-    fx0 = int((cx5 + k * wx0) * rf) - 16
-    fy0 = int((cy5 + k * wy0) * rf) - 16
-    fw = int(k * WW * rf) + 32
-    fh = int(k * WH * rf) + 32
-    fo = fetch(E['FILL_ORTHO'], 'ortho_fill', fx0, fy0, fw, fh).astype(np.float32)
-
-    # nodata in the mosaic: zero runs touching the DTM's own gaps (shadows are 0 too)
-    g = fetch(E['DTM_GREY'], 'dtm_grey', wx0, wy0, WW, WH)
-    gap = ndi.binary_dilation(g == 0, iterations=3)
-
-    n_out_w = int(round(bbox['width_m'] / TEX))
-    n_out_h = int(round(bbox['height_m'] / TEX))
-    # --- seam levelling on a coarse grid (8 ortho px ~ 4.8 m)
-    lo = mos_d3.astype(np.float32)
-    gap_d3 = ndi.zoom(gap.astype(np.float32), (lo.shape[0] / gap.shape[0], lo.shape[1] / gap.shape[1]), order=0) > 0.5
-    nod = (lo <= 2) & gap_d3
-    # fill-ortho on the same coarse grid
-    jj, ii = np.mgrid[0:lo.shape[0], 0:lo.shape[1]]
-    Xm = (ox0 + (ii + 0.5) * 8) / r  # main-DTM continuous px
-    Ym = (oy0 + (jj + 0.5) * 8) / r
-    Xf = (cx5 + k * (Xm - 0.5) + 0.5) * rf - fx0 - 0.5
-    Yf = (cy5 + k * (Ym - 0.5) + 0.5) * rf - fy0 - 0.5
-    fo_s = ndi.uniform_filter(fo, 7)
-    flo = ndi.map_coordinates(fo_s, [Yf, Xf], order=1)
-    comb = np.where(nod, flo, lo)
-    L = np.log(np.maximum(ndi.gaussian_filter(np.maximum(comb, 1), 3), 1))
-    gx = np.zeros_like(L)
-    gy = np.zeros_like(L)
-    gx[:, :-1] = L[:, 1:] - L[:, :-1]
-    gy[:-1] = L[1:] - L[:-1]
-    # no brightness change may come from a seam: drop gradients across the
-    # fill region's edges and across the detected strip-seam columns
-    edge = np.zeros(L.shape, bool)
-    edge[:, :-1] |= nod[:, 1:] != nod[:, :-1]
-    edge[:-1] |= nod[1:] != nod[:-1]
-    seams = seam_columns(np.log(np.maximum(ndi.gaussian_filter(np.maximum(lo, 1), 1.5), 1)), nod)
-    edge[:, seams] = True
-    edge = ndi.binary_dilation(edge, iterations=6)
-    # seam / gap positions in play-area metres, for tools/fit_sun.py
-    to_m = lambda c: float(((ox0 + (c + 0.5) * 8) / r - ix0 - 0.5) * DTM_RES)  # noqa: E731
-    gap_cols = np.where(nod.mean(0) > 0.3)[0]
-    json.dump({'seams_x_m': [to_m(c) for c in np.where(seams)[0]],
-               'gap_x_m': [to_m(gap_cols.min()), to_m(gap_cols.max())] if gap_cols.size else []},
-              open(f'{WORK}/seams.json', 'w'), indent=1)
-    gx[edge] = 0
-    gy[edge] = 0
-    # Poisson: div(grad L') = div(g), Neumann borders, via DCT
-    div = gx.copy()
-    div[:, 1:] -= gx[:, :-1]
-    div += gy
-    div[1:] -= gy[:-1]
-    M, N = L.shape
-    d = sfft.dctn(div, type=2, norm='ortho')
-    wy_ = 2 * np.cos(np.pi * np.arange(M) / M) - 2
-    wx_ = 2 * np.cos(np.pi * np.arange(N) / N) - 2
-    den = wy_[:, None] + wx_[None, :]
-    den[0, 0] = 1
-    d /= den
-    d[0, 0] = 0
-    Lp = sfft.idctn(d, type=2, norm='ortho')
-    corr = Lp - L
-    # inside the zeroed bands Lp is a smooth bridge, so Lp - L there holds the
-    # image's own detail negated: take the correction from outside the bands
-    keep = (~edge).astype(np.float64)
-    for sig in (4, 12):
-        num = ndi.gaussian_filter(corr * keep, sig)
-        den = ndi.gaussian_filter(keep, sig)
-        corr = np.where(keep > 0, corr, num / np.maximum(den, 1e-6))
-        keep = np.maximum(keep, (den > 1e-3).astype(np.float64))
-    corr -= np.median(corr[~nod])
-    corr = ndi.gaussian_filter(corr, 2)
-    log(f'  seam levelling: correction range {np.percentile(corr, 1):.2f} .. {np.percentile(corr, 99):.2f} (log)')
-    np.save(f'{WORK}/ortho_corr.npy', corr)
-    # the 1.2 m fill fades into the main mosaic over FEATHER_M outside the gap,
-    # so its softer look does not end on a hard line
-    w_main = np.clip(ndi.distance_transform_edt(~nod) * 8 * ORTHO_RES / FEATHER_M, 0, 1)
-    # stretch from the levelled image's percentiles
-    lev = comb * np.exp(corr)
-    p_lo, p_hi = np.percentile(lev[lev > 2], [0.5, 99.7])
-    log(f'  levelled brightness p0.5={p_lo:.1f} p99.7={p_hi:.1f}')
-
-    # --- resample to TEX m/px in row bands
-    out_img = np.zeros((n_out_h, n_out_w), np.uint8)
-    mosf = mos.astype(np.float32)
-    nod_full_src = (mos <= 2)
-    band = 512
-    for r0 in range(0, n_out_h, band):
-        rows = np.arange(r0, min(r0 + band, n_out_h))
-        RR, CC = np.meshgrid(rows, np.arange(n_out_w), indexing='ij')
-        X, Y = ortho_coords(RR, CC)
-        # main ortho px index coords
-        xo = X * r - ox0 - 0.5
-        yo = Y * r - oy0 - 0.5
-        v = ndi.map_coordinates(mosf, [yo, xo], order=1)
-        bad = ndi.map_coordinates(nod_full_src.astype(np.float32), [yo, xo], order=1) > 0.5
-        g_at = ndi.map_coordinates(gap.astype(np.float32), [Y - wy0 - 0.5, X - wx0 - 0.5], order=0) > 0.5
-        bad &= g_at
-        xf = (cx5 + k * (X - 0.5) + 0.5) * rf - fx0 - 0.5
-        yf = (cy5 + k * (Y - 0.5) + 0.5) * rf - fy0 - 0.5
-        vf = ndi.map_coordinates(fo, [yf, xf], order=3)
-        # coarse grid index coords (correction field, feather weight)
-        xc = (X * r - ox0) / 8 - 0.5
-        yc = (Y * r - oy0) / 8 - 0.5
-        wm = ndi.map_coordinates(w_main, [yc, xc], order=1, mode='nearest')
-        wm[bad] = 0
-        v = wm * v + (1 - wm) * vf
-        c = ndi.map_coordinates(corr, [yc, xc], order=1, mode='nearest')
-        v = v * np.exp(c)
-        t = np.clip((v - p_lo) / (p_hi - p_lo), 0, 1)
-        out_img[rows] = np.round(t * 255).astype(np.uint8)
-        log(f'  ortho rows {rows[-1] + 1}/{n_out_h}')
-    Image.fromarray(out_img).save(out)
-    return out_img
+    if os.path.exists(out) and os.path.exists(f'{WORK}/ortho_stretch.json'):
+        return np.asarray(Image.open(out)), tuple(json.load(open(f'{WORK}/ortho_stretch.json'))['if_lo_hi'])
+    x0, y0, x1, y1, mt = ortho_window()
+    pad = 8.0
+    log('ortho: main mosaic')
+    src = fetch_img_window(E['ORTHO'], x0 - pad, y0 + pad, x1 + pad, y1 - pad)
+    v = warp(src, x0, y0, x1, y1, TEX, 'average')
+    log('ortho: fill mosaic')
+    fsrc = fetch_img_window(E['FILL_ORTHO'], x0 - pad, y0 + pad, x1 + pad, y1 - pad)
+    fo = warp(fsrc, x0, y0, x1, y1, TEX, 'cubic')
+    # main nodata, and shadows read as 0 I/F: treat only nodata as missing
+    nod = ~np.isfinite(v)
+    log(f'  main mosaic nodata: {nod.mean() * 100:.2f} % of the window')
+    # brightness of the fill matched to the main mosaic: their ratio over the
+    # overlap, on 4.5 m cells (on Apollo 17 the two come from the same images: 1.000)
+    both = np.isfinite(v) & np.isfinite(fo)
+    blk = lambda a: ndi.uniform_filter(np.nan_to_num(a), 9)[4::9, 4::9]  # noqa: E731
+    bth = ndi.minimum_filter(both, 9)[4::9, 4::9]
+    a_, b_ = blk(v)[bth], blk(fo)[bth]
+    ok = b_ > 0
+    p1 = float(np.median(a_[ok] / b_[ok]))
+    log(f'  fill brightness: main = {p1:.4f} * fill ({int(ok.sum())} cells)')
+    fo = (p1 * fo).astype(np.float32)
+    if not np.isfinite(fo[nod]).all():
+        log(f'  warning: {int((~np.isfinite(fo[nod])).sum())} texels in neither mosaic')
+    fo = np.nan_to_num(fo, nan=float(np.nanmedian(v)))
+    # the fill fades into the main mosaic over FEATHER_M outside its gaps
+    # (distance on a 4x coarser grid: memory)
+    q = 4
+    nq = ndi.maximum_filter(nod, q)[q // 2::q, q // 2::q]
+    wq = np.clip(ndi.distance_transform_edt(~nq) * q * TEX / FEATHER_M, 0, 1).astype(np.float32)
+    img = np.nan_to_num(v)
+    del v
+    jj = (np.arange(img.shape[0]) + 0.5) / q - 0.5
+    ii = (np.arange(img.shape[1]) + 0.5) / q - 0.5
+    for r0 in range(0, img.shape[0], 1024):
+        sl = slice(r0, r0 + 1024)
+        J, I = np.meshgrid(jj[sl], ii, indexing='ij')
+        wm = ndi.map_coordinates(wq, [J, I], order=1, mode='nearest').astype(np.float32)
+        wm[nod[sl]] = 0
+        img[sl] = wm * img[sl] + (1 - wm) * fo[sl]
+    del fo
+    img = img[mt:-mt, mt:-mt]
+    p_lo, p_hi = (float(p) for p in np.percentile(img[::4, ::4], [0.5, 99.7]))
+    log(f'  stretch: I/F {p_lo:.4f} .. {p_hi:.4f} -> 0 .. 255')
+    t = np.round(np.clip((img - p_lo) / (p_hi - p_lo), 0, 1) * 255).astype(np.uint8)
+    Image.fromarray(t).save(out)
+    json.dump({'if_lo_hi': [p_lo, p_hi], 'fill_ratio': p1, 'nodata_frac': float(nod.mean())},
+              open(f'{WORK}/ortho_stretch.json', 'w'), indent=1)
+    return t, (p_lo, p_hi)
 
 
 # ------------------------------------------------------------------- write
@@ -435,84 +398,82 @@ def write_heights(h: np.ndarray):
     return zmin, zmax
 
 
-def backdrop(cx5, cy5, a5b5):
-    """Coarse heightmap + texture of a wider region, for a backdrop mesh of the distant mountains."""
+def fill_nan(a: np.ndarray) -> np.ndarray:
+    """NaNs filled inward by normalised convolution at growing scales, then nearest value."""
+    w = np.isfinite(a).astype(np.float64)
+    z = np.nan_to_num(a).astype(np.float64)
+    for sig in (2, 6, 18, 54, 160):
+        num = ndi.gaussian_filter(z * w, sig)
+        den = ndi.gaussian_filter(w, sig)
+        z = np.where(w > 0, z, num / np.maximum(den, 1e-9))
+        w = np.maximum(w, (den > 1e-4).astype(float))
+    idx = ndi.distance_transform_edt(w == 0, return_distances=False, return_indices=True)
+    return z[tuple(idx)]
+
+
+def backdrop(stretch):
+    """Coarse heightmap + texture of the surroundings, for the backdrop mesh of the distant mountains."""
     res = float(E['BACKDROP_RES'])
     tres = float(E['BACKDROP_TEX_RES'])
     pad = float(E['BACKDROP_PAD_M'])
-    k = DTM_RES / FILL_RES
-    p = Pyramid(E['FILL_GREY'])
-    # backdrop corners in CRS, then in fill-DTM px
-    bx0 = origin_x - pad
-    by0 = origin_y + pad
-    bw = bbox['width_m'] + 2 * pad
-    bh = bbox['height_m'] + 2 * pad
-
-    def to_fill(xc, yc):
-        X = XA + (xc - xA) / DTM_RES  # main continuous
-        Y = YA + (yA - yc) / DTM_RES
-        return cx5 + k * (X - 0.5) + 0.5, cy5 + k * (Y - 0.5) + 0.5
-
-    fx_a, fy_a = to_fill(bx0, by0)
-    fx_b, fy_b = to_fill(bx0 + bw, by0 - bh)
-    fx_a, fy_a = max(0.0, fx_a), max(0.0, fy_a)
-    fx_b, fy_b = min(float(p.w), fx_b), min(float(p.h), fy_b)
-    # clip the backdrop to what the fill DTM covers
-    a, b = a5b5
-    grey = fetch(E['FILL_GREY'], 'backdrop_grey', 0, 0, p.w, p.h, down=1).astype(np.float64)  # 10 m
-    valid = grey > 0
-    hgt = a + b * grey
-    w = valid.astype(float)
-    hz = np.where(valid, hgt, 0)
-    for sig in (2, 8, 32):
-        num = ndi.gaussian_filter(hz * w, sig)
-        den = ndi.gaussian_filter(w, sig)
-        hz = np.where(w > 0, hz, num / np.maximum(den, 1e-9))
-        w = np.maximum(w, (den > 1e-4).astype(float))
-    # whatever the passes did not reach takes the nearest filled value
-    idx = ndi.distance_transform_edt(w == 0, return_distances=False, return_indices=True)
-    hz = hz[tuple(idx)]
-    hz = ndi.gaussian_filter(hz, 1.5)  # the 10 m grey steps
-    nx = int((fx_b - fx_a) * FILL_RES // res)
-    ny = int((fy_b - fy_a) * FILL_RES // res)
-    jj, ii = np.mgrid[0:ny, 0:nx]
-    # sample centres in fill px, then in the down-1 grid
-    sx = fx_a + (ii + 0.5) * res / FILL_RES
-    sy = fy_a + (jj + 0.5) * res / FILL_RES
-    bh_ = ndi.map_coordinates(hz, [sy / 2 - 0.5, sx / 2 - 0.5], order=1, mode='nearest')
-    bmask = ndi.map_coordinates(valid.astype(float), [sy / 2 - 0.5, sx / 2 - 0.5], order=1) > 0.5
-    bzmin, bzmax = float(bh_.min()), float(bh_.max())
-    q = np.round((bh_ - bzmin) / (bzmax - bzmin) * 65535).astype(np.uint16)
+    fd_fn = fetch_file(E['FILL_DTM'])
+    F = gdal_geo(fd_fn)
+    # backdrop rectangle (edges) in product CRS: the play area's texel edges + pad,
+    # clipped to the fill DTM and snapped to whole backdrop samples
+    ex0, ey0 = OX_P - pad, OY_P + pad
+    ex1, ey1 = OX_P + bbox['width_m'] + pad, OY_P - bbox['height_m'] - pad
+    fx1, fy1 = F['x0'] + F['w'] * F['dx'], F['y0'] + F['h'] * F['dy']
+    nl = max(0, math.ceil((F['x0'] - ex0) / res))
+    nt = max(0, math.ceil((ey0 - F['y0']) / res))
+    nr = max(0, math.ceil((ex1 - fx1) / res))
+    nb = max(0, math.ceil((fy1 - ey1) / res))
+    ex0 += nl * res
+    ey0 -= nt * res
+    ex1 -= nr * res
+    ey1 += nb * res
+    nx, ny = int(round((ex1 - ex0) / res)), int(round((ey0 - ey1) / res))
+    log(f'backdrop: {nx}x{ny} samples at {res} m')
+    hb = warp(fd_fn, ex0, ey0, ex1, ey1, res, 'average')
+    cover = float(np.isfinite(hb).mean())
+    # outside the DTM (the notches between its strips): filled smoothly from around;
+    # the sample next to the edge averages few pixels, so it goes too
+    hb[ndi.binary_dilation(~np.isfinite(hb))] = np.nan
+    hb = fill_nan(hb)
+    bzmin, bzmax = float(hb.min()), float(hb.max())
+    q = np.round((hb - bzmin) / (bzmax - bzmin) * 65535).astype(np.uint16)
     Image.fromarray(q).save(f'{TERRAIN}/backdrop_height.png', optimize=True)
-    # texture from the 1.2 m fill mosaic, read at ~19 m (4 levels down)
-    po = Pyramid(E['FILL_ORTHO'])
-    rf = FILL_RES / FILL_ORTHO_RES
-    down = max(0, int(math.floor(math.log2(tres / FILL_ORTHO_RES))))
-    tex = fetch(E['FILL_ORTHO'], 'backdrop_ortho', 0, 0, po.w, po.h, down=down).astype(np.float32)
-    s = 2 ** down
-    tnx = int(nx * res / tres)
-    tny = int(ny * res / tres)
-    jj, ii = np.mgrid[0:tny, 0:tnx]
-    ox = (fx_a + (ii + 0.5) * tres / FILL_RES) * rf / s - 0.5
-    oy = (fy_a + (jj + 0.5) * tres / FILL_RES) * rf / s - 0.5
-    t = ndi.map_coordinates(tex, [oy, ox], order=1)
-    lo, hi = np.percentile(t[t > 2], [0.5, 99.7])
-    t = np.clip((t - lo) / (hi - lo), 0, 1) * 255
+    # texture: the coarse orthophoto mosaic, brightness tied to the play-area tiles'
+    # own I/F stretch through their overlap
+    bo_fn = fetch_file(E['BACKDROP_ORTHO'])
+    tb = warp(bo_fn, ex0, ey0, ex1, ey1, tres, 'average')
+    x0, y0, x1, y1, mt = ortho_window()
+    main = warp(fetch_img_window(E['ORTHO'], x0 - 8, y0 + 8, x1 + 8, y1 - 8), ex0, ey0, ex1, ey1, tres, 'average')
+    both = np.isfinite(tb) & np.isfinite(main)
+    both &= tb > 0
+    p1 = float(np.median(main[both] / tb[both]))
+    log(f'  backdrop brightness: main = {p1:.4f} * backdrop mosaic ({int(both.sum())} texels)')
+    hole = ndi.binary_dilation(~np.isfinite(tb))
+    tb[hole] = np.nan
+    lo, hi = stretch
+    t = (fill_nan(p1 * tb) - lo) / (hi - lo) * 255
+    # a filled patch gets the grain of real ground (high-pass, from a random offset),
+    # so it does not read as a smooth smear
+    tv = np.where(hole, np.nan, t)
+    grain = np.nan_to_num(tv - ndi.gaussian_filter(np.nan_to_num(tv, nan=float(np.nanmedian(tv))), 6))
+    rng = np.random.default_rng(17)
+    oy, ox = rng.integers(0, t.shape[0] // 2), rng.integers(0, t.shape[1] // 2)
+    grain = np.where(np.roll(hole, (oy, ox), axis=(0, 1)), 0, np.roll(grain, (oy, ox), axis=(0, 1)))
+    t = np.clip(t + grain * ndi.gaussian_filter(hole.astype(float), 1.5), 0, 255)
     Image.fromarray(tint(t, np.random.default_rng(7))).save(f'{TERRAIN}/backdrop_tex.webp', quality=80, method=6)
-    # georeferencing: CRS of the first sample's centre (fill px -> main px -> CRS)
-    X0 = (fx_a - 0.5 - cx5) / k + 0.5
-    Y0 = (fy_a - 0.5 - cy5) / k + 0.5
-    bxc = xA + (X0 - XA) * DTM_RES
-    byc = yA - (Y0 - YA) * DTM_RES
     return {
         'height': 'backdrop_height.png',
         'texture': 'backdrop_tex.webp',
-        'note': 'coarse surroundings for a backdrop mesh; heights are a 10 m grey-DTM browse, '
-                'so only good for distant views. Sample (i, j) sits at world '
-                'x = world_x0 + (i + 0.5) * res_m, z = world_z0 + (j + 0.5) * res_m, '
-                'y = z_min + v * (z_max - z_min) - meta.z_min; the texture spans the same rectangle.',
-        'world_x0': bxc - origin_x,
-        'world_z0': origin_y - byc,
+        'note': 'coarse surroundings for a backdrop mesh, from the 5 m DTM (area-averaged) and the 5 m '
+                'orthophoto mosaic. Sample (i, j) sits at world x = world_x0 + (i + 0.5) * res_m, '
+                'z = world_z0 + (j + 0.5) * res_m, y = z_min + v * (z_max - z_min) - meta.z_min; '
+                'the texture spans the same rectangle.',
+        'world_x0': ex0 - OX_P,
+        'world_z0': OY_P - ey0,
         'width_m': nx * res,
         'height_m': ny * res,
         'res_m': res,
@@ -520,27 +481,24 @@ def backdrop(cx5, cy5, a5b5):
         'z_min': bzmin,
         'z_max': bzmax,
         'tex_m_per_px': tres,
-        'tex_px': [tnx, tny],
-        'coverage': float(bmask.mean()),
+        'tex_px': [int(round(nx * res / tres)), int(round(ny * res / tres))],
+        'coverage': cover,
     }
 
 
 def main():
-    r = DTM_RES / ORTHO_RES
-    json.dump({'ix0': ix0, 'iy0': iy0, 'wx0': wx0, 'wy0': wy0, 'W': W, 'H': H, 'dtm_res': DTM_RES,
-               'ortho_per_dtm_px': r, 'label_ox0': int(wx0 * r) // 8 * 8, 'label_oy0': int(wy0 * r) // 8 * 8,
-               'label_step_ortho_px': 8, 'tex_m_per_px': TEX},
+    json.dump({'ix0': ix0, 'iy0': iy0, 'W': W, 'H': H, 'dtm_res': DTM_RES, 'tex_m_per_px': TEX,
+               'origin_x': origin_x, 'origin_y': origin_y, 'x_shift': X_SHIFT},
               open(f'{WORK}/geometry.json', 'w'), indent=1)
-    cx5, cy5 = register_fill()
-    h = heights(cx5, cy5)
-    img = ortho(cx5, cy5)
+    h = heights()
+    img, stretch = ortho()
     log('write: heights')
     zmin, zmax = write_heights(h)
     log('write: tiles')
     write_tiles(img)
-    cal = json.load(open(f'{WORK}/calibration.json'))
     log('write: backdrop')
-    bd = backdrop(cx5, cy5, cal['fill'])
+    bd = backdrop(stretch)
+    old = json.load(open(f'{TERRAIN}/meta.json')) if os.path.exists(f'{TERRAIN}/meta.json') else {}
     meta = {
         'crs': E['CRS_LABEL'],
         'origin_x': origin_x,
@@ -560,9 +518,11 @@ def main():
         'radius_m': R,
         'lat_ts_deg': LAT_TS,
         'anchor': {'lon': float(E['ANCHOR_LON']), 'lat': float(E['ANCHOR_LAT']), 'note': E['ANCHOR_NOTE']},
-        'elevation_calibration': cal,
+        'sources': {k: os.path.basename(E[k]) for k in ('DTM', 'FILL_DTM', 'ORTHO', 'FILL_ORTHO', 'BACKDROP_ORTHO')},
         'backdrop': bd,
     }
+    if 'far_tiles' in old:  # tools/far_tiles.py rewrites it; keep it until then
+        meta['far_tiles'] = old['far_tiles']
     with open(f'{TERRAIN}/meta.json', 'w') as f:
         json.dump(meta, f, indent=2)
     log(json.dumps({k: v for k, v in meta.items() if k != 'backdrop'}, indent=1))

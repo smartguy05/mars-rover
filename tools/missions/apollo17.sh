@@ -1,30 +1,33 @@
 # Mission definition: Apollo 17, Taurus-Littrow valley. Sourced by tools/preprocess.sh.
 #
-# Sources (LROC NAC DTMs, Arizona State University / NASA): the 2 m mosaic of strips
-# NAC_DTM_APOLLO17_1..6 (NAC_DTM_APOLLO17_2M) with its 0.6 m orthophoto mosaic, and the
-# 5 m site mosaic NAC_DTM_APOLLO17 with its 1.2 m orthophoto mosaic as gap fill and for
-# the backdrop. Only their browse pyramids are reachable (see tools/lroc_zoomify.py), so
-# heights are rebuilt from grey browse + hillshade + contour classes (tools/lroc_heights.py).
+# Sources (LROC NAC DTMs, Arizona State University / NASA, RDR volume LROLRC_2001): the
+# 2 m DTM mosaic NAC_DTM_APOLLO17_2M (strips NAC_DTM_APOLLO17_1..6) with its 0.6 m
+# orthophoto mosaic, and the 5 m site mosaic NAC_DTM_APOLLO17 with its 1.2 m and 5 m
+# orthophoto mosaics, for gap fill and the backdrop. pds.lroc.im-ldi.com redirects every
+# file to the PDS Imaging Node's web app on pds.mcp.nasa.gov; the files themselves are
+# served (S3 behind CloudFront, ranged GETs, ?list-type=2&prefix=... listings) from
+# PDS_BASE below. CloudFront answers 429 with a one-hour Retry-After after a burst of
+# a few hundred requests, so tools/lroc_build.py downloads in few, large requests.
 
 MISSION=apollo17
-SOURCE_KIND=lroc-zoomify
+SOURCE_KIND=lroc-geotiff
 TERRAIN=public/missions/apollo17/terrain
 SOURCE_LABEL=lroc-nac-dtm-2m
 
-# CRS: equirectangular on the IAU Moon sphere. The DTMs' labels are not reachable; their
-# grid sizes over the published lon/lat bounds give a standard parallel of 19-21 deg
-# (2 m mosaic 12049 px over 30.29-31.14 E, 5 m mosaic 9985 px over 29.91-31.66 E), so 20.
+# CRS (from the products' labels and GeoTIFF tags): equirectangular on the IAU Moon sphere,
+# R 1737.4 km, standard parallel 20 deg, central meridian 180 deg. The game's x is
+# radians(lon) * R * cos(20 deg), so it is the products' x + radians(180) * R * cos(20 deg).
 RADIUS_M=1737400
 LAT_TS_DEG=20
+CENTER_LON_DEG=180
 CRS_LABEL="Equirectangular Moon sphere (R=1737400m, std parallel 20)"
 
-# Georeference: the lunar module descent stage, LROC 2016 coordinates (20.1911 N,
-# 30.7723 E), found in the 0.6 m mosaic at main-DTM pixel (6860.18, 8843.55).
+# Play-area anchor: the lunar module descent stage, from LROC's anthropogenic-objects table
+# (Wagner et al. 2017, EXTRAS/SHAPEFILE/ANTHROPOGENIC_OBJECTS: 20.1911 N, 30.7723 E, radius
+# 1734773.72 m = elevation -2626.3 m, +-3.5 m). The box is placed relative to it.
 ANCHOR_LON=30.7723
 ANCHOR_LAT=20.1911
-ANCHOR_PX_X=6860.18
-ANCHOR_PX_Y=8843.55
-ANCHOR_NOTE="LM descent stage, LROC 2016 coordinates; located by eye in NAC_DTM_APOLLO17_2M_MOSAIC_60CM"
+ANCHOR_NOTE="LM descent stage, LROC anthropogenic-objects table (Wagner et al. 2017): elevation -2626.3 m, +-3.5 m"
 
 # Play area: 48 x 29 chunks (12.3 x 7.4 km) from 8.4 km west / 4.1 km north of the LM.
 # Station positions from the LRV navigation readouts in the ALSJ (bearing/range to the LM):
@@ -40,29 +43,16 @@ CHUNKS_Y=29
 CHUNK_M=256
 TIME_RANGE="1 3"                    # meta.sol_range: EVA 1..3
 
-B=EXTRAS/BROWSE/NAC_DTM
-DTM_RES=2
-DTM_GREY=$B/APOLLO17_2M/NAC_DTM_APOLLO17_2M.PYR.TIF
-DTM_SHADE=$B/APOLLO17_2M/NAC_DTM_APOLLO17_2M_SHADE.PYR.TIF
-DTM_DISC=$B/APOLLO17_2M/NAC_DTM_APOLLO17_2M_CLRDISC.PYR.TIF
-DTM_LEGEND=$B/APOLLO17_2M/NAC_DTM_APOLLO17_2M_CLRDISC_LEGEND.PYR.TIF
-DTM_LEGEND_RANGE="-196 -2936"       # the legend bar's end labels (m)
-FILL_RES=5
-FILL_GREY=$B/APOLLO17/NAC_DTM_APOLLO17_E203N0308.PYR.TIF
-FILL_SHADE=$B/APOLLO17/NAC_DTM_APOLLO17_SHADE.PYR.TIF
-FILL_DISC=$B/APOLLO17/NAC_DTM_APOLLO17_CLRDISC.PYR.TIF
-FILL_LEGEND=$B/APOLLO17/NAC_DTM_APOLLO17_CLRDISC_LEGEND.PYR.TIF
-FILL_LEGEND_RANGE="-196 -2994"
-FILL_GUESS="[2193, 3207]"           # fill px of main px (0, 0), from the products' bounds; refined by correlation
-ORTHO_RES=0.6
-ORTHO=$B/APOLLO17_2M/NAC_DTM_APOLLO17_2M_MOSAIC_60CM.PYR.TIF
-FILL_ORTHO_RES=1.2
-FILL_ORTHO=$B/APOLLO17/NAC_DTM_APOLLO17_MOSAIC_120CM.PYR.TIF
-# The mosaic is used rather than the strips' own left/right orthophotos: each
-# pair was taken one orbit (~2 h) apart, so their sun differs by ~1 deg and
-# either serves; the mosaic already picks one per area and shares the DTM grid.
+PDS_BASE=https://pds.mcp.nasa.gov/data/store/img/lunar_reconnaissance_orbiter/pds4/lroc/lro-l-lroc-5-rdr/LROLRC_2001/DATA/SDP/NAC_DTM
+DTM=APOLLO17_2M/NAC_DTM_APOLLO17_2M.TIF                   # 2 m float32 GeoTIFF (952 MB)
+FILL_DTM=APOLLO17/NAC_DTM_APOLLO17.TIF                     # 5 m float32 GeoTIFF (463 MB)
+ORTHO=APOLLO17_2M/NAC_DTM_APOLLO17_2M_MOSAIC_60CM.IMG      # 0.6 m float32 I/F (10.6 GB; play-area rows only)
+FILL_ORTHO=APOLLO17/NAC_DTM_APOLLO17_MOSAIC_120CM.IMG      # 1.2 m int16 (4 GB; play-area rows only)
+BACKDROP_ORTHO=APOLLO17/NAC_DTM_APOLLO17_MOSAIC_5M.IMG     # 5 m (232 MB)
+# The mosaic is used rather than the strips' own left/right orthophotos: each pair was
+# taken one orbit (~2 h) apart, so their sun differs by ~1 deg and either serves; the
+# mosaic already picks one per strip (its README lists them with their I/F multipliers).
 
-HRES=$DTM_RES
 ORTHO_MPP=0.5                       # texture m/px: 512 px per 256 m chunk
 TEX_TILE_PX=512
 TINT_SHADOW="14 14 14"              # neutral grey, a hair warm at the top

@@ -24,7 +24,7 @@ Starting point: pull request `smartguy05/mars-rover#1` is **merged**; branch `cl
 - Apollo 17 terrain exists as GeoTIFF. The site **mosaic is only 5 m/px** elevation with a 1.2 m orthophoto (lon 29.91–31.66, lat 19.39–21.30, about 53 × 58 km).
 - Component strips `NAC_DTM_APOLLO17_1`, `_2`, `_5`, `_6` are **2 m elevation with 0.6 m orthophotos** and together span lon 30.40–30.99 without gaps, which covers every station. Strips `_10`/`_11` are 3 m / 1.0 m.
 - Each strip has two orthophotos (left/right image of the stereo pair), so there is a choice of sun angle per strip.
-- The files themselves are on `pds.lroc.im-ldi.com`, which this environment **cannot reach yet**. The Apollo Lunar Surface Journal has moved to `apollojournals.org` (also not reachable yet).
+- The files themselves are on `pds.lroc.im-ldi.com`, which redirects to `pds.mcp.nasa.gov` (reachable since phase 3's rebuild; see CLAUDE.md "Apollo 17 terrain" for the direct file URLs). The Apollo Lunar Surface Journal has moved to `apollojournals.org` (also not reachable yet).
 
 ### Not verified (check at the start of the phase that needs it)
 
@@ -114,6 +114,7 @@ Each phase ends with `npx tsc --noEmit`, `npm run build`, and the checks listed.
 
 **3. Apollo 17 terrain.** Generalise `tools/preprocess.sh` to take a mission definition (`tools/missions/<id>.sh`: source URLs, radius, bounding box, resolutions, tint). Mosaic strips `_1`, `_2`, `_5`, `_6` (2 m elevation; 0.6 m orthophoto resampled to 0.5 m, 512 px per chunk); 5 m mosaic underneath as gap fill and for the backdrop. Choose, per strip, the orthophoto with the higher sun, balance brightness between strips, neutral-grey tint in `tile_and_tint.py`. Fit the sun direction with the same brightness-vs-slope regression used for Jezero and store it in `mission.json`.
 - Check: seams between strips not visible from the ground; engine shadows agree with baked shadows; rover follows `heightAt`.
+- Status: done. First built from the browse products (heights rebuilt from 8-bit images, georeferenced by eye); **rebuilt from the real products** once `pds.mcp.nasa.gov` was reachable (source kind `lroc-geotiff`: 32-bit 2 m + 5 m GeoTIFF DTMs, 0.6/1.2/5 m orthophoto mosaics, georeference from their tags, sun from the source images' index entries). Known limit: strip 6 (Shorty, station 4) was imaged under a morning sun (az 107°), so its baked shadows fall opposite to the engine's; no afternoon NAC pair of that strip is in the DTM product.
 
 **4. Stations, route, objectives.** Station and hardware coordinates from the published LROC/journal tables (verify first), converted to `waypoints.json`; traverse polyline digitised over the orthophoto for the minimap; `objectives.json` for the three moonwalks (lunar module, ALSEP, Steno, Nansen, Shorty's orange soil, Camelot, Tracy's Rock, Van Serg). HUD shows moonwalk number.
 - Check: `__mars.waypoints()` positions land on the visible features; visiting awards points; save uses its own key.
