@@ -348,6 +348,8 @@ def stop_pans(cat: dict, frames: list[dict]) -> list[dict]:
             'lens_mm': 500 if mag in TELEPHOTO_MAGS or '500' in title else 60,
             'film': 'colour' if mag in COLOUR_MAGS else 'bw',
             'cabin_window': bool(re.search(r'window', title, re.I)),
+            # the library's own ranges (an entry can list two sequences, e.g. one per LM window)
+            'ranges': [[mag, min(a, b), max(a, b)] for _m, a, b in p['ranges']],
         })
     # A range inside a larger one of the same stop is a detail assembly of it.
     for p in pans:
@@ -802,14 +804,14 @@ def write_manifest(frames: list[dict], pans: list[dict]) -> None:
         'note': 'Station panoramas of Apollo 17 (assembled-pan list of the ALSJ image library), '
                 'with the local paths of their highest-resolution scans (ALSJ "HR", ~2340 px). Written by tools/apollo_photos.py.',
         'pans': full}, indent=1, ensure_ascii=False))
-    ess = [{k: p[k] for k in ('stop', 'title', 'photographer', 'get', 'journal', 'magazine', 'lens_mm', 'film', 'cabin_window')}
+    ess = [{k: p[k] for k in ('stop', 'title', 'photographer', 'get', 'journal', 'magazine', 'lens_mm', 'film', 'cabin_window', 'ranges')}
            | ({'detail_of': p['detail_of']} if p.get('detail_of') else {})
            | {'first': p['frames'][0], 'last': p['frames'][-1], 'count': len(p['frames']),
               'rejected': [i for i in p['frames'] if by_id[i]['reject']]}
            for p in pans]
     (ROOT / 'tools/apollo17_pano_frames.json').write_text(json.dumps({
         'note': 'Essentials of work/apollo17/pano_frames.json (written by tools/apollo_photos.py): each Apollo 17 '
-                'station panorama as a contiguous frame range on one magazine. HR scans: '
+                'station panorama: its frames on one magazine (first..last; `ranges` are the library\'s own sequences, two for some entries). HR scans: '
                 'https://apollojournals.org/alsj/a17/<frame id>HR.jpg.',
         'pans': ess}, indent=1, ensure_ascii=False))
 

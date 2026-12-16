@@ -1,5 +1,5 @@
 {
- "note": "Essentials of work/apollo17/pano_frames.json (written by tools/apollo_photos.py): each Apollo 17 station panorama as a contiguous frame range on one magazine. HR scans: https://apollojournals.org/alsj/a17/<frame id>HR.jpg.",
+ "note": "Essentials of work/apollo17/pano_frames.json (written by tools/apollo_photos.py): each Apollo 17 station panorama: its frames on one magazine (first..last; `ranges` are the library's own sequences, two for some entries). HR scans: https://apollojournals.org/alsj/a17/<frame id>HR.jpg.",
  "pans": [
   {
    "stop": "eva1_lm",
@@ -11,6 +11,18 @@
    "lens_mm": 60,
    "film": "colour",
    "cabin_window": true,
+   "ranges": [
+    [
+     147,
+     22469,
+     22478
+    ],
+    [
+     147,
+     22479,
+     22491
+    ]
+   ],
    "first": "AS17-147-22469",
    "last": "AS17-147-22491",
    "count": 23,
@@ -26,6 +38,13 @@
    "lens_mm": 60,
    "film": "colour",
    "cabin_window": true,
+   "ranges": [
+    [
+     147,
+     22469,
+     22476
+    ]
+   ],
    "detail_of": "Pre-EVA-1 Window Pans",
    "first": "AS17-147-22469",
    "last": "AS17-147-22476",
@@ -42,6 +61,13 @@
    "lens_mm": 60,
    "film": "colour",
    "cabin_window": false,
+   "ranges": [
+    [
+     147,
+     22492,
+     22521
+    ]
+   ],
    "first": "AS17-147-22492",
    "last": "AS17-147-22521",
    "count": 30,
@@ -57,6 +83,13 @@
    "lens_mm": 60,
    "film": "colour",
    "cabin_window": false,
+   "ranges": [
+    [
+     147,
+     22528,
+     22532
+    ]
+   ],
    "first": "AS17-147-22528",
    "last": "AS17-147-22532",
    "count": 5,
@@ -72,6 +105,13 @@
    "lens_mm": 60,
    "film": "colour",
    "cabin_window": false,
+   "ranges": [
+    [
+     147,
+     22533,
+     22536
+    ]
+   ],
    "first": "AS17-147-22533",
    "last": "AS17-147-22536",
    "count": 4,
@@ -87,6 +127,13 @@
    "lens_mm": 60,
    "film": "colour",
    "cabin_window": false,
+   "ranges": [
+    [
+     147,
+     22544,
+     22562
+    ]
+   ],
    "first": "AS17-147-22544",
    "last": "AS17-147-22562",
    "count": 19,
@@ -102,6 +149,13 @@
    "lens_mm": 60,
    "film": "colour",
    "cabin_window": false,
+   "ranges": [
+    [
+     147,
+     22569,
+     22588
+    ]
+   ],
    "first": "AS17-147-22569",
    "last": "AS17-147-22588",
    "count": 20,
@@ -117,6 +171,13 @@
    "lens_mm": 60,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     136,
+     20683,
+     20710
+    ]
+   ],
    "first": "AS17-136-20683",
    "last": "AS17-136-20710",
    "count": 28,
@@ -132,6 +193,13 @@
    "lens_mm": 60,
    "film": "colour",
    "cabin_window": false,
+   "ranges": [
+    [
+     134,
+     20408,
+     20431
+    ]
+   ],
    "first": "AS17-134-20408",
    "last": "AS17-134-20431",
    "count": 24,
@@ -147,6 +215,13 @@
    "lens_mm": 60,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     136,
+     20744,
+     20776
+    ]
+   ],
    "first": "AS17-136-20744",
    "last": "AS17-136-20776",
    "count": 33,
@@ -162,6 +237,13 @@
    "lens_mm": 60,
    "film": "colour",
    "cabin_window": false,
+   "ranges": [
+    [
+     134,
+     20437,
+     20446
+    ]
+   ],
    "first": "AS17-134-20437",
    "last": "AS17-134-20446",
    "count": 10,
@@ -177,6 +259,13 @@
    "lens_mm": 500,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     144,
+     21983,
+     21988
+    ]
+   ],
    "first": "AS17-144-21983",
    "last": "AS17-144-21988",
    "count": 6,
@@ -192,6 +281,13 @@
    "lens_mm": 500,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     144,
+     21991,
+     21993
+    ]
+   ],
    "first": "AS17-144-21991",
    "last": "AS17-144-21993",
    "count": 3,
@@ -207,6 +303,13 @@
    "lens_mm": 500,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     144,
+     21994,
+     21998
+    ]
+   ],
    "first": "AS17-144-21994",
    "last": "AS17-144-21998",
    "count": 5,
@@ -222,6 +325,13 @@
    "lens_mm": 60,
    "film": "colour",
    "cabin_window": false,
+   "ranges": [
+    [
+     137,
+     20866,
+     20893
+    ]
+   ],
    "first": "AS17-137-20866",
    "last": "AS17-137-20893",
    "count": 28,
@@ -239,6 +349,13 @@
    "lens_mm": 60,
    "film": "colour",
    "cabin_window": false,
+   "ranges": [
+    [
+     137,
+     20903,
+     20908
+    ]
+   ],
    "first": "AS17-137-20903",
    "last": "AS17-137-20908",
    "count": 6,
@@ -254,6 +371,13 @@
    "lens_mm": 60,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     138,
+     21030,
+     21035
+    ]
+   ],
    "first": "AS17-138-21030",
    "last": "AS17-138-21035",
    "count": 6,
@@ -269,6 +393,13 @@
    "lens_mm": 60,
    "film": "colour",
    "cabin_window": false,
+   "ranges": [
+    [
+     137,
+     20912,
+     20923
+    ]
+   ],
    "first": "AS17-137-20912",
    "last": "AS17-137-20923",
    "count": 12,
@@ -284,6 +415,18 @@
    "lens_mm": 60,
    "film": "colour",
    "cabin_window": false,
+   "ranges": [
+    [
+     137,
+     20926,
+     20956
+    ],
+    [
+     137,
+     20938,
+     20955
+    ]
+   ],
    "first": "AS17-137-20926",
    "last": "AS17-137-20956",
    "count": 31,
@@ -299,6 +442,13 @@
    "lens_mm": 60,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     138,
+     21053,
+     21073
+    ]
+   ],
    "first": "AS17-138-21053",
    "last": "AS17-138-21073",
    "count": 21,
@@ -314,6 +464,13 @@
    "lens_mm": 500,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     144,
+     22003,
+     22009
+    ]
+   ],
    "first": "AS17-144-22003",
    "last": "AS17-144-22009",
    "count": 7,
@@ -329,6 +486,13 @@
    "lens_mm": 500,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     144,
+     22010,
+     22015
+    ]
+   ],
    "first": "AS17-144-22010",
    "last": "AS17-144-22015",
    "count": 6,
@@ -344,6 +508,13 @@
    "lens_mm": 500,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     144,
+     22016,
+     22026
+    ]
+   ],
    "first": "AS17-144-22016",
    "last": "AS17-144-22026",
    "count": 11,
@@ -359,6 +530,13 @@
    "lens_mm": 500,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     144,
+     22027,
+     22032
+    ]
+   ],
    "first": "AS17-144-22027",
    "last": "AS17-144-22032",
    "count": 6,
@@ -374,6 +552,13 @@
    "lens_mm": 500,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     144,
+     22033,
+     22035
+    ]
+   ],
    "first": "AS17-144-22033",
    "last": "AS17-144-22035",
    "count": 3,
@@ -389,6 +574,13 @@
    "lens_mm": 500,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     144,
+     22036,
+     22039
+    ]
+   ],
    "first": "AS17-144-22036",
    "last": "AS17-144-22039",
    "count": 4,
@@ -404,6 +596,13 @@
    "lens_mm": 500,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     144,
+     22041,
+     22045
+    ]
+   ],
    "first": "AS17-144-22041",
    "last": "AS17-144-22045",
    "count": 5,
@@ -419,6 +618,13 @@
    "lens_mm": 60,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     138,
+     21150,
+     21177
+    ]
+   ],
    "first": "AS17-138-21150",
    "last": "AS17-138-21177",
    "count": 28,
@@ -434,6 +640,13 @@
    "lens_mm": 60,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     138,
+     21155,
+     21167
+    ]
+   ],
    "detail_of": "Jack's Station 3 Pan",
    "first": "AS17-138-21155",
    "last": "AS17-138-21167",
@@ -450,6 +663,13 @@
    "lens_mm": 500,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     144,
+     22047,
+     22050
+    ]
+   ],
    "first": "AS17-144-22047",
    "last": "AS17-144-22050",
    "count": 4,
@@ -465,6 +685,13 @@
    "lens_mm": 500,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     144,
+     22051,
+     22071
+    ]
+   ],
    "first": "AS17-144-22051",
    "last": "AS17-144-22071",
    "count": 21,
@@ -480,6 +707,13 @@
    "lens_mm": 60,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     133,
+     20229,
+     20256
+    ]
+   ],
    "first": "AS17-133-20229",
    "last": "AS17-133-20256",
    "count": 28,
@@ -495,6 +729,13 @@
    "lens_mm": 60,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     133,
+     20230,
+     20235
+    ]
+   ],
    "detail_of": "Jack's B&W Station 4 Pan at Shorty Crater",
    "first": "AS17-133-20230",
    "last": "AS17-133-20235",
@@ -511,6 +752,13 @@
    "lens_mm": 60,
    "film": "colour",
    "cabin_window": false,
+   "ranges": [
+    [
+     137,
+     20991,
+     21027
+    ]
+   ],
    "first": "AS17-137-20991",
    "last": "AS17-137-21027",
    "count": 37,
@@ -530,6 +778,13 @@
    "lens_mm": 60,
    "film": "colour",
    "cabin_window": false,
+   "ranges": [
+    [
+     137,
+     20991,
+     20998
+    ]
+   ],
    "detail_of": "Gene's Station 4 Color Pan from the Southeast rim of Shorty Crater",
    "first": "AS17-137-20991",
    "last": "AS17-137-20998",
@@ -546,6 +801,18 @@
    "lens_mm": 60,
    "film": "colour",
    "cabin_window": false,
+   "ranges": [
+    [
+     137,
+     20991,
+     20998
+    ],
+    [
+     137,
+     20991,
+     21007
+    ]
+   ],
    "detail_of": "Gene's Station 4 Color Pan from the Southeast rim of Shorty Crater",
    "first": "AS17-137-20991",
    "last": "AS17-137-21007",
@@ -562,6 +829,13 @@
    "lens_mm": 60,
    "film": "colour",
    "cabin_window": false,
+   "ranges": [
+    [
+     137,
+     21010,
+     21023
+    ]
+   ],
    "detail_of": "Gene's Station 4 Color Pan from the Southeast rim of Shorty Crater",
    "first": "AS17-137-21010",
    "last": "AS17-137-21023",
@@ -580,6 +854,13 @@
    "lens_mm": 60,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     133,
+     20330,
+     20335
+    ]
+   ],
    "first": "AS17-133-20330",
    "last": "AS17-133-20335",
    "count": 6,
@@ -595,6 +876,13 @@
    "lens_mm": 60,
    "film": "colour",
    "cabin_window": false,
+   "ranges": [
+    [
+     145,
+     22159,
+     22183
+    ]
+   ],
    "first": "AS17-145-22159",
    "last": "AS17-145-22183",
    "count": 25,
@@ -610,6 +898,13 @@
    "lens_mm": 60,
    "film": "colour",
    "cabin_window": false,
+   "ranges": [
+    [
+     145,
+     22159,
+     22167
+    ]
+   ],
    "detail_of": "Gene's Station 5 Pan",
    "first": "AS17-145-22159",
    "last": "AS17-145-22167",
@@ -626,6 +921,18 @@
    "lens_mm": 60,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     133,
+     20341,
+     20342
+    ],
+    [
+     133,
+     20339,
+     20360
+    ]
+   ],
    "first": "AS17-133-20339",
    "last": "AS17-133-20360",
    "count": 22,
@@ -641,6 +948,13 @@
    "lens_mm": 500,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     144,
+     22080,
+     22093
+    ]
+   ],
    "first": "AS17-144-22080",
    "last": "AS17-144-22093",
    "count": 14,
@@ -656,6 +970,13 @@
    "lens_mm": 500,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     144,
+     22093,
+     22104
+    ]
+   ],
    "first": "AS17-144-22093",
    "last": "AS17-144-22104",
    "count": 12,
@@ -671,6 +992,13 @@
    "lens_mm": 500,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     144,
+     22105,
+     22132
+    ]
+   ],
    "first": "AS17-144-22105",
    "last": "AS17-144-22132",
    "count": 28,
@@ -686,6 +1014,13 @@
    "lens_mm": 500,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     144,
+     22111,
+     22118
+    ]
+   ],
    "detail_of": "Gene's 500-mm Portrait of the North Massif",
    "first": "AS17-144-22111",
    "last": "AS17-144-22118",
@@ -702,6 +1037,13 @@
    "lens_mm": 60,
    "film": "colour",
    "cabin_window": true,
+   "ranges": [
+    [
+     140,
+     21352,
+     21358
+    ]
+   ],
    "first": "AS17-140-21352",
    "last": "AS17-140-21358",
    "count": 7,
@@ -717,6 +1059,13 @@
    "lens_mm": 60,
    "film": "colour",
    "cabin_window": false,
+   "ranges": [
+    [
+     140,
+     21359,
+     21380
+    ]
+   ],
    "first": "AS17-140-21359",
    "last": "AS17-140-21380",
    "count": 22,
@@ -732,6 +1081,18 @@
    "lens_mm": 60,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     141,
+     21575,
+     21603
+    ],
+    [
+     141,
+     21589,
+     21598
+    ]
+   ],
    "first": "AS17-141-21575",
    "last": "AS17-141-21603",
    "count": 29,
@@ -747,6 +1108,13 @@
    "lens_mm": 60,
    "film": "colour",
    "cabin_window": false,
+   "ranges": [
+    [
+     140,
+     21483,
+     21509
+    ]
+   ],
    "first": "AS17-140-21483",
    "last": "AS17-140-21509",
    "count": 27,
@@ -762,6 +1130,13 @@
    "lens_mm": 500,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     139,
+     21186,
+     21193
+    ]
+   ],
    "first": "AS17-139-21186",
    "last": "AS17-139-21193",
    "count": 8,
@@ -777,6 +1152,13 @@
    "lens_mm": 60,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     141,
+     21646,
+     21664
+    ]
+   ],
    "first": "AS17-141-21646",
    "last": "AS17-141-21664",
    "count": 19,
@@ -792,6 +1174,13 @@
    "lens_mm": 60,
    "film": "colour",
    "cabin_window": false,
+   "ranges": [
+    [
+     146,
+     22339,
+     22363
+    ]
+   ],
    "first": "AS17-146-22339",
    "last": "AS17-146-22363",
    "count": 25,
@@ -807,6 +1196,18 @@
    "lens_mm": 60,
    "film": "colour",
    "cabin_window": false,
+   "ranges": [
+    [
+     146,
+     22375,
+     22397
+    ],
+    [
+     146,
+     22382,
+     22390
+    ]
+   ],
    "first": "AS17-146-22375",
    "last": "AS17-146-22397",
    "count": 23,
@@ -822,6 +1223,13 @@
    "lens_mm": 60,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     142,
+     21726,
+     21745
+    ]
+   ],
    "first": "AS17-142-21726",
    "last": "AS17-142-21745",
    "count": 20,
@@ -837,6 +1245,13 @@
    "lens_mm": 60,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     142,
+     21798,
+     21824
+    ]
+   ],
    "first": "AS17-142-21798",
    "last": "AS17-142-21824",
    "count": 27,
@@ -852,6 +1267,13 @@
    "lens_mm": 60,
    "film": "colour",
    "cabin_window": false,
+   "ranges": [
+    [
+     146,
+     22423,
+     22450
+    ]
+   ],
    "first": "AS17-146-22423",
    "last": "AS17-146-22450",
    "count": 28,
@@ -867,6 +1289,13 @@
    "lens_mm": 500,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     139,
+     21230,
+     21248
+    ]
+   ],
    "first": "AS17-139-21230",
    "last": "AS17-139-21248",
    "count": 19,
@@ -882,6 +1311,13 @@
    "lens_mm": 500,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     139,
+     21249,
+     21268
+    ]
+   ],
    "first": "AS17-139-21249",
    "last": "AS17-139-21268",
    "count": 20,
@@ -897,6 +1333,13 @@
    "lens_mm": 60,
    "film": "bw",
    "cabin_window": false,
+   "ranges": [
+    [
+     143,
+     21836,
+     21858
+    ]
+   ],
    "first": "AS17-143-21836",
    "last": "AS17-143-21858",
    "count": 23,
@@ -912,6 +1355,18 @@
    "lens_mm": 60,
    "film": "bw",
    "cabin_window": true,
+   "ranges": [
+    [
+     143,
+     21943,
+     21960
+    ],
+    [
+     143,
+     21961,
+     21982
+    ]
+   ],
    "first": "AS17-143-21943",
    "last": "AS17-143-21982",
    "count": 40,
@@ -927,6 +1382,18 @@
    "lens_mm": 60,
    "film": "colour",
    "cabin_window": true,
+   "ranges": [
+    [
+     145,
+     22192,
+     22197
+    ],
+    [
+     145,
+     22198,
+     22222
+    ]
+   ],
    "first": "AS17-145-22192",
    "last": "AS17-145-22222",
    "count": 31,
