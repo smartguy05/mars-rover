@@ -19,6 +19,12 @@ export interface BakeViewOpts {
   heading: number;
   width: number; // output is width x width/2
   rover: boolean;
+  /** Show the mission's props (default true); the Apollo fills hide them, the photos show the real hardware. */
+  props?: boolean;
+  /** Near plane, metres (default 0.5, which clips a mast eye's own head away). */
+  nearM?: number;
+  /** How long to wait for the terrain tiles at the new spot, ms (default 120000; a headless Moon spawn needs minutes). */
+  waitMs?: number;
   /** Keep the sky's own objects (sun disc, stars, the Earth) in the colour image; the mask then marks no sky. */
   sky?: boolean;
 }
@@ -33,6 +39,8 @@ export interface BakeViewDeps {
   /** Per-frame lighting update for the current rover position. */
   light: () => void;
   hide: THREE.Object3D[];
+  /** The mission's props (null when it has none). */
+  props: THREE.Object3D | null;
   roverRoot: THREE.Object3D;
   /** Where the eye goes when `rover` is set: the vehicle's mast camera or a standing astronaut's. */
   bakeEye: BakeEye;
@@ -143,7 +151,7 @@ export function createPanoBaker(deps: BakeViewDeps) {
   return async (o: BakeViewOpts): Promise<{ color: string; mask: string }> => {
     deps.place(o.x, o.z, o.heading);
     const t0 = performance.now();
-    while (!deps.ready() && performance.now() - t0 < 120000) {
+    while (!deps.ready() && performance.now() - t0 < (o.waitMs ?? 120000)) {
       await new Promise((r) => setTimeout(r, 100));
     }
     // let the game loop run a frame so poses/instancing settle at the new spot
@@ -154,6 +162,12 @@ export function createPanoBaker(deps: BakeViewDeps) {
       cubeRT?.dispose();
       cubeRT = new THREE.WebGLCubeRenderTarget(face, { type: THREE.HalfFloatType });
       cubeCam = new THREE.CubeCamera(NEAR_M, deps.farM, cubeRT);
+    }
+    for (const c of cubeCam!.children as THREE.PerspectiveCamera[]) {
+      if (c.near !== (o.nearM ?? NEAR_M)) {
+        c.near = o.nearM ?? NEAR_M;
+        c.updateProjectionMatrix();
+      }
     }
     cubeCam!.position.set(o.x + o.eye[0], deps.groundAt(o.x, o.z) + o.eye[1], o.z + o.eye[2]);
     if (o.rover && deps.bakeEye.kind === 'astronaut') {
@@ -174,6 +188,8 @@ export function createPanoBaker(deps: BakeViewDeps) {
 
     const wasVisible = deps.hide.map((h) => h.visible);
     deps.hide.forEach((h) => (h.visible = false));
+    const propsWere = deps.props?.visible ?? false;
+    if (deps.props) deps.props.visible = o.props ?? true;
     const roverWas = deps.roverRoot.visible;
     deps.roverRoot.visible = o.rover;
     deps.skyAlpha.value = o.sky ? 1 : 0;
@@ -198,6 +214,7 @@ export function createPanoBaker(deps: BakeViewDeps) {
       for (const [m, t] of glass) m.transmission = t;
       deps.roverRoot.visible = roverWas;
       deps.hide.forEach((h, i) => (h.visible = wasVisible[i]));
+      if (deps.props) deps.props.visible = propsWere;
       renderer.setRenderTarget(null);
     }
   };

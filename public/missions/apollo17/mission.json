@@ -13,7 +13,7 @@
   "start": {
     "title": "TAURUS-LITTROW",
     "blurb": "You're driving on the real Moon — a 12.3 × 7.4 km stretch of the Taurus-Littrow valley where Apollo 17 landed in December 1972, built from the Lunar Reconnaissance Orbiter's 2 m elevation models and half-metre orbital imagery. You drive the Lunar Roving Vehicle, Gene Cernan at the T-handle and Harrison Schmitt beside him, starting beside the lunar module Challenger and looking down the valley toward the South Massif. The markers are the crew's real stops on their three moonwalks, from the ALSEP and Steno to Nansen, Shorty's orange soil, Tracy's Rock and Van Serg; press E at a stop to browse the photographs the crew took there.",
-    "credits": "Elevation &amp; imagery: LROC NAC DTM and orthophoto mosaics of the Apollo 17 site, NASA/GSFC/Arizona State University · Hardware positions: Wagner et al. 2017 (LROC) · Stations &amp; rover navigation: Apollo Lunar Surface Journal, USGS Professional Paper 1080 · Photographs: NASA (Apollo 17 Hasselblad frames, public domain), scans and frame notes from the Apollo Lunar Surface Journal (apollojournals.org; scans by Kipp Teague and NASA Johnson), captions written for this game · Not affiliated with NASA."
+    "credits": "Elevation &amp; imagery: LROC NAC DTM and orthophoto mosaics of the Apollo 17 site, NASA/GSFC/Arizona State University · Hardware positions: Wagner et al. 2017 (LROC) · Stations &amp; rover navigation: Apollo Lunar Surface Journal, USGS Professional Paper 1080 · Photographs: NASA (Apollo 17 Hasselblad frames, public domain), scans and frame notes from the Apollo Lunar Surface Journal (apollojournals.org; scans by Kipp Teague and NASA Johnson), captions written and station panoramas stitched for this game from those frames · Not affiliated with NASA."
   },
   "text": {
     "autopilotStop": "{stop}",
@@ -21,13 +21,13 @@
     "promptEmpty": "<b>E</b> photos · <b>F</b> panorama — {stop} <span style=\"opacity:.65\">(none here yet)</span>",
     "visitToast": "{stop} — +{pts} science pts",
     "visitToastSub": "{note}",
-    "noPanorama": "No panorama for this stop yet",
-    "noPanoramaSub": "press E for the crew’s photographs here; stitched panoramas come in a later update",
+    "noPanorama": "No panorama for this stop",
+    "noPanoramaSub": "press E for the crew’s photographs here; no panorama the crew shot at this stop could be stitched",
     "photosTitle": "{stop}",
     "photosSub": "{source} · {note}",
     "photoCaption": "{instrument} · {unit} {sol} · {id}",
     "panoCaption": "{stop}",
-    "panoBakedNote": "the crew’s photographs · sky and gaps reconstructed",
+    "panoBakedNote": "stitched from the crew’s photographs · gaps and the ground underfoot reconstructed",
     "visitedCount": "{n} stop{s} visited",
     "realDistance": "",
     "allObjectives": "Free roam — every stop still awards science points.",

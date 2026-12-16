@@ -48,6 +48,8 @@ export interface BakedPanoInfo {
   lookAz: number;
   yaw: number | null; // rover heading at the stop, degrees clockwise from north
   lmst: string;
+  /** Optional line naming the panorama (Apollo: whose pan, how many frames); shown after the stop. */
+  title?: string;
 }
 
 /** Half of the view sphere (180 deg of azimuth starting at az0Deg), mapped to one square texture. */
@@ -473,7 +475,7 @@ export class Panorama {
     const caption = document.createElement('div');
     caption.id = 'pano-caption';
     caption.textContent = baked
-      ? `${this.captionPrefix(wp)}${baked.lmst ? ` · ${baked.lmst} local time` : ''} — ${this.bakedNote} · drag to look · scroll to zoom · Esc to exit`
+      ? `${this.captionPrefix(wp)}${baked.lmst ? ` · ${baked.lmst} local time` : ''}${baked.title ? ` · ${baked.title}` : ''} — ${this.bakedNote} · drag to look · scroll to zoom · Esc to exit`
       : `${this.captionPrefix(wp)} — drag to look · scroll to zoom · Esc to exit`;
     document.body.appendChild(caption);
     this.caption = caption;

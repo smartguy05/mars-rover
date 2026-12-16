@@ -112,9 +112,10 @@ export async function boot(mission: Mission): Promise<void> {
   scene.add(markers.group);
   // hardware left at the site (Apollo: the LM, the flag, the ALSEP), before the
   // material traversal below so its materials get the shadow cascades
+  let props: THREE.Object3D | null = null;
   if (mission.props) {
     const { loadProps } = await import('./world/props');
-    const props = await loadProps(mission.asset(mission.props), field, waypoints, (lon, lat) => lonLatToWorld(meta, lon, lat));
+    props = await loadProps(mission.asset(mission.props), field, waypoints, (lon, lat) => lonLatToWorld(meta, lon, lat));
     if (props) scene.add(props);
   }
   const overlay = new PhotoOverlay(photos, words);
@@ -307,6 +308,7 @@ export async function boot(mission: Mission): Promise<void> {
       groundAt: (x, z) => field.heightAt(x, z),
       light: () => lighting.update(followCam.camera, rover.position),
       hide: [markers.group, dust.points, ...(tracks ? [tracks.mesh] : [])],
+      props,
       roverRoot: roverModel.root,
       bakeEye: vehicle.bakeEye,
       skyAlpha: lighting.skyAlpha,
