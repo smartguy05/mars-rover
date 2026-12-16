@@ -5,7 +5,8 @@ import type { Waypoint } from './waypoints';
 // and the live panorama fallback (panorama.ts) only talk to this interface.
 //   mars-raw-api: NASA's Perseverance raw-images API, queried live (photosApi.ts).
 //                 Its image binaries have no CORS headers: DOM <img> only.
-//   static:       a self-hosted data/photos.json per mission (not built yet).
+//   static:       a self-hosted data/photos.json per mission (staticPhotos.ts);
+//                 a missing or empty file just means "no photos yet".
 
 export interface RawPhoto {
   imageid: string;
@@ -52,12 +53,19 @@ export interface PhotoProvider {
   readonly tabs: PhotoTab[];
   /** Photos taken at a stop. Rejects when the source can't be reached. */
   photosFor(wp: Waypoint): Promise<PhotoResult>;
+  /** Shown when a stop has no photos (default: the Mars raw-images wording). */
+  readonly emptyNote?: string;
+  /** Shown when photosFor rejects (default: the Mars raw-images wording). */
+  readonly unreachableNote?: string;
 }
 
-export async function createPhotoProvider(id: PhotoProviderId): Promise<PhotoProvider> {
+/** `staticUrl` is the mission's data/photos.json, used by the 'static' provider. */
+export async function createPhotoProvider(id: PhotoProviderId, staticUrl: string): Promise<PhotoProvider> {
   switch (id) {
     case 'mars-raw-api':
       return (await import('./photosApi')).marsRawApiProvider;
+    case 'static':
+      return (await import('./staticPhotos')).createStaticPhotoProvider(staticUrl);
     default:
       throw new Error(`photo provider "${id}" is not available yet`);
   }

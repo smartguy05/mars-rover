@@ -1,0 +1,17 @@
+{
+  "id": "apollo17",
+  "title": "Apollo 17 — Taurus-Littrow",
+  "body": "moon",
+  "spawn": { "lon": 30.7737, "lat": 20.1901 },
+  "sun": { "azimuthDeg": 260, "elevationDeg": 24 },
+  "vehicle": "perseverance",
+  "time": { "unit": "EVA", "start": 1 },
+  "photos": "static",
+  "saveKey": "apollo17-save-v1",
+  "loading": { "title": "TAURUS-LITTROW", "status": "loading real lunar terrain…", "tab": "Moon — Apollo 17, Taurus-Littrow" },
+  "start": {
+    "title": "TAURUS-LITTROW",
+    "blurb": "You're driving on the real Moon — a 12.3 × 7.4 km stretch of the Taurus-Littrow valley where Apollo 17 landed in December 1972, built from the Lunar Reconnaissance Orbiter's 2 m elevation models and half-metre orbital imagery. The lunar module's descent stage is still down there, about 50 m north-west of where you start. The crew's stations and photos come in a later update.",
+    "credits": "Elevation &amp; imagery: LROC NAC DTM and orthophoto mosaics of the Apollo 17 site, NASA/GSFC/Arizona State University (rebuilt here from the browse products) · Traverse references: Apollo Lunar Surface Journal · Not affiliated with NASA."
+  }
+}

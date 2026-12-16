@@ -22,6 +22,8 @@ export class Minimap {
   private clickFx: { x: number; z: number; t: number } | null = null;
 
   private readonly urls: { heightMini: string; traverse: string };
+  /** the body's tint for the elevation underlay (SurfaceProfile.view.minimapFilter) */
+  private readonly underlayFilter: string;
 
   constructor(
     meta: TerrainMeta,
@@ -29,8 +31,10 @@ export class Minimap {
     urls: { heightMini: string; traverse: string },
     onTeleport: (x: number, z: number) => void,
     onPickWaypoint: (rmc: string) => void,
+    underlayFilter: string,
   ) {
     this.meta = meta;
+    this.underlayFilter = underlayFilter;
     this.urls = urls;
     this.waypoints = waypoints;
     this.sx = SIZE / meta.width_m;
@@ -81,7 +85,7 @@ export class Minimap {
     const img = new Image();
     img.src = this.urls.heightMini;
     await img.decode().catch(() => undefined);
-    ctx.filter = 'sepia(1) saturate(1.6) brightness(.75)';
+    ctx.filter = this.underlayFilter;
     ctx.drawImage(img, 0, 0, this.base.width, this.base.height);
     ctx.filter = 'none';
 

@@ -111,16 +111,19 @@ export class PhotoOverlay {
       result = await this.provider.photosFor(wp);
     } catch {
       const grid = el.querySelector('.grid')!;
-      grid.innerHTML =
-        '<div class="note">Could not reach the NASA raw-images API — photos need a network connection. The drive itself works fine offline.</div>';
+      grid.innerHTML = `<div class="note">${escapeHtml(
+        this.provider.unreachableNote ??
+          'Could not reach the NASA raw-images API — photos need a network connection. The drive itself works fine offline.',
+      )}</div>`;
       return;
     }
     if (this.el !== el) return; // closed while fetching
 
     const { photos, joined } = result;
     if (photos.length === 0) {
-      el.querySelector('.grid')!.innerHTML =
-        '<div class="note">No raw images published for this sol.</div>';
+      el.querySelector('.grid')!.innerHTML = `<div class="note">${escapeHtml(
+        this.provider.emptyNote ?? 'No raw images published for this sol.',
+      )}</div>`;
       return;
     }
 

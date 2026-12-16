@@ -6,6 +6,8 @@ export async function loadBody(id: BodyId): Promise<BodyModule> {
   switch (id) {
     case 'mars':
       return (await import('./mars')).mars;
+    case 'moon':
+      return (await import('./moon')).moon;
     default:
       throw new Error(`body "${id}" is not available yet`);
   }

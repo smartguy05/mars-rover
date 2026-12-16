@@ -45,11 +45,11 @@ export async function boot(mission: Mission): Promise<void> {
   const [meta, body, photos] = await Promise.all([
     loadMeta(mission.asset('terrain/meta.json')),
     loadBody(mission.body),
-    createPhotoProvider(mission.photos),
+    createPhotoProvider(mission.photos, mission.asset('data/photos.json')),
   ]);
   const field = await Heightfield.load(meta, mission.asset('terrain/height_full.png'), status);
   status(`building ${mission.title}…`);
-  const surface = body.surface;
+  const surface = body.surface(mission);
 
   const quality = loadQuality();
   // antialiasing happens on the multisampled HDR target inside the pipeline
@@ -127,7 +127,7 @@ export async function boot(mission: Mission): Promise<void> {
   const hud = new Hud((rmc) => {
     const w = wpByRmc.get(rmc);
     return w ? { x: w.x, z: w.z } : null;
-  });
+  }, mission.time.unit);
   // autopilot: click a waypoint (minimap dot or 3D marker) to drive there
   const autopilot = new Autopilot(field, meta, VISIT_RADIUS_M);
   const autoInput: RoverInput = { throttle: 0, steer: 0 };
@@ -194,6 +194,7 @@ export async function boot(mission: Mission): Promise<void> {
     (rmc) => {
       if (input.enabled) driveTo(rmc);
     },
+    surface.view.minimapFilter,
   );
   const dust = new DustEmitter(surface.dust);
   scene.add(dust.points);

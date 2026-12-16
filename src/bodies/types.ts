@@ -44,6 +44,8 @@ export interface DustProfile {
 /** Terrain LOD switch distances, metres from the rover: < [0] → LOD0, < [1] → LOD1, else LOD2. */
 export interface ViewProfile {
   lodDistM: [number, number];
+  /** CSS filter that tints the minimap's greyscale elevation underlay. */
+  minimapFilter: string;
 }
 
 export interface SurfaceProfile {
@@ -69,8 +71,12 @@ export interface Environment {
 
 export interface BodyModule {
   id: BodyId;
-  /** Available before the scene exists: terrain and rocks are built from it. */
-  surface: SurfaceProfile;
+  /**
+   * Available before the scene exists: terrain and rocks are built from it.
+   * Takes the mission because the sun direction can be per-site (the Moon's
+   * comes from mission.sun; Mars's is fixed in its sky).
+   */
+  surface: (mission: Mission) => SurfaceProfile;
   /** Sky, fog, sun and ambient light for the scene. Call once, after the camera exists. */
   createEnvironment: (
     scene: THREE.Scene,

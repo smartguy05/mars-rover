@@ -40,7 +40,7 @@ const surface: SurfaceProfile = {
     pebbleDensity: 1.2, // mean effective density ~0.5 after patch biasing
   },
   dust: { mode: 'puff', color: 0xc9a273 },
-  view: { lodDistM: [512, 1536] },
+  view: { lodDistM: [512, 1536], minimapFilter: 'sepia(1) saturate(1.6) brightness(.75)' },
   // a colour grade toward how Mastcam-Z actually renders Jezero (less
   // saturated, ochre rather than orange)
   gradeGlsl: /* glsl */ `
@@ -58,7 +58,7 @@ vec3 surfaceGrade( vec3 c ) {
 
 export const mars: BodyModule = {
   id: 'mars',
-  surface,
+  surface: () => surface,
   createEnvironment: (scene, renderer, camera, quality, mission) => {
     // the analytic sky bakes its sun into GLSL at load; it was fitted to the
     // Jezero mosaic, so a Mars mission photographed under another sun needs

@@ -37,9 +37,12 @@ export class Hud {
   private autopilotText = '';
   private toastTimer = 0;
   private readonly positionOf: (rmc: string) => { x: number; z: number } | null;
+  /** the mission's time unit as the stats line shows it ("SOL", "EVA") */
+  private readonly timeUnit: string;
 
-  constructor(positionOf: (rmc: string) => { x: number; z: number } | null) {
+  constructor(positionOf: (rmc: string) => { x: number; z: number } | null, timeUnit = 'SOL') {
     this.positionOf = positionOf;
+    this.timeUnit = timeUnit;
     const style = document.createElement('style');
     style.textContent = CSS;
     document.head.appendChild(style);
@@ -86,11 +89,17 @@ export class Hud {
       ? `<div class="real">Perseverance had driven ${(nearestRealDistM / 1000).toFixed(2)} km here</div>`
       : '';
     this.stats.innerHTML =
-      `SOL <b>${game.sol}</b> &nbsp;·&nbsp; <b>${km}</b> km driven &nbsp;·&nbsp; ` +
+      `${this.timeUnit} <b>${game.sol}</b> &nbsp;·&nbsp; <b>${km}</b> km driven &nbsp;·&nbsp; ` +
       `<b>${game.points}</b> science pts` +
       `<div class="real">${game.visited.size} waypoints visited</div>${real}`;
 
     const obj = game.currentObjective;
+    if (!obj && game.objectives.length === 0) {
+      this.objective.innerHTML =
+        '<div class="kicker">MISSION LOG</div><div class="name">Free roam</div>' +
+        '<div class="blurb">No stops have been mapped for this mission yet.</div>';
+      return;
+    }
     if (!obj) {
       this.objective.innerHTML =
         '<div class="kicker">MISSION LOG</div><div class="name">All objectives reached!</div>' +
@@ -110,7 +119,7 @@ export class Hud {
         `<span>${dist >= 1000 ? (dist / 1000).toFixed(2) + ' km' : dist.toFixed(0) + ' m'}</span></div>`;
     }
     this.objective.innerHTML =
-      `<div class="kicker">NEXT OBJECTIVE · SOL ${obj.targetSol}</div>` +
+      `<div class="kicker">NEXT OBJECTIVE · ${this.timeUnit} ${obj.targetSol}</div>` +
       `<div class="name">${obj.name}</div>` +
       `<div class="blurb">${obj.blurb}</div>${nav}`;
   }
