@@ -148,7 +148,8 @@ def main():
 
     regions = {'whole area': lambda xm, zm: np.ones((zm.size, xm.size), bool)}
     # per strip: NAC strips run north-south, so they are the bands between the
-    # seams lroc_build.py found (seams.json); the 1.2 m fill gap is left out
+    # strip edges in seams.json (optional, written by hand: lroc_build.py no
+    # longer levels seams); the 1.2 m fill gap is left out
     if os.path.exists(f'{work}/seams.json'):
         sj = json.load(open(f'{work}/seams.json'))
         cuts = sorted(x for x in sj['seams_x_m'] if 0 < x < W * dx)

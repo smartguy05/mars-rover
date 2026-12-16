@@ -28,7 +28,10 @@ Steps, each cached under work/<id>/ (delete a file to redo that step):
                  (offset to meet the rim, blended over BLEND_PX)
   ortho_tex.png  ORTHO resampled (area average) to ORTHO_MPP on the game grid,
                  gaps from FILL_ORTHO matched in brightness and feathered over
-                 FEATHER_M, one linear 8-bit stretch of the I/F. No seam
+                 FEATHER_M (small holes, crater floors in deep shadow, are
+                 filled dark instead: shadow_holes), one linear 8-bit stretch
+                 of the I/F (kept from ortho_stretch.json when that exists, so
+                 a rebuild only changes the tiles it has to). No seam
                  levelling: the mosaic's strips are already equalised in I/F
                  (README multipliers) and no column-long step is left; what
                  differs between strips is the sun they were taken under.
@@ -307,6 +310,47 @@ def ortho_window():
     return x0, y0, x0 + nx * TEX, y0 - ny * TEX, mt
 
 
+SHADOW_HOLE_M2 = 250_000.0  # main-mosaic holes smaller than this are crater shadows
+SHADOW_RING_PX = 20  # main-mosaic texels around a shadow hole that set its darkness
+SHADOW_GRAIN = 0.25  # how much of the fill's own contrast a shadow hole keeps
+
+
+def shadow_holes(nod: np.ndarray, nq: np.ndarray, q: int, v: np.ndarray, fo: np.ndarray) -> None:
+    """Fills the main mosaic's small holes, in place in `fo`, as the shadows they are.
+
+    The 0.6 m mosaic has no data where a crater floor lies in deep shadow; the
+    1.2 m mosaic covers those spots from an image taken under another sun, so
+    pasted in they show as lit, blocky patches inside dark craters (Van Serg's
+    floor at Station 9, five more on Apollo 17). Small holes get the darkness of
+    the main mosaic's ground right around them instead, keeping a trace of the
+    fill's texture as grain. Large holes (the gaps between strips) keep the fill.
+    """
+    lab, n = ndi.label(nq)
+    if n == 0:
+        return
+    area = ndi.sum(nq, lab, range(1, n + 1)) * (q * TEX) ** 2
+    pad = SHADOW_RING_PX + 2 * q
+    for k, sl in enumerate(ndi.find_objects(lab)):
+        if area[k] >= SHADOW_HOLE_M2:
+            continue
+        r = slice(max(0, sl[0].start * q - pad), min(nod.shape[0], sl[0].stop * q + pad))
+        c = slice(max(0, sl[1].start * q - pad), min(nod.shape[1], sl[1].stop * q + pad))
+        m = nod[r, c]
+        ring = ndi.binary_dilation(m, iterations=SHADOW_RING_PX) & ~m
+        if not m.any() or not ring.any():
+            continue
+        dark = float(np.percentile(v[r, c][ring], 10))
+        g = fo[r, c][m]
+        fo[r, c][m] = dark + SHADOW_GRAIN * (g - np.median(g))
+        # around the hole the feather below still mixes in the fill (on its
+        # coarse grid, right up to the rim): there it must be the main mosaic
+        vv = v[r, c]
+        keep = ~m & np.isfinite(vv)
+        fo[r, c][keep] = vv[keep]
+        log(f'  shadow hole {area[k]:.0f} m2 at texel ({(r.start + r.stop) // 2}, {(c.start + c.stop) // 2}):'
+            f' fill median {np.median(g):.1f} -> I/F {dark:.1f}')
+
+
 def ortho() -> tuple[np.ndarray, tuple[float, float]]:
     """8-bit texture on the play-area grid, and the linear map (I/F lo, hi) -> 0..255 it used."""
     out = f'{WORK}/ortho_tex.png'
@@ -336,10 +380,11 @@ def ortho() -> tuple[np.ndarray, tuple[float, float]]:
     if not np.isfinite(fo[nod]).all():
         log(f'  warning: {int((~np.isfinite(fo[nod])).sum())} texels in neither mosaic')
     fo = np.nan_to_num(fo, nan=float(np.nanmedian(v)))
-    # the fill fades into the main mosaic over FEATHER_M outside its gaps
-    # (distance on a 4x coarser grid: memory)
     q = 4
     nq = ndi.maximum_filter(nod, q)[q // 2::q, q // 2::q]
+    shadow_holes(nod, nq, q, v, fo)
+    # the fill fades into the main mosaic over FEATHER_M outside its gaps
+    # (distance on a 4x coarser grid: memory)
     wq = np.clip(ndi.distance_transform_edt(~nq) * q * TEX / FEATHER_M, 0, 1).astype(np.float32)
     img = np.nan_to_num(v)
     del v
@@ -353,7 +398,13 @@ def ortho() -> tuple[np.ndarray, tuple[float, float]]:
         img[sl] = wm * img[sl] + (1 - wm) * fo[sl]
     del fo
     img = img[mt:-mt, mt:-mt]
-    p_lo, p_hi = (float(p) for p in np.percentile(img[::4, ::4], [0.5, 99.7]))
+    old = f'{WORK}/ortho_stretch.json'
+    if os.path.exists(old):
+        # a rebuild keeps the stretch, so tiles away from a change come out byte-identical
+        p_lo, p_hi = json.load(open(old))['if_lo_hi']
+        log(f'  stretch kept from {old} (delete it to re-derive)')
+    else:
+        p_lo, p_hi = (float(p) for p in np.percentile(img[::4, ::4], [0.5, 99.7]))
     log(f'  stretch: I/F {p_lo:.4f} .. {p_hi:.4f} -> 0 .. 255')
     t = np.round(np.clip((img - p_lo) / (p_hi - p_lo), 0, 1) * 255).astype(np.uint8)
     Image.fromarray(t).save(out)
