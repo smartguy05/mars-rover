@@ -167,7 +167,28 @@ DRIVING_KEEP: list = []
 # are not station pans.
 CREW = {'John': 'John Young', 'Charlie': 'Charles Duke'}
 PAN_WHO = re.compile(r"\b(John|Charlie)'s\b")
-PAN_WHO_BY_FIRST: dict[str, str] = {}
+PAN_WHO_BY_FIRST: dict[str, str] = {
+    # from the library's notes on each assembly; the Post-Landing Window pan is both men's
+    # (John 18296-303, Charlie 18304-310) and stays unattributed
+    'AS16-113-18313': 'Charles Duke',   # LM 4 o'clock ("Charlie Duke took this pan")
+    'AS16-113-18349': 'Charles Duke',   # ALSEP ("Charlie took this pan while John was using the thumper")
+    'AS16-109-17811': 'Charles Duke',   # first Station 2 ("Charlie took this pan near the rim of Spook")
+    'AS16-109-17828': 'Charles Duke',   # Buster partial ("Taken by Charlie Duke")
+    'AS16-114-18439': 'John Young',     # UV camera, end of EVA 1 ("John took three pictures")
+    'AS16-107-17420': 'Charles Duke',   # LM pan, start of EVA 2 ("Charlie took this pan from NNE")
+    'AS16-107-17470': 'John Young',     # Station 4 crater detail ("this portion of John's Station 4 pan")
+    'AS16-110-17991': 'Charles Duke',   # Station 5 (magazine 110; "John is at the front of the Rover")
+    'AS16-106-17386': 'Charles Duke',   # Station 13 ("Charlie's pan consists of frames 17386 to 17407")
+    'AS16-106-17390': 'Charles Duke',   # its portion with John at the rover ("Charlie's Station 13 pan")
+    'AS16-117-18801': 'Charles Duke',   # Station 10 prime ("Charlie's pan consists of frames 18801 to 18823")
+}
+# Frames whose note names the other man (his photo of the same spot, or him in view), so
+# the caption rule credits the wrong one; checked against the note and the magazine.
+FRAME_PHOTOGRAPHER = {
+    'AS16-107-17503': 'John',      # Station 5: "Charlie is kneeling into the slope" in view
+    'AS16-110-18023': 'Charlie',   # Station 5: "before" of the spot "shown in John's photo"
+    'AS16-108-17631': 'Charlie',   # Station 6: John "waits for Charlie to take the locator"
+}
 # An entry whose title is not plain text after its time takes the text of the next link
 # (the assembly's) as the title.
 PAN_TITLE_FROM_LINK = True
@@ -315,6 +336,8 @@ CAPTIONS: dict[str, str] = {
     'AS16-106-17345': 'Close-up of a shatter cone in House Rock',
     'AS16-116-18647': 'Duke points to a sample on the face of Outhouse Rock, his sample bags on one finger',
     'AS16-116-18650': 'The rake leaning against Outhouse Rock',
+    'AS16-116-18652': 'Stereo pair: Outhouse Rock and the rake',
+    'AS16-108-17631': 'Locator view to the rover from the rounded-rock sample site',
     'AS16-106-17410': 'Into the permanent shadow under Shadow Rock',
     'AS16-106-17411': 'Stereo pair into the permanent shadow under Shadow Rock',
     'AS16-106-17412': 'A third view into the permanent shadow under Shadow Rock',
@@ -416,6 +439,7 @@ def caption(f: dict, pan: dict | None, by_num: dict) -> str | None:
     if kind == 'locator':
         to = ' to the rover' if re.search(r'\bto the Rover\b', cap) else ''
         return f'Locator view from {site}{to}' if to or re.search(r'\bfrom\b', cap) else f'Locator view of {site}'
+    generic = re.fullmatch(r'the (?:sample(?: site)?|sampling)', site)    # says nothing the stop does not
     if kind in ('before', 'after'):
-        return f'{shot} {kind} sampling: {site}'
-    return f'{shot} of {site}'
+        return f'{shot} {kind} sampling' + ('' if generic else f': {site}')
+    return f'{shot} of the sample site' if generic else f'{shot} of {site}'

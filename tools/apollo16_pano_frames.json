@@ -31,7 +31,7 @@
   {
    "stop": "eva1_lm",
    "title": "LM 4 O'clock Pan",
-   "photographer": null,
+   "photographer": "Charles Duke",
    "get": "119:33:46",
    "journal": "a16.lrvdep.html",
    "magazine": 113,
@@ -53,7 +53,7 @@
   {
    "stop": "eva1_alsep",
    "title": "ALSEP Pan",
-   "photographer": null,
+   "photographer": "Charles Duke",
    "get": "122:12:32",
    "journal": "a16.thumper.html",
    "magazine": 113,
@@ -119,7 +119,7 @@
   {
    "stop": "eva1_stn2",
    "title": "First Station 2 Pan",
-   "photographer": null,
+   "photographer": "Charles Duke",
    "get": "124:23:34",
    "journal": "a16.sta2.html",
    "magazine": 109,
@@ -141,7 +141,7 @@
   {
    "stop": "eva1_stn2",
    "title": "Buster Crater Partial Pan",
-   "photographer": null,
+   "photographer": "Charles Duke",
    "get": "124:23:34",
    "journal": "a16.sta2.html",
    "magazine": 109,
@@ -163,7 +163,7 @@
   {
    "stop": "eva1_lm",
    "title": "UV Camera, End of EVA-1",
-   "photographer": null,
+   "photographer": "John Young",
    "get": "125:24:40",
    "journal": "a16.clsout1.html",
    "magazine": 114,
@@ -185,7 +185,7 @@
   {
    "stop": "eva1_lm",
    "title": "4 O'Clock LM Pan, Start of EVA-2",
-   "photographer": null,
+   "photographer": "Charles Duke",
    "get": "143:13:46",
    "journal": "a16.eva2prelim.html",
    "magazine": 107,
@@ -231,7 +231,7 @@
   {
    "stop": "eva2_stn4",
    "title": "Station 4 Crater Detail, High Resolution",
-   "photographer": null,
+   "photographer": "John Young",
    "get": "144:48:00",
    "journal": "a16.sta4.html",
    "magazine": 107,
@@ -280,7 +280,7 @@
   {
    "stop": "eva2_stn5",
    "title": "Station 5 Pan",
-   "photographer": null,
+   "photographer": "Charles Duke",
    "get": "145:14:20",
    "journal": "a16.sta5.html",
    "magazine": 110,
@@ -457,7 +457,7 @@
   {
    "stop": "eva3_stn13",
    "title": "Station 13 Pan",
-   "photographer": null,
+   "photographer": "Charles Duke",
    "get": "168:21:49",
    "journal": "a16.sta13.html",
    "magazine": 106,
@@ -479,7 +479,7 @@
   {
    "stop": "eva3_stn13",
    "title": "John and the Rover at Shadow Rock",
-   "photographer": null,
+   "photographer": "Charles Duke",
    "get": "168:21:49",
    "journal": "a16.sta13.html",
    "magazine": 106,
@@ -502,7 +502,7 @@
   {
    "stop": "eva3_stn10p",
    "title": "Station 10-Prime Pan",
-   "photographer": null,
+   "photographer": "Charles Duke",
    "get": "169:19:42",
    "journal": "a16.sta10prime.html",
    "magazine": 117,
