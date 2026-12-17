@@ -45,6 +45,8 @@ export interface MissionText {
   /** "Perseverance had driven …" under the stats; empty string hides it */
   realDistance: string;
   allObjectives: string;
+  /** HUD mission log when the mission has no objectives at all */
+  noObjectives: string;
   /** start screen: the F and click lines */
   startPanorama: string;
   startClick: string;
@@ -67,6 +69,7 @@ export const MARS_TEXT: MissionText = {
   visitedCount: '{n} waypoints visited',
   realDistance: 'Perseverance had driven {km} km here',
   allObjectives: 'Free roam — every photo waypoint still awards science points.',
+  noObjectives: 'No stops have been mapped for this mission yet.',
   startPanorama: 'first-person panorama at a waypoint',
   startClick: 'click a waypoint',
 };

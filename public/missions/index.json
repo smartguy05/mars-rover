@@ -15,6 +15,14 @@
       "thumbnail": "/missions/thumbs/apollo17.webp",
       "size": "44 MB",
       "body": "moon"
+    },
+    {
+      "id": "apollo15",
+      "title": "Apollo 15 — Hadley-Apennine",
+      "blurb": "Drive the first Lunar Roving Vehicle across the Hadley-Apennine plain on the Moon, where Apollo 15 landed in 1971: 6.1 × 7.7 km from Hadley Rille to the foot of Hadley Delta, rebuilt from LRO's elevation models and half-metre imagery. Terrain only for now; the crew's stations and photos come later.",
+      "thumbnail": "/missions/thumbs/apollo15.webp",
+      "size": "33 MB",
+      "body": "moon"
     }
   ]
 }

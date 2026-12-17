@@ -32,6 +32,7 @@
     "visitedCount": "{n} stop{s} visited",
     "realDistance": "",
     "allObjectives": "Free roam — every stop still awards science points.",
+    "noObjectives": "No objectives yet: so far only the lunar module and the ALSEP are marked; the crew's stations come later.",
     "startPanorama": "first-person panorama at a stop",
     "startClick": "click a stop"
   }

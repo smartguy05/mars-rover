@@ -105,7 +105,7 @@ export class Hud {
     if (!obj && game.objectives.length === 0) {
       this.objective.innerHTML =
         '<div class="kicker">MISSION LOG</div><div class="name">Free roam</div>' +
-        '<div class="blurb">No stops have been mapped for this mission yet.</div>';
+        `<div class="blurb">${t.noObjectives}</div>`;
       return;
     }
     if (!obj) {
