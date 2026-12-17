@@ -728,6 +728,23 @@ def align(stop, cfg_pan, pans, force=False, rematch=False):
                 [parallax_residuals(l, intr, Ro, upo, tzo, fs) for l in wrap])))
     print(f'  rotation-only rms {rot_only_rms:.3f} deg -> with parallax {np.sqrt((pang ** 2).mean()):.3f} deg, '
           f'lever arm {tz:.2f} m', flush=True)
+    # the vertical: the astronaut stands upright and turns about his own axis, while the
+    # ground plane's normal leans with the slope he stands on (a crater rim), so the
+    # turning axis of the refined frames is the better vertical
+    ground_normal = axis
+    acc = np.zeros(3)
+    for l in links:
+        rv = Rotation.from_matrix(Rs[l[1]] @ Rs[l[0]].T).as_rotvec()
+        turn = np.linalg.norm(rv)
+        if turn > math.radians(4):
+            a = rv / turn
+            if a @ ground_normal < 0:
+                a = -a
+            acc += a * turn
+    if np.linalg.norm(acc) > 0:
+        axis = acc / np.linalg.norm(acc)
+    slope_deg = float(np.degrees(np.arccos(np.clip(axis @ ground_normal, -1, 1))))
+    print(f'  vertical from the turning axis; the ground plane leans {slope_deg:.1f} deg from it', flush=True)
     # world: x east, y north, z up — put the pan axis on +z, frame 0's view toward +y (north) for now
     z0 = z[0] - axis * (z[0] @ axis)
     yv = z0 / np.linalg.norm(z0)
@@ -752,11 +769,13 @@ def align(stop, cfg_pan, pans, force=False, rematch=False):
         'focal_px': med['ppmm'] * FOCAL_MM * fs,
         'R': [R.tolist() for R in Rw],
         'az': azs, 'el': els,
-        'pairs': len(links), 'dropped_links': dropped, 'fallback_links': fallback, 'unlinked_frames': lost,
+        'pairs': len(links), 'links_used': [[l[0], l[1]] for l in links],
+        'priors': [[p_[0], p_[1], np.asarray(p_[2]).tolist(), p_[3]] for p_ in priors],
+        'dropped_links': dropped, 'fallback_links': fallback, 'unlinked_frames': lost,
         'bundle_rms_deg': float(np.sqrt((ang ** 2).mean())) if len(ang) else None,
         'bundle_median_deg': float(np.median(ang)) if len(ang) else None,
         'bundle_p95_deg': float(np.percentile(ang, 95)) if len(ang) else None,
-        'lever_arm_m': tz, 'rotation_only_rms_deg': rot_only_rms,
+        'lever_arm_m': tz, 'ground_slope_deg': slope_deg, 'rotation_only_rms_deg': rot_only_rms,
         'loop_closure_deg': closure, 'closing_links': ring_links, 'focal_free': focal is None,
         'chain_gaps': chain_gaps,
         'azimuth_span_deg': span,

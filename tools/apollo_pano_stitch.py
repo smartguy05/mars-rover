@@ -179,6 +179,17 @@ class Pan:
         self.intr = self.a['intrinsics']
         self.fs = self.a['focal_scale']
         self.R = [np.array(r) for r in self.a['R']]
+        self.world = False
+
+    def use_orient(self):
+        """Switch to the orient stage's refined camera-to-world rotations; returns the correction to apply (identity then)."""
+        with open(os.path.join(WORK, self.stop, 'orient.json')) as f:
+            o = json.load(f)
+        if o.get('R_world'):
+            self.R = [np.array(r) for r in o['R_world']]
+            self.world = True
+            return np.eye(3)
+        return correction(o['params'])
 
     def f(self, k):
         return self.intr[k]['ppmm'] * al.FOCAL_MM * self.fs
@@ -330,6 +341,10 @@ def cmd_orient(only):
 SEARCH_M = 600.0  # how far from the stop point the photographer's position is searched
 SEARCH_STEP_M = 50.0
 N_AZ = 1440
+FRAME_SKY_MAX_DEG = 0.8  # a frame whose skyline is further off than this after the joint fit is misplaced
+FRAME_MOVE_MAX_DEG = 12.0  # moved this far by the joint fit: the bundle had it badly wrong, do not trust it
+FRAME_LINK_MAX_DEG = 0.25
+REFINE_SKY_WEIGHT = 0.5  # one skyline point against one matched feature point
 
 
 def orient(stop, c, terrain):
@@ -391,8 +406,10 @@ def orient(stop, c, terrain):
     if 'position_m' in c:
         cand = [(0, c['position_m'][0], c['position_m'][1])]
     else:
-        g = np.arange(-SEARCH_M, SEARCH_M + 1, SEARCH_STEP_M)
-        cand = [(0, ox, oz) for ox in g for oz in g if math.hypot(ox, oz) <= SEARCH_M]
+        rad = c.get('search_m', SEARCH_M)
+        step = min(SEARCH_STEP_M, rad / 4)
+        g = np.arange(-rad, rad + 1, step)
+        cand = [(0, ox, oz) for ox in g for oz in g if math.hypot(ox, oz) <= rad]
     scored = []
     for _, oe, on in cand:
         sky = terrain.skyline(x0 + oe, z0 - on, n_az=N_AZ)
@@ -410,9 +427,10 @@ def orient(stop, c, terrain):
 
     best = None
     for cst, h, oe, on in scored[:4]:
+        lim = c.get('search_m', SEARCH_M) * 1.1
         sol = least_squares(resid, [oe, on, h, 0, 0], loss='soft_l1', f_scale=0.25,
                             x_scale=[20, 20, 0.5, 0.005, 0.005], diff_step=[1e-3, 1e-3, 1e-4, 1e-3, 1e-3],
-                            max_nfev=60)
+                            bounds=([-lim, -lim, -np.inf, -0.1, -0.1], [lim, lim, np.inf, 0.1, 0.1]), max_nfev=60)
         val = float(np.mean(np.minimum(np.abs(sol.fun[:-1]), 2.0)))
         if best is None or val < best[0]:
             best = (val, sol.x)
@@ -448,7 +466,19 @@ def orient(stop, c, terrain):
                'photo_el': round(float(sel_), 2), 'expected_az': round(eaz, 2), 'expected_el': round(eel, 2),
                'az_diff': round(float((saz - eaz + 180) % 360 - 180), 2), 'el_diff': round(float(sel_ - eel), 2)}
     tilt_deg = math.degrees(math.hypot(p[0], p[1]))
-    res = {'stop': stop, 'params': p, 'source': src, 'tilt_deg': tilt_deg,
+    ref = None
+    Qw = None
+    if c.get('refine', True) and pan.a.get('links_used'):
+        Qw, ref = refine(pan, Rc, sky, pts)
+        # the sun again, from the refined frames
+        if sp and pan.a.get('get'):
+            ds = np.array([(Qw[k] @ al.bearings(np.array([[x, y]]), pan.intr[k], pan.fs)[0]) * a for k, x, y, a in sp])
+            m = ds.sum(0)
+            saz, sel_ = az_el(m / np.linalg.norm(m))
+            sun.update({'refined_az_diff': round(float((saz - sun['expected_az'] + 180) % 360 - 180), 2),
+                        'refined_el_diff': round(float(sel_ - sun['expected_el']), 2)})
+    res = {'stop': stop, 'params': p, 'source': src, 'tilt_deg': tilt_deg, 'refine': ref,
+           'R_world': [q.tolist() for q in Qw] if Qw is not None else None,
            'offset_m': [oe, on], 'offset_dist_m': math.hypot(oe, on),
            'skyline_points': len(pts), 'inliers': int(inl.sum()),
            'residual_rms_deg': float(np.sqrt((r[inl] ** 2).mean())) if inl.any() else None,
@@ -463,6 +493,155 @@ def orient(stop, c, terrain):
           f'median |r| {res["residual_median_abs_deg"]:.3f}; heading cost {res["heading_cost"]:.3f} vs '
           f'{res["heading_cost_next"]:.3f} at {res["heading_next_deg"]:.0f}; '
           f'sun {sun and (sun["az_diff"], sun["el_diff"])} ({time.time() - t0:.0f} s)', flush=True)
+    if ref:
+        print(f'  refined: links median {ref["link_median_deg"]:.3f} deg, skyline median |r| {ref["sky_median_abs_deg"]:.3f} deg, '
+              f'{ref["sky_within_1deg"] * 100:.0f}% within 1 deg, largest frame change {max(ref["frame_change_deg"]):.2f} deg, '
+              f'rejected {len(ref["rejected"])}: {ref["rejected"]}; '
+              f'sun {sun and (sun.get("refined_az_diff"), sun.get("refined_el_diff"))}', flush=True)
+
+
+def refine(pan, Rc, sky, pts, w_sky=REFINE_SKY_WEIGHT):
+    """Joint refinement of every frame's rotation in the true frame: feature links and skyline.
+
+    The bundle only knows the frames relative to each other; a link lost to
+    glare or featureless ground leaves part of the circle on a nominal step,
+    and small errors add up along a chain. Here each frame that shows the sky
+    is also held to the terrain's skyline at the fitted position, with the
+    links (parallax model, vertical now known) tying the rest. Returns the
+    refined camera-to-world rotations and residual summaries.
+    """
+    with open(os.path.join(WORK, pan.stop, 'matches.json')) as f:
+        allm = {(l[0], l[1]): l for l in json.load(f)['links']}
+    links = [allm[(i, j)] for i, j in pan.a.get('links_used', [])]
+    priors = pan.a.get('priors', [])
+    tz = pan.a.get('lever_arm_m', 0.3)
+    n = len(pan.fids)
+    Q0 = [Rc @ R for R in pan.R]
+    rng = np.random.default_rng(13)
+    obs = []
+    for i, j, pa, pb, _, _ in links:
+        pa, pb = np.array(pa), np.array(pb)
+        if len(pa) > 60:
+            pick = rng.choice(len(pa), 60, replace=False)
+            pa, pb = pa[pick], pb[pick]
+        obs.append((i, j, al.bearings(pa, pan.intr[i], pan.fs), al.bearings(pb, pan.intr[j], pan.fs)))
+    sk = {}
+    for k, x, y in pts:
+        sk.setdefault(k, []).append((x, y))
+    sk = {k: al.bearings(np.array(v), pan.intr[k], pan.fs) for k, v in sk.items()}
+    bins = (np.arange(len(sky)) + 0.5) * 360 / len(sky)
+    up = np.array([0, 0, 1.0])
+    f0 = pan.f(0)
+    hold = 3 * (2.0 / f0) / math.radians(1.5)  # a 1.5 deg change costs as much as three points 2 px off
+
+    def rots(x):
+        return [Rotation.from_rotvec(x[3 * k:3 * k + 3]).as_matrix() @ Q0[k] for k in range(n)]
+
+    def resid(x):
+        Q = rots(x)
+        cs = [q[:, 2] * tz for q in Q]
+        out = []
+        for i, j, bi, bj in obs:
+            di = bi @ Q[i].T
+            dj = bj @ Q[j].T
+            q = np.maximum(0.0, -(di @ up)) / (al.EYE_M + up @ cs[i])
+            pred = di + q[:, None] * (cs[i] - cs[j])[None, :]
+            pred /= np.linalg.norm(pred, axis=1, keepdims=True)
+            out.append((pred - dj).reshape(-1))
+        for k, b in sk.items():
+            d = b @ Q[k].T
+            az, el = az_el(d)
+            out.append(w_sky * np.radians(el - np.interp(az, bins, sky, period=360)))
+        for i, j, R, w in priors:
+            Rij = Q[j].T @ Q[i]
+            out.append(w * Rotation.from_matrix(Rij @ np.array(R).T).as_rotvec())
+        # keep every frame near its bundle pose unless the data insist (a frame that only
+        # shows a little junk skyline must not run off)
+        out.append(x * hold)
+        return np.concatenate(out)
+
+    from scipy.sparse import lil_matrix
+    nres = sum(3 * len(o[2]) for o in obs) + sum(len(b) for b in sk.values()) + 3 * len(priors) + 3 * n
+    S = lil_matrix((nres, 3 * n), dtype=np.int8)
+    r0 = 0
+    for i, j, bi, _ in obs:
+        m = 3 * len(bi)
+        S[r0:r0 + m, 3 * i:3 * i + 3] = 1
+        S[r0:r0 + m, 3 * j:3 * j + 3] = 1
+        r0 += m
+    for k, b in sk.items():
+        S[r0:r0 + len(b), 3 * k:3 * k + 3] = 1
+        r0 += len(b)
+    for i, j, _, _ in priors:
+        S[r0:r0 + 3, 3 * i:3 * i + 3] = 1
+        S[r0:r0 + 3, 3 * j:3 * j + 3] = 1
+        r0 += 3
+    for k in range(n):
+        S[r0 + 3 * k:r0 + 3 * k + 3, 3 * k:3 * k + 3] = 1
+    sol = least_squares(resid, np.zeros(3 * n), loss='soft_l1', f_scale=2.0 / f0, x_scale='jac',
+                        jac_sparsity=S, max_nfev=60)
+    Q = rots(sol.x)
+    r = resid(sol.x)
+    npts = sum(len(o[2]) for o in obs)
+    link_deg = np.degrees(np.linalg.norm(r[:3 * npts].reshape(-1, 3), axis=1)) if npts else np.zeros(0)
+    sky_deg = np.degrees(r[3 * npts:3 * npts + sum(len(b) for b in sk.values())]) / w_sky
+    moved = [float(np.degrees(np.linalg.norm(sol.x[3 * k:3 * k + 3]))) for k in range(n)]
+    # per frame: how well its own skyline sits on the terrain's, and how many links hold it
+    per_sky = {}
+    o_ = 0
+    for k, b in sk.items():
+        per_sky[k] = (len(b), float(np.median(np.abs(sky_deg[o_:o_ + len(b)]))))
+        o_ += len(b)
+    nlinks = [sum(1 for l in obs if k in (l[0], l[1])) for k in range(n)]
+    # per frame: median residual of the matched points that tie it to its neighbours
+    per_link = [[] for _ in range(n)]
+    o_ = 0
+    for i, j, bi, _ in obs:
+        rr = link_deg[o_:o_ + len(bi)]
+        per_link[i].append(rr)
+        per_link[j].append(rr)
+        o_ += len(bi)
+    link_med = [float(np.median(np.concatenate(v))) if v else None for v in per_link]
+    # frames whose place comes from a nominal step (no matched neighbour across that gap):
+    # every frame of the smaller side of each such gap, unless its own skyline vouches for it
+    nominal = set()
+    for i, j, _, _ in priors:
+        comp = list(range(n))
+
+        def rt(a):
+            while comp[a] != a:
+                comp[a] = comp[comp[a]]
+                a = comp[a]
+            return a
+        for l in obs:
+            comp[rt(l[0])] = rt(l[1])
+        for a, b, _, _ in priors:
+            if (a, b) != (i, j):
+                comp[rt(a)] = rt(b)
+        side_i = [k for k in range(n) if rt(k) == rt(i)]
+        side_j = [k for k in range(n) if rt(k) == rt(j)]
+        if rt(i) != rt(j):
+            nominal.update(side_i if len(side_i) <= len(side_j) else side_j)
+    reject = {}
+    for k in range(n):
+        cnt, med = per_sky.get(k, (0, None))
+        if cnt >= 30 and med > FRAME_SKY_MAX_DEG:
+            reject[pan.fids[k]] = f'its skyline sits {med:.1f} deg off the terrain'
+        elif moved[k] > FRAME_MOVE_MAX_DEG:
+            reject[pan.fids[k]] = f'the joint fit moved it {moved[k]:.1f} deg from the bundle'
+        elif cnt < 30 and link_med[k] is not None and link_med[k] > FRAME_LINK_MAX_DEG:
+            reject[pan.fids[k]] = f'no skyline to check it and its links disagree ({link_med[k]:.2f} deg)'
+        elif cnt < 30 and nlinks[k] == 0:
+            reject[pan.fids[k]] = 'neither skyline nor matched neighbours'
+        elif cnt < 30 and k in nominal:
+            reject[pan.fids[k]] = 'placed only by the nominal step between frames, and no skyline to check it'
+    return Q, {'link_rms_deg': float(np.sqrt((link_deg ** 2).mean())) if npts else None,
+               'link_median_deg': float(np.median(link_deg)) if npts else None,
+               'sky_median_abs_deg': float(np.median(np.abs(sky_deg))) if len(sky_deg) else None,
+               'sky_within_1deg': float((np.abs(sky_deg) < 1).mean()) if len(sky_deg) else None,
+               'frame_change_deg': [round(m, 3) for m in moved],
+               'frame_sky': {pan.fids[k]: [v[0], round(v[1], 3)] for k, v in per_sky.items()},
+               'rejected': reject}
 
 
 # ---------------------------------------------------------------- stitch
@@ -562,27 +741,42 @@ def load_fill(stop, bw):
 def stitch(stop, c, preview=None):
     t0 = time.time()
     pan = Pan(stop)
-    with open(os.path.join(WORK, stop, 'orient.json')) as f:
-        orient = json.load(f)
-    Rc = correction(orient['params'])
+    Rc = pan.use_orient()
     bw = pan.a['film'] != 'colour'
     fill, ground, band_frac = load_fill(stop, bw)
-    sky_r = render_skyline(stop)  # deg, per column
+    # the skyline where the photographer stood (the orient fit), one value per canvas column
+    with open(os.path.join(WORK, stop, 'orient.json')) as f:
+        off = json.load(f)['offset_m']
+    x0, z0 = stop_xz(stop)
+    sky_r = Terrain().skyline(x0 + off[0], z0 - off[1], n_az=W)
 
     # 1. project every frame (full canvas resolution, kept in memory) + low-res samples for the photometric solves
     frames = []
     low = []
+    veils = []
     lrows_all = np.arange(LOW_H)
+    with open(os.path.join(WORK, stop, 'orient.json')) as f:
+        ori = json.load(f)
+    skip = set(c.get('exclude', [])) | set((ori.get('refine') or {}).get('rejected', {}))
     for k, fid in enumerate(pan.fids):
-        fp = footprint(pan, k, Rc)
+        fp = None if fid in skip else footprint(pan, k, Rc)
         if fp is None:
             low.append(None)
             frames.append(None)
             continue
         img = frame_image(fid)
+        # veiling glare (up-sun frames): the darkest parts of the frame are lifted off black.
+        # Take the lift off, and let such a frame give way wherever another one covers
+        hh_, ww_ = img.shape[:2]
+        core = img[int(0.05 * hh_):int(0.95 * hh_):4, int(0.05 * ww_):int(0.95 * ww_):4].mean(-1)
+        veil = float(np.percentile(core, 1.0))
+        if veil > 0.03:
+            img = np.clip((img - veil) / (1 - veil), 0, 1)
+        trust = float(np.clip(1.0 - (veil - 0.04) / 0.12, 0.05, 1.0))
+        veils.append(round(veil, 3))
         rgb, valid, x, y = project(pan, k, img, Rc, fp)
         w, r2 = frame_weight(pan, k, x, y, valid)
-        frames.append({'fp': fp, 'rgb': rgb, 'w': w, 'pri': frame_priority(pan, k, x, y, valid)})
+        frames.append({'fp': fp, 'rgb': rgb, 'w': w, 'pri': frame_priority(pan, k, x, y, valid) * trust})
         # low-res: the same projection on the LOW canvas from a reduced image
         r0, r1, c0, c1 = fp
         lfp = (r0 * LOW_H // H, min(LOW_H, r1 * LOW_H // H + 1), c0 * LOW_W // W, c1 * LOW_W // W + 1)
@@ -611,6 +805,7 @@ def stitch(stop, c, preview=None):
     if raw_l:
         gains = gains + math.log(np.median(np.concatenate(raw_l)) / max(np.median(np.concatenate(cor_l)), 1e-3))
     levels = ps.level_seams(low, gains, k1, k2)
+    print(f'  veiling glare per frame: {veils}', flush=True)
     print(f'  {used} frames projected, gains {np.round(np.exp(gains), 2).tolist()}, vignette k1 {k1:.3f} k2 {k2:.3f} '
           f'({time.time() - t0:.0f} s)', flush=True)
 

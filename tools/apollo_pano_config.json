@@ -1,16 +1,60 @@
 {
- "note": "Which crew panorama is stitched for each Apollo 17 stop (tools/apollo_pano_align.py, apollo_pano_stitch.py), by its title and magazine in tools/apollo17_pano_frames.json. Per panorama overrides: exclude (frame ids left out), eye_offset_m [east, north] from the stop point to where the photographer stood (for the fill render), heading_deg / tilt (replace the skyline fit), skip (with the reason it does not stitch).",
+ "note": "Which crew panorama is stitched for each Apollo 17 stop (tools/apollo_pano_align.py, apollo_pano_stitch.py), by its title and magazine in tools/apollo17_pano_frames.json. Per panorama overrides: search_m (how far from the stop the photographer's position is searched, default 600 m; smaller where the stop was placed on the feature itself or the hardware fixes it; see tools/apollo17_stops.py), exclude (frame ids left out), eye_offset_m [east, north] from the stop point to where the photographer stood (for the fill render), heading_deg / tilt (replace the skyline fit), skip (with the reason it does not stitch).",
  "panoramas": {
-  "eva1_lm": {"title": "Jack's 4 O'clock EVA-1 LM Pan", "magazine": 147},
-  "eva1_alsep": {"title": "Jack's Color ALSEP Pan", "magazine": 147},
-  "eva1_stn1": {"title": "Gene's Station 1 Color Pan", "magazine": 134},
-  "eva2_stn2": {"title": "Gene's Station 2 Pan", "magazine": 137},
-  "eva2_stn3": {"title": "Jack's Station 3 Pan", "magazine": 138},
-  "eva2_stn4": {"title": "Gene's Station 4 Color Pan from the Southeast rim of Shorty Crater", "magazine": 137},
-  "eva2_stn5": {"title": "Gene's Station 5 Pan", "magazine": 145},
-  "eva3_stn6": {"title": "Gene's Station 6 Pan", "magazine": 140},
-  "eva3_stn7": {"title": "Gene's Station 7 Pan", "magazine": 146},
-  "eva3_stn8": {"title": "Gene's Station 8 Pan", "magazine": 146},
-  "eva3_stn9": {"title": "Gene's Station 9 Color Pan", "magazine": 146}
+  "eva1_lm": {
+   "title": "Jack's 4 O'clock EVA-1 LM Pan",
+   "magazine": 147,
+   "search_m": 40
+  },
+  "eva1_alsep": {
+   "title": "Jack's Color ALSEP Pan",
+   "magazine": 147,
+   "search_m": 60
+  },
+  "eva1_stn1": {
+   "title": "Gene's Station 1 Color Pan",
+   "magazine": 134,
+   "search_m": 100
+  },
+  "eva2_stn2": {
+   "title": "Gene's Station 2 Pan",
+   "magazine": 137,
+   "search_m": 100
+  },
+  "eva2_stn3": {
+   "title": "Jack's Station 3 Pan",
+   "magazine": 138,
+   "search_m": 100
+  },
+  "eva2_stn4": {
+   "title": "Gene's Station 4 Color Pan from the Southeast rim of Shorty Crater",
+   "magazine": 137,
+   "search_m": 60
+  },
+  "eva2_stn5": {
+   "title": "Gene's Station 5 Pan",
+   "magazine": 145,
+   "search_m": 60
+  },
+  "eva3_stn6": {
+   "title": "Gene's Station 6 Pan",
+   "magazine": 140,
+   "search_m": 60
+  },
+  "eva3_stn7": {
+   "title": "Gene's Station 7 Pan",
+   "magazine": 146,
+   "search_m": 400
+  },
+  "eva3_stn8": {
+   "title": "Gene's Station 8 Pan",
+   "magazine": 146,
+   "search_m": 300
+  },
+  "eva3_stn9": {
+   "title": "Gene's Station 9 Color Pan",
+   "magazine": 146,
+   "search_m": 60
+  }
  }
 }
