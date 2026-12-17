@@ -64,6 +64,7 @@ BAND_SIGMA = 6.0  # px: the split between the low band and the detail
 GAIN_STRENGTH = 0.55  # fraction (in log space) of the solved per-frame gain spread applied
 LOW_SIGMA = 40.0  # px: how wide the low band is cross-faded at a seam
 FEATHER_DEG = 3.0  # photo -> fill cross-fade inside the photos' outline
+VEIL_DROP = 0.4  # frames whose darkest 1 % sit this far above black (shot into the sun) are left out
 LOW_W, LOW_H = ps.LOW_W, ps.LOW_H
 
 # Sun at the site during the EVAs, for the cross-check: elevation 13.3 deg at
@@ -727,6 +728,10 @@ def flat_bands(img):
     lap = np.abs(cv2.Laplacian(cv2.GaussianBlur(g * 255, (0, 0), 1.0), cv2.CV_32F))
     e = cv2.blur(lap, (15, 15))
     flat = (e < 1.2) & (g > 0.06)
+    # the bands are in the lower half of the cube's side faces; near the horizon distant smooth
+    # ground is just as featureless, and patching it from the higher eye ghosts it
+    el = 90.0 - (np.arange(g.shape[0]) + 0.5) / g.shape[0] * 180.0
+    flat &= (el < -10.0)[:, None]
     flat = cv2.morphologyEx(flat.astype(np.uint8), cv2.MORPH_OPEN, np.ones((9, 9), np.uint8))
     return cv2.dilate(flat, np.ones((21, 21), np.uint8)).astype(np.float32)
 
@@ -746,15 +751,58 @@ def load_fill(stop, bw):
     return fill, mask, float(fl.mean())
 
 
+RESID_MAX = 0.12  # largest local brightness correction carried from the photos into the fill
+RESID_FADE_DEG = 5.0  # it fades out this far from the photos
+
+
+def match_fill_ground(fill, ground, photo, cover):
+    """The render matched to the photos (the ground part of tools/pano_stitch.py match_fill; the sky is black).
+
+    A global mean/contrast match over the ground both show, then the remaining low-frequency
+    difference carried a little way into the gaps. Unlike the Mars version the carried
+    difference is smoothed wide, clamped and faded out with distance from the photos: next to a
+    long shadowed rim in the photos it otherwise drew dark streaks across the whole gap.
+    """
+    Hh, Ww = cover.shape
+    el = (0.5 - (np.arange(Hh) + 0.5) / Hh) * 180.0
+    gb = ps.box_blur(ground, max(2, Ww // 240), True)
+    sure = cover > 0.98
+    g_fill = fill
+    sel = sure & (gb > 0.995) & (el > -35.0)[:, None]
+    if sel.sum() >= 4000:
+        p_, r_ = photo[sel], fill[sel]
+        gain = np.clip(p_.std(0) / np.maximum(r_.std(0), 1e-3), 0.6, 1.7)
+        g_fill = (fill - r_.mean(0)) * gain + p_.mean(0)
+    S = 16
+    hs, ws = Hh // S, Ww // S
+    m = (sure & (gb > 0.995)).astype(np.float32)
+    wlo = m[:hs * S, :ws * S].reshape(hs, S, ws, S).mean((1, 3))
+    vlo = ((photo - g_fill) * m[..., None])[:hs * S, :ws * S].reshape(hs, S, ws, S, 3).mean((1, 3))
+    vlo = vlo / np.maximum(wlo, 1e-6)[..., None]
+    wlo = (wlo > 0.25).astype(np.float32)
+    if wlo.sum() > 0:
+        f = ps.box_blur(ps.push_pull(vlo * wlo[..., None], wlo), 4)
+        f = np.clip(f, -RESID_MAX, RESID_MAX)
+        d = cv2.distanceTransform((wlo < 0.5).astype(np.uint8), cv2.DIST_L2, 5)  # blocks from the photos
+        f = f * np.exp(-d / (RESID_FADE_DEG * hs / 180.0))[..., None]
+        g_fill = g_fill + np.asarray(
+            [np.asarray(Image.fromarray(f[..., k].astype(np.float32)).resize((Ww, Hh), Image.BICUBIC)) for k in range(3)]
+        ).transpose(1, 2, 0)
+    return np.clip(g_fill, 0, 1)
+
+
 PHOTO_SKY_MAX_RAISE_DEG = 3.0
+PHOTO_SKY_MAX_LOWER_DEG = 0.0  # lowering it cut black notches into shaded massif slopes
 
 
 def photo_skyline(lum, cover, sky_r, el_rows, hz):
     """Per canvas column, the elevation where the stitched photos' ground meets their black sky.
 
-    Searched from PHOTO_SKY_MAX_RAISE_DEG above the render's skyline down to it: the topmost row
-    from which the blurred brightness stays above 40 % of the ground just below the render's
-    skyline. Columns without photo cover there keep the render's skyline (returned as -90).
+    Searched from PHOTO_SKY_MAX_RAISE_DEG above the render's skyline (or the top of the photos,
+    if lower) down to PHOTO_SKY_MAX_LOWER_DEG below it: the topmost row from which the blurred brightness stays above halfway
+    between the sky's glare level `hz` and the ground just below the window. A gap of
+    up to 150 columns between found columns is interpolated; other columns keep the render's
+    skyline (returned as -90).
     """
     Hh, Ww = lum.shape
     b = cv2.GaussianBlur(lum, (0, 0), 2.0)
@@ -763,11 +811,13 @@ def photo_skyline(lum, cover, sky_r, el_rows, hz):
     r_sky = np.clip(((90.0 - sky_r) * px_deg).astype(int), 0, Hh - 1)
     top = np.clip(r_sky - int(PHOTO_SKY_MAX_RAISE_DEG * px_deg), 0, Hh - 1)
     for c_ in range(Ww):
-        r1 = r_sky[c_]
+        r1 = min(Hh - 1, r_sky[c_] + int(PHOTO_SKY_MAX_LOWER_DEG * px_deg))
         r0 = top[c_]
         g = b[r1 + int(0.8 * px_deg):r1 + int(3 * px_deg), c_]
-        if cover[r1, c_] < 0.5 or cover[r0, c_] < 0.5 or g.size == 0:
+        if cover[r1, c_] < 0.5 or g.size == 0:
             continue
+        cov = np.nonzero(cover[r0:r1 + 1, c_] >= 0.5)[0]
+        r0 = r0 + int(cov[0])  # the window starts where the photos do (a frame's top edge)
         # halfway between the sky's glare level and the ground just below
         haze = float(hz[r0, c_])
         ground = float(np.median(g))
@@ -778,13 +828,28 @@ def photo_skyline(lum, cover, sky_r, el_rows, hz):
         # topmost row from which the rest of the window down to the render skyline is ground
         run = np.flip(np.cumprod(np.flip(col)))
         idx = np.argmax(run > 0) if run.any() else None
-        if idx is None or not run[idx]:
-            continue
+        if idx is None or not run[idx] or idx < 0.5 * px_deg:
+            continue  # bright up to the top of the window: glare, not a skyline
         out[c_] = el_rows[r0 + idx]
+    # a column where no boundary was found between two that have one (glare, a frame edge)
+    # takes their interpolation rather than dropping back to the game's skyline
+    okc = out > -89.0
+    if okc.any() and not okc.all():
+        idx = np.nonzero(okc)[0]
+        xs = np.r_[idx - Ww, idx, idx + Ww]
+        ys = np.r_[out[idx], out[idx], out[idx]]
+        interp = np.interp(np.arange(Ww), xs, ys)
+        # distance to the nearest found column, circularly
+        pos = np.sort(xs)
+        cols_ = np.arange(Ww)
+        j = np.clip(np.searchsorted(pos, cols_), 1, len(pos) - 1)
+        near = np.minimum(np.abs(cols_ - pos[j - 1]), np.abs(pos[j] - cols_))
+        fillable = (~okc) & (near <= 150)
+        out[fillable] = interp[fillable]
     # one noisy column must not punch a spike into the sky
     from scipy.ndimage import median_filter
     out = median_filter(out, size=15, mode='wrap')
-    return out, int((out > sky_r + 0.3).sum())
+    return out, int((out > sky_r + 0.3).sum()), int(((out < sky_r - 0.3) & (out > -89)).sum())
 
 
 def stitch(stop, c, preview=None):
@@ -807,6 +872,7 @@ def stitch(stop, c, preview=None):
     with open(os.path.join(WORK, stop, 'orient.json')) as f:
         ori = json.load(f)
     skip = set(c.get('exclude', [])) | set((ori.get('refine') or {}).get('rejected', {}))
+    dropped_glare = []
     for k, fid in enumerate(pan.fids):
         fp = None if fid in skip else footprint(pan, k, Rc)
         if fp is None:
@@ -825,6 +891,13 @@ def stitch(stop, c, preview=None):
             img = np.clip((img - veil_c) / (1 - veil_c), 0, 1)
         trust = float(np.clip(1.0 - (veil - 0.04) / 0.12, 0.05, 1.0))
         veils.append(round(veil, 3))
+        if veil > float(c.get('veil_drop', VEIL_DROP)):
+            # shot into the sun: a grey wash with the ground barely showing through, and in a
+            # flat block above the true skyline; the fill (the game's own view) reads better
+            dropped_glare.append(fid)
+            low.append(None)
+            frames.append(None)
+            continue
         rgb, valid, x, y = project(pan, k, img, Rc, fp)
         w, r2 = frame_weight(pan, k, x, y, valid)
         frames.append({'fp': fp, 'rgb': rgb, 'w': w, 'pri': frame_priority(pan, k, x, y, valid) * trust, 'veil': veil})
@@ -867,6 +940,8 @@ def stitch(stop, c, preview=None):
                 if fr is None:
                     continue
                 t = float(ps.smoothstep(0.04, 0.15, fr['veil']))
+                if pan.fids[k] in c.get('grey_frames', []):
+                    t = 1.0  # a scan with a colour gradient across it (fogged film edge, flare)
                 if t > 0:
                     for arr in (fr['rgb'], low[k]['rgb']):
                         grey = arr.mean(-1, keepdims=True) * target.astype(np.float32)
@@ -891,7 +966,7 @@ def stitch(stop, c, preview=None):
     if raw_l:
         gains = gains + math.log(np.median(np.concatenate(raw_l)) / max(np.median(np.concatenate(cor_l)), 1e-3))
     levels = ps.level_seams(low, gains, k1, k2)
-    print(f'  veiling glare per frame: {veils}', flush=True)
+    print(f'  veiling glare per frame: {veils}; dropped for glare: {dropped_glare}', flush=True)
     print(f'  {used} frames projected, gains {np.round(np.exp(gains), 2).tolist()}, vignette k1 {k1:.3f} k2 {k2:.3f} '
           f'({time.time() - t0:.0f} s)', flush=True)
 
@@ -992,9 +1067,9 @@ def stitch(stop, c, preview=None):
     # what stands against the sky (astronaut, rover, LM) is brighter than it and stays
     el_rows = 90.0 - (np.arange(H) + 0.5) / H * 180.0
     lum = photo.mean(-1)
-    # where the photos show the skyline higher than the game's terrain does (a nearby rim or a
-    # massif a degree or two off in the DTM), keep the photographed ground: the cut follows the
-    # photos' own black-sky boundary there
+    # where the photos show the skyline higher or lower than the game's terrain does (a nearby
+    # rim or a massif a degree or two off in the DTM), the black-sky cut follows the photos' own
+    # sky boundary (photo_skyline, below, once the sky's glare level is known)
     above = el_rows[:, None] - sky_r[None, :]  # deg above the render's horizon
     skyish = (above > 0.6) & (cover > 0.5)
     S = 8
@@ -1006,9 +1081,10 @@ def stitch(stop, c, preview=None):
     hz = ps.push_pull(np.where(sk_s, haze, 0)[..., None].astype(np.float32), sk_s.astype(np.float32))[..., 0]
     hz = ps.box_blur(hz, 6)
     hz = cv2.resize(hz, (W, H), interpolation=cv2.INTER_LINEAR)
-    sky_p, raised = photo_skyline(lum, cover, sky_r, el_rows, hz)
-    sky_r = np.maximum(sky_r, sky_p)
-    print(f"  photo skyline above the terrain's in {raised} of {W} columns", flush=True)
+    sky_p, raised, lowered = photo_skyline(lum, cover, sky_r, el_rows, hz)
+    found_sky = sky_p > -89.0
+    sky_r = np.where(found_sky, sky_p, sky_r)
+    print(f"  photo skyline above the terrain's in {raised}, below it in {lowered} of {W} columns", flush=True)
     above = el_rows[:, None] - sky_r[None, :]
     ramp = ps.smoothstep(0.2, 1.2, above)
     obj = np.clip((lum - hz) / np.maximum(1 - hz, 0.2), 0, 1)
@@ -1032,8 +1108,13 @@ def stitch(stop, c, preview=None):
     photo = np.clip(ps.soft_knee(np.clip(photo, 0, None), 0.85), 0, 1)
     # match_fill wants the render's ground mask; the black sky is not matched (it is black)
     gmask = (ground > 0.5).astype(np.float32)
-    fill_m = ps.match_fill(fill, gmask, photo, np.clip(cover * (above < 0.6), 0, 1))
+    # where the photos put the skyline below the game's, the render's ground above it is sky too
+    gmask *= 1.0 - ps.smoothstep(0.1, 0.6, above).astype(np.float32) * found_sky[None, :]
+    fill_m = match_fill_ground(fill, gmask, photo, np.clip(cover * (above < 0.6), 0, 1))
     fill_m = fill_m * gmask[..., None]  # sky: black
+    if os.environ.get("PANO_DEBUG"):
+        Image.fromarray((np.clip(fill_m, 0, 1) * 255).astype(np.uint8)).save(os.path.join(WORK, stop, "debug", "fill_m.jpg"), quality=90)
+        Image.fromarray((np.clip(fill, 0, 1) * 255).astype(np.uint8)).save(os.path.join(WORK, stop, "debug", "fill.jpg"), quality=90)
     if bw:
         fill_m = np.repeat(fill_m.mean(-1, keepdims=True), 3, -1)
     k = sky_cover[..., None]
@@ -1056,7 +1137,7 @@ def stitch(stop, c, preview=None):
     elr = np.radians(el_rows)
     wgt = cover * np.cos(elr)[:, None]
     look_az = math.degrees(math.atan2((wgt * np.sin(az)[None]).sum(), (wgt * np.cos(az)[None]).sum())) % 360
-    info = {'frames': used, 'coverage': round(float(wgt.sum() / np.cos(elr).sum() / W), 3),
+    info = {'frames': used, 'dropped_for_glare': dropped_glare, 'coverage': round(float(wgt.sum() / np.cos(elr).sum() / W), 3),
             'lookAz': round(look_az, 1), 'band_patch_frac': round(band_frac, 4)}
     with open(os.path.join(WORK, stop, 'stitch.json'), 'w') as f:
         json.dump(info, f, indent=1)
