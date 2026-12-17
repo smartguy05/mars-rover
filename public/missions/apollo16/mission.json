@@ -2,7 +2,7 @@
   "id": "apollo16",
   "title": "Apollo 16 — Descartes highlands",
   "body": "moon",
-  "spawn": { "lon": 15.501885, "lat": -8.973116, "headingDeg": 180 },
+  "spawn": { "lon": 15.501785, "lat": -8.973070, "headingDeg": 180 },
   "sun": { "azimuthDeg": 285, "elevationDeg": 55 },
   "exposure": 0.7,
   "vehicle": "lrv",

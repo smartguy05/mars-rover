@@ -1,7 +1,7 @@
 {
   "type": "FeatureCollection",
   "name": "apollo16_stops",
-  "note": "Provisional: only the hardware positions from LROC's anthropogenic-objects table (Wagner et al. 2017), as published (in the 0.5 m orthophoto mosaic the sunlit descent stage lies ~3.8 m west and ~1 m north of the table point, within the table's +-3 m; the rover's last parking spot sits at the end of its tracks; no shift is applied). The crew's geology stations are still to be placed. sol = EVA number. Lon/lat on the IAU Moon sphere, equirectangular, standard parallel -9 deg as in terrain/meta.json.",
+  "note": "Provisional: only the hardware positions from LROC's anthropogenic-objects table (Wagner et al. 2017), shifted 3.4 m west and 0.7 m north: in the 0.5 m orthophoto mosaic the descent stage (the centre of the dark disc round it and its sunlit top) lies that far from the table's LM point, about the table's own +-3 m; the same shift is applied to the ALSEP (as on Apollo 17, where table and products disagree by ~5 m). The DTM's elevation at the table points agrees with the table's radii within 0.6 m. The crew's geology stations are still to be placed. sol = EVA number. Lon/lat on the IAU Moon sphere, equirectangular, standard parallel -9 deg as in terrain/meta.json.",
   "features": [
     {
       "type": "Feature",
@@ -12,13 +12,21 @@
         "label": "Lunar module Orion",
         "timeLabel": "EVA 1",
         "Note": "Orion, where Young and Duke landed on 21 April 1972 on the Cayley Plains between Stone Mountain and Smoky Mountain; its descent stage still stands there.",
-        "lon": 15.5011,
-        "lat": -8.9734,
+        "lon": 15.5009865,
+        "lat": -8.9733769,
         "dist_total_m": 0,
-        "position": "table point (the sunlit descent stage in the orthophoto mosaic lies ~3.8 m W, ~1 m N of it, within the table's +-3 m)",
-        "sources": ["LROC anthropogenic objects, Wagner et al. 2017 (doi:10.1016/j.icarus.2016.05.011)"]
+        "position": "table point shifted 3.4 m W, 0.7 m N onto the descent stage in the orthophoto mosaic (measured: dark disc centre 3.2 m W 0.5 m N, sunlit top 3.8 m W 1.1 m N of the table point)",
+        "sources": [
+          "LROC anthropogenic objects, Wagner et al. 2017 (doi:10.1016/j.icarus.2016.05.011)"
+        ]
       },
-      "geometry": { "type": "Point", "coordinates": [15.5011, -8.9734] }
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          15.5009865,
+          -8.9733769
+        ]
+      }
     },
     {
       "type": "Feature",
@@ -29,13 +37,21 @@
         "label": "ALSEP",
         "timeLabel": "EVA 1",
         "Note": "The surface experiments package, laid out west-south-west of the LM on the first moonwalk; here Young tripped over the heat-flow experiment's cable and broke it off.",
-        "lon": 15.4986,
-        "lat": -8.9759,
+        "lon": 15.4984865,
+        "lat": -8.9758769,
         "dist_total_m": 0,
-        "position": "table point (central station)",
-        "sources": ["LROC anthropogenic objects, Wagner et al. 2017 (doi:10.1016/j.icarus.2016.05.011)"]
+        "position": "table point (central station) with the LM's shift; the station itself is not resolved in the mosaic",
+        "sources": [
+          "LROC anthropogenic objects, Wagner et al. 2017 (doi:10.1016/j.icarus.2016.05.011)"
+        ]
       },
-      "geometry": { "type": "Point", "coordinates": [15.4986, -8.9759] }
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          15.4984865,
+          -8.9758769
+        ]
+      }
     }
   ]
 }
