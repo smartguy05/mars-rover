@@ -38,7 +38,7 @@ endorsed by NASA.
 | --- | --- | --- |
 | `public/vehicles/perseverance.glb` | [NASA 3D Resources](https://github.com/nasa/NASA-3D-Resources), NASA/JPL-Caltech | NASA media guidelines |
 
-The other vehicles and site hardware are made for this project (MIT). A model
+The Lunar Roving Vehicle, the LRV crew (`public/vehicles/crew/`, built in Blender by `tools/models/` from the Apollo photographs), the lunar modules and the surface experiments are made for this project (MIT). The crew's mission patches and name tags are simplified drawings of the originals. A model
 adapted from someone else's work gets its own row here, with its author and
 licence. Files under a non-commercial licence must say so: they cannot be
 reused commercially even though the code can.

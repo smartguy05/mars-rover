@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { RoverModel } from './model';
+import { loadGlb } from './gltfModel';
 import { LRV_TRACK_M, LRV_WHEELBASE_M, LRV_WHEEL_RADIUS_M, type VehicleOptions } from './vehicles';
 
 // The Apollo Lunar Roving Vehicle as flown on Apollo 17, built from primitives
@@ -27,6 +28,10 @@ import { LRV_TRACK_M, LRV_WHEELBASE_M, LRV_WHEEL_RADIUS_M, type VehicleOptions }
 // transmission. Wheel hierarchy, per corner: mount (suspension, moves in y) →
 // steer (rotation.y) → wheel (spins about x); the fender and traction drive
 // ride on the steer group, the arms on the mount.
+//
+// The crew are the Blender models in public/vehicles/crew/ (tools/models/;
+// origin at the seat point, game axes), with the mission's name tags and patch
+// swapped in. If they fail to load, the primitives crew below stand in.
 
 const R = LRV_WHEEL_RADIUS_M;
 const HALF_TRACK = LRV_TRACK_M / 2;
@@ -460,7 +465,49 @@ function astronaut(b: Batch, m: Mats, o: THREE.Vector3, commander: boolean, pose
 
 // ---------------------------------------------------------------- vehicle
 
-export function createLrvModel(options: VehicleOptions = {}): RoverModel {
+const CREW_DIR = '/vehicles/crew/';
+
+/** Both crew models, with the mission's decals; null if either fails to load. */
+async function loadCrew(options: VehicleOptions): Promise<{ cdr: THREE.Object3D; lmp: THREE.Object3D } | null> {
+  const suffix = options.light ? '_light' : '';
+  try {
+    const [cdr, lmp] = await Promise.all(['commander', 'lmp'].map((n) => loadGlb(`${CREW_DIR}${n}${suffix}.glb`)));
+    const crew = options.crew;
+    if (crew) {
+      const loader = new THREE.TextureLoader();
+      const decal = async (root: THREE.Object3D, node: string, file: string) => {
+        const mesh = root.getObjectByName(node) as THREE.Mesh | undefined;
+        const mat = mesh?.material as THREE.MeshStandardMaterial | undefined;
+        if (!mat) return;
+        const tex = await loader.loadAsync(`${CREW_DIR}decals/${file}.webp`);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.flipY = false; // glTF texture convention, as the exported map was
+        mat.map?.dispose();
+        mat.map = tex;
+        mat.needsUpdate = true;
+      };
+      await Promise.all([
+        decal(cdr, 'nametag', `nametag_${crew.commander}`),
+        decal(lmp, 'nametag', `nametag_${crew.lmp}`),
+        decal(cdr, 'missionpatch', `patch_${crew.patch}`),
+        decal(lmp, 'missionpatch', `patch_${crew.patch}`),
+      ]).catch((err) => console.warn('crew decals failed to load; keeping the exported ones', err));
+    }
+    for (const r of [cdr, lmp]) {
+      r.traverse((o) => {
+        o.castShadow = true;
+        o.receiveShadow = true;
+      });
+    }
+    return { cdr, lmp };
+  } catch (err) {
+    console.warn('crew models failed to load, using the primitives crew', err);
+    return null;
+  }
+}
+
+export async function createLrvModel(options: VehicleOptions = {}): Promise<RoverModel> {
+  const crewModels = await loadCrew(options);
   const omit = new Set(options.omit ?? []);
   const m = materials();
   const root = new THREE.Group();
@@ -635,13 +682,18 @@ export function createLrvModel(options: VehicleOptions = {}): RoverModel {
   // right hand on the T-handle between the seats
   cdrPose.elbow[1] = v3(0.33, 0.32, -0.08);
   cdrPose.hand[1] = handle.clone().sub(cdr).add(v3(0, 0.01, 0));
-  astronaut(b, m, cdr, true, cdrPose);
+  if (!crewModels) astronaut(b, m, cdr, true, cdrPose);
   // the LMP's inboard (left) arm tucked in: flared like his right one it ran
   // through the commander's right arm, which reaches to the T-handle
   const lmpPose = kneesPose();
   lmpPose.shoulder[0] = v3(-0.23, 0.5, 0.08);
   lmpPose.elbow[0] = v3(-0.17, 0.27, -0.12);
-  astronaut(b, m, lmp, false, lmpPose);
+  if (!crewModels) astronaut(b, m, lmp, false, lmpPose);
+  if (crewModels) {
+    crewModels.cdr.position.copy(cdr);
+    crewModels.lmp.position.copy(lmp);
+    body.add(crewModels.cdr, crewModels.lmp);
+  }
 
   b.build(body);
 

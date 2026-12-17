@@ -96,6 +96,14 @@ export interface VehicleSpec {
  */
 export interface VehicleOptions {
   omit?: string[];
+  /**
+   * The LRV's crew: name tags and the mission patch on the suits, as named in
+   * public/vehicles/crew/decals/ (nametag_<name>.webp, patch_<id>.webp).
+   * Absent: the models keep the tags they were exported with.
+   */
+  crew?: { commander: string; lmp: string; patch: string };
+  /** Load the lighter models (the Mobile preset); set by main.ts, not by mission.json. */
+  light?: boolean;
 }
 
 export const PERSEVERANCE_DRIVE: DriveParams = {

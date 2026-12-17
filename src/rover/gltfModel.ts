@@ -10,6 +10,19 @@ import type { RoverModel } from './model';
 
 const TARGET_LENGTH_M = 3.4; // bbox length incl. arm — leaves the body ~3 m
 
+/** A GLB's scene (Draco geometry, WebP textures); rejects on failure. */
+export async function loadGlb(url: string): Promise<THREE.Group> {
+  const loader = new GLTFLoader();
+  const draco = new DRACOLoader();
+  draco.setDecoderPath('/assets/draco/');
+  loader.setDRACOLoader(draco);
+  try {
+    return (await loader.loadAsync(url)).scene;
+  } finally {
+    draco.dispose();
+  }
+}
+
 export async function loadRoverGlb(url: string): Promise<RoverModel | null> {
   try {
     const loader = new GLTFLoader();

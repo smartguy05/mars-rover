@@ -6,7 +6,7 @@
   "sun": { "azimuthDeg": 285, "elevationDeg": 55 },
   "exposure": 0.7,
   "vehicle": "lrv",
-  "vehicleOptions": { "omit": ["sep", "gravimeter"] },
+  "vehicleOptions": { "omit": ["sep", "gravimeter"], "crew": { "commander": "young", "lmp": "duke", "patch": "apollo16" } },
   "time": { "unit": "EVA", "start": 1 },
   "photos": "static",
   "props": "data/props.json",

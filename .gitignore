@@ -6,3 +6,5 @@ work/
 .claude/settings.local.json
 /*.jpeg
 __pycache__/
+__pycache__/
+*.blend1
