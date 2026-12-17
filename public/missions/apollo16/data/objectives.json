@@ -1,3 +1,81 @@
 {
-  "objectives": []
+ "objectives": [
+  {
+   "rmc": "eva1_alsep",
+   "sol": 1,
+   "targetSol": 1,
+   "name": "Deploy the ALSEP",
+   "blurb": "Set out the surface experiments, drill the deep core and fire the thumper along the geophone line."
+  },
+  {
+   "rmc": "eva1_stn1",
+   "sol": 1,
+   "targetSol": 1,
+   "name": "Big Muley",
+   "blurb": "Station 1 at Plum crater, where Charlie found the largest rock of the Apollo programme."
+  },
+  {
+   "rmc": "eva1_stn2",
+   "sol": 1,
+   "targetSol": 1,
+   "name": "Buster crater",
+   "blurb": "Station 2 between Spook and Buster craters."
+  },
+  {
+   "rmc": "eva1_grandprix",
+   "sol": 1,
+   "targetSol": 1,
+   "name": "The Grand Prix",
+   "blurb": "Put the rover through its paces in front of the 16 mm camera."
+  },
+  {
+   "rmc": "eva2_stn4",
+   "sol": 2,
+   "targetSol": 2,
+   "name": "Up Stone Mountain",
+   "blurb": "Station 4 at the Cinco craters, the highest and farthest stop."
+  },
+  {
+   "rmc": "eva2_stn8",
+   "sol": 2,
+   "targetSol": 2,
+   "name": "South Ray's ray",
+   "blurb": "Station 8 on the bright ray, among blocks thrown out 2 million years ago."
+  },
+  {
+   "rmc": "eva2_stn10",
+   "sol": 2,
+   "targetSol": 2,
+   "name": "Back by the ALSEP",
+   "blurb": "Station 10 between the LM and the ALSEP to end the second moonwalk."
+  },
+  {
+   "rmc": "eva3_stn11",
+   "sol": 3,
+   "targetSol": 3,
+   "name": "North Ray crater",
+   "blurb": "Station 11 on the rim of North Ray, 4.4 km north of the LM."
+  },
+  {
+   "rmc": "eva3_houserock",
+   "sol": 3,
+   "targetSol": 3,
+   "name": "House Rock",
+   "blurb": "Walk to the house-sized block on North Ray's rim."
+  },
+  {
+   "rmc": "eva3_stn13",
+   "sol": 3,
+   "targetSol": 3,
+   "name": "Shadow Rock",
+   "blurb": "Sample the permanently shaded soil under Shadow Rock."
+  },
+  {
+   "rmc": "eva3_vip",
+   "sol": 3,
+   "targetSol": 3,
+   "name": "Park the rover at the VIP site",
+   "blurb": "Leave the rover east of the LM, where its camera filmed Orion's lift-off."
+  }
+ ]
 }
