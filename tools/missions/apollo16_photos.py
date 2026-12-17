@@ -119,9 +119,17 @@ CAPTION_STATION = [
 # Frames left out: blank, fogged, sun- or light-struck, badly blurred or exposed,
 # accidental shots of the rover's floor and seats.
 REJECT = re.compile(r'^\W*(blank|fogged|out[- ]of[- ]focus)\b|\b(sunstruck|sun-struck|lightstruck|light-struck|badly blurred|'
-                    r'overexposed|over-exposed|underexposed|partial frame|test frame|advance the film|footpan|LRV (floor|seats?)\b|'
+                    r'completely black|overexposed|over-exposed|underexposed|partial frame|test frame|advance the film|footpan|LRV (floor|seats?)\b|'
                     r'from orbit|lunar orbit|CSM)', re.I)
-REJECT_FRAMES: set[str] = set()
+REJECT_FRAMES: set[str] = {
+    'AS16-110-18030',   # "Sun struck across the center"
+    'AS16-110-18031',   # blurred, shot while advancing the film
+    'AS16-117-18853',   # blurred
+    'AS16-117-18724', 'AS16-116-18722',  # washed out by sun glare
+    'AS16-112-18193', 'AS16-112-18261',  # streaked; featureless
+    'AS16-110-17964',   # glare across the frame (a Station 4 pan frame)
+    'AS16-105-17153', 'AS16-105-17165', 'AS16-105-17177',  # blurred 500 mm frames of North Ray's interior
+}
 # Frame id -> stop (None: no stop), checked by hand against the library's notes; wins
 # over the windows, the caption rule and the driving rule.
 FRAME_STOP: dict[str, str | None] = {
@@ -146,6 +154,10 @@ FRAME_STOP: dict[str, str | None] = {
     'AS16-116-18708': 'eva1_lm', 'AS16-116-18709': 'eva1_lm',      # the far-UV camera; Charlie at the rover near the LM
     'AS16-116-18723': 'eva1_lm', 'AS16-116-18724': 'eva1_lm',      # John walking back from the VIP site: Charlie at the LM
 }
+# Charlie's 500 mm series of Stone Mountain from the LM at the start of EVA 3 (the library
+# times only its first frame; the next timed frame is at North Ray, so the neighbour rule
+# leaves the rest unplaced; its assembled-pan entry is not a station pan, see PAN_SKIP).
+FRAME_STOP.update({f'AS16-105-{n}': 'eva1_lm' for n in range(17054, 17117)})
 DRIVING = re.compile(r'\b(LRV traverse|traverse from|traverse to|traverse photo|while driving|during the drive|drive (to|back)|'
                      r'on the way (to|back)|from the moving Rover|while (the Rover was|they were) moving|Rover pan|'
                      r'outbound drive|return drive)\b', re.I)
@@ -210,7 +222,7 @@ THINGS = [
     (r'\bPSE\b|\bseismometer\b', 'the seismometer'), (r'\bLSM\b|(?<!portable )\bmagnetometer\b', 'the magnetometer'),
     (r'\bmortar\b', 'the mortar package'), (r'\bthumper\b', 'the thumper'), (r'\bgeophones?\b', 'geophones'),
     (r'\bhammer\b', 'the hammer'), (r'\bphotograph of (his|Charlie\'s) family\b|\bfamily (photo|portrait|picture)\b', 'Duke’s family photograph'),
-    (r'\bEarth\b', 'Earth'), (r'\bplss\b', 'a backpack'),
+    (r'(?<!to )(?<!on )(?<!from )\bEarth\b', 'Earth'), (r'\bplss\b', 'a backpack'),
 ]
 PLACES = [
     (r'\bNorth Ray\b', 'North Ray crater'), (r'\bSouth Ray\b', 'South Ray crater'), (r'\bBaby Ray\b', 'Baby Ray'),
@@ -256,7 +268,6 @@ CAPTIONS: dict[str, str] = {
     'AS16-117-18841': 'Duke’s family photograph on the lunar surface, the best frame of his series',
     'AS16-117-18842': 'A piece of beta cloth on which Duke wrote “64-C”, his test-pilot school class',
     'AS16-117-18844': 'A medallion for the US Air Force’s 25th anniversary, left on the surface',
-    'AS16-117-18853': 'Young at the rover’s right-hand seat (blurred)',
     'AS16-116-18723': 'Duke near the LM’s ladder, from Young’s walk back from the VIP site; the RTG fuel cask at the left',
     'AS16-116-18724': 'Duke at the LM',
     # the ALSEP
@@ -308,8 +319,20 @@ CAPTIONS: dict[str, str] = {
     'AS16-106-17411': 'Stereo pair into the permanent shadow under Shadow Rock',
     'AS16-106-17412': 'A third view into the permanent shadow under Shadow Rock',
     # Station 10 prime and the VIP site
+    'AS16-106-17349': 'Duke’s second series along the base of House Rock, frame 1 of 6',
+    'AS16-106-17350': 'Duke’s second series along the base of House Rock, frame 2 of 6',
+    'AS16-106-17351': 'Duke’s second series along the base of House Rock, frame 3 of 6',
+    'AS16-106-17352': 'Duke’s second series along the base of House Rock, frame 4 of 6',
+    'AS16-106-17353': 'Duke’s second series along the base of House Rock, frame 5 of 6',
+    'AS16-106-17354': 'Duke’s second series along the base of House Rock, frame 6 of 6: Young at Outhouse Rock',
+    'AS16-116-18654': 'Down-sun view before Young’s sample on the walk back from House Rock',
+    'AS16-116-18655': 'Down-sun stereo pair before Young’s sample on the walk back from House Rock',
+    'AS16-106-17355': 'Before Duke’s sample on the walk back from House Rock',
+    'AS16-106-17356': 'Stereo pair before Duke’s sample on the walk back from House Rock',
     'AS16-116-18697': 'Duke starts the double core at Station 10 prime, from the front of the rover',
     'AS16-116-18707': 'Young’s white rock from farther back (slightly out of focus)',
+    'AS16-116-18710': 'The rock Duke first picked to set on the portable magnetometer at the VIP site',
+    'AS16-116-18711': 'Stereo pair: the rock Duke first picked to set on the portable magnetometer',
     'AS16-116-18712': 'The rock Duke picked up to set on the portable magnetometer at the VIP site',
     'AS16-116-18717': 'Duke brushes the dust off the rover’s left battery mirror at the VIP site',
     'AS16-116-18718': 'Duke at the front of the rover, the battery covers open',
