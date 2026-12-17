@@ -87,8 +87,8 @@ def get_s(s: str) -> int:
 #   TPR:     the stop beside Turning Point Rock, 164:45–164:48 [trvsta6].
 #   6:       sta6 164:51–166:02.     7:     sta7 166:05–166:31.
 #   8:       sta8 166:36–167:35.     9:     sta9 167:52–168:49.
-#   VIP:     Gene drove the rover out at 169:42 and was back at the LM by 170:28
-#            [clsout3]; the cameras were swapped then, so his frames are on
+#   VIP:     Gene drove the rover out at 169:42 and left it to lay Seismic Charge 3
+#            at 170:24 [clsout3]; the cameras were swapped then, so his frames are on
 #            magazine 143 (Jack's, at the LM and ALSEP, on 134).
 STOP_WINDOWS: dict[str, list[tuple[str, str, frozenset | None]]] = {
     'eva1_lm': [('112:00:00', '119:07:00', None), ('123:16:00', '141:45:00', None),
@@ -106,7 +106,7 @@ STOP_WINDOWS: dict[str, list[tuple[str, str, frozenset | None]]] = {
     'eva3_stn7': [('166:05:00', '166:31:00', None)],
     'eva3_stn8': [('166:36:00', '167:35:00', None)],
     'eva3_stn9': [('167:52:00', '168:49:00', None)],
-    'eva3_vip': [('169:42:00', '170:28:00', frozenset({143}))],
+    'eva3_vip': [('169:42:00', '170:24:00', frozenset({143}))],
 }
 
 # Captions that name one station override the windows (some frames are untimed and
@@ -267,10 +267,11 @@ def windows() -> list[tuple[int, int, str, frozenset | None]]:
 def stop_at(t: int | None, mag: int, ws) -> str | None:
     if t is None:
         return None
+    # A window limited to some magazines wins for those magazines (the VIP window lies
+    # inside the LM's EVA-3 closeout window) and leaves the others to the open windows.
     for a, b, s, mags in ws:
-        if a <= t <= b and (mags is None or mag in mags):
+        if a <= t <= b and mags is not None and mag in mags:
             return s
-    # A window limited to some magazines leaves the others to the next window.
     for a, b, s, mags in ws:
         if a <= t <= b and mags is None:
             return s
@@ -547,6 +548,7 @@ def make_caption(f: dict, stop_label: str, pan: dict | None) -> str:
 
 # Hand-written captions for frames whose generated caption would miss the point.
 CAPTIONS: dict[str, str] = {
+    'AS17-134-20506': 'The LM and the flag up-sun at the end of EVA 3, rover tracks in front',
     'AS17-143-21938': 'Cernan threw his geology hammer: the hammer in flight against the black sky',
     'AS17-143-21939': 'The thrown hammer, end-on and barely visible, still in flight',
     'AS17-143-21940': 'Dust kicked up where the hammer came down',
