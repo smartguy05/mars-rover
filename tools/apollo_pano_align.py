@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Apollo station panoramas, stage 1: frame intrinsics and relative rotations.
 
-For every panorama chosen in tools/apollo_pano_config.json (one per stop), read
-its frames from the pan manifest (work/apollo17/pano_frames.json, written by
-tools/apollo_photos.py; the HR scans are in work/alsj/hr/) and:
+For every panorama chosen in the mission's tools/missions/<mission>_pano.json
+(one per stop), read its frames from the pan manifest
+(work/<mission>/pano_frames.json, written by tools/apollo_photos.py; the HR
+scans are in work/alsj/hr/) and:
 
   1. Intrinsics from the réseau. The Hasselblad EL Data Camera has a glass
      réseau plate on the film plane: a 5 x 5 grid of crosses 10 mm apart, the
@@ -25,10 +26,11 @@ tools/apollo_photos.py; the HR scans are in work/alsj/hr/) and:
   4. The pan axis (the normal of the plane the optical axes sweep) gives the
      local vertical; image-up decides its sign. Heading is left to stage 2.
 
-Writes work/apollo17/pano/<stop>/align.json. Matches are cached per pan.
+Writes work/<mission>/pano/<stop>/align.json. Matches are cached per pan.
 
-Usage: python3 -I tools/apollo_pano_align.py [--only stop,stop] [--force] [--rematch]
-  --force redoes the solve (matches stay cached), --rematch also redoes the feature matching.
+Usage: python3 -I tools/apollo_pano_align.py [<mission>] [--only stop,stop] [--force] [--rematch]
+  <mission> defaults to apollo17. --force redoes the solve (matches stay cached),
+  --rematch also redoes the feature matching.
 """
 import json
 import math
@@ -43,9 +45,28 @@ from scipy.optimize import least_squares
 from scipy.spatial.transform import Rotation
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-WORK = os.path.join(ROOT, 'work', 'apollo17')
 HR = os.path.join(ROOT, 'work', 'alsj', 'hr')
-CONFIG = os.path.join(ROOT, 'tools', 'apollo_pano_config.json')
+DEFAULT_MISSION = 'apollo17'
+
+
+def set_mission(mission):
+    """Point the module at a mission: its scratch folder and its panorama config."""
+    global MISSION_ID, WORK, CONFIG
+    MISSION_ID = mission
+    WORK = os.path.join(ROOT, 'work', mission)
+    CONFIG = os.path.join(ROOT, 'tools', 'missions', f'{mission}_pano.json')
+    if not os.path.exists(CONFIG):
+        raise SystemExit(f'no panorama config for {mission}: {CONFIG}')
+
+
+def mission_from_argv(argv, commands=()):
+    """The optional leading <mission> argument (anything before the options that is not a command)."""
+    if len(argv) > 1 and not argv[1].startswith('-') and argv[1] not in commands:
+        return argv[1], argv[:1] + argv[2:]
+    return DEFAULT_MISSION, list(argv)
+
+
+set_mission(DEFAULT_MISSION)
 
 FOCAL_MM = 60.0
 RESEAU_MM = 10.0
@@ -789,6 +810,9 @@ def align(stop, cfg_pan, pans, force=False, rematch=False):
 
 
 def main():
+    mission, argv = mission_from_argv(sys.argv)
+    set_mission(mission)
+    sys.argv = argv
     opt = lambda n, d=None: sys.argv[sys.argv.index(n) + 1] if n in sys.argv else d  # noqa: E731
     only = opt('--only')
     only = set(only.split(',')) if only else None

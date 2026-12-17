@@ -2,11 +2,12 @@
 """Apollo station panoramas, stages 2-4: render plan, orientation, composite.
 
 Runs after tools/apollo_pano_align.py (relative rotations in
-work/apollo17/pano/<stop>/align.json). Stages, each its own command:
+work/<mission>/pano/<stop>/align.json; <mission> defaults to apollo17, the
+per-stop choices are in tools/missions/<mission>_pano.json). Stages, each its own command:
 
-  plan     write work/apollo17/pano/plan.json for the game's fill renders:
-           node tools/pano_render.mjs <url> --mission apollo17 \\
-                --plan work/apollo17/pano/plan.json --out work/apollo17/pano/render --width 6144
+  plan     write work/<mission>/pano/plan.json for the game's fill renders:
+           node tools/pano_render.mjs <url> --mission <mission> \\
+                --plan work/<mission>/pano/plan.json --out work/<mission>/pano/render --width 6144
            Rendered where the photographer stood (the orient stage's fitted offset
            from the stop point; run orient first, then plan and render again).
            Two renders per stop, both with the vehicle and the props hidden (the
@@ -17,8 +18,9 @@ work/apollo17/pano/<stop>/align.json). Stages, each its own command:
            edge in every frame) is fitted to the skyline of the 1.45 m render by
            one rotation (heading grid search, then a robust 3-parameter fit). A
            cross-check: the sun's direction in the frames that show it against
-           the sun's computed direction at the pan's GET. tools/apollo_pano_config.json
-           can override heading/tilt per panorama. -> orient.json
+           the sun's computed direction at the pan's GET (the config's "sun" block:
+           Apollo 17's landing-elevation model, or a low-precision ephemeris).
+           The config can override heading/tilt per panorama. -> orient.json
   stitch   composite onto a 6144 x 3072 equirectangular canvas (north at u = 0,
            v = (90 - el) / 180, as src/debug/panoBake.ts): per-frame gains and one
            shared radial falloff from the overlaps and a diffused seam levelling
@@ -29,13 +31,14 @@ work/apollo17/pano/<stop>/align.json). Stages, each its own command:
            horizon, objects standing against the sky kept), gaps and the ground
            under the photographer filled from the render colour-matched to the
            photos (match_fill from tools/pano_stitch.py; grey for black-and-white
-           magazines). Writes public/missions/apollo17/pano/<stop>_{e,w}.webp,
+           magazines). Writes public/missions/<mission>/pano/<stop>_{e,w}.webp,
            a preview JPG, and the stop's entry in data/panos.json — only for stops
            with "publish": true in the config (looked at and judged good).
 
-Usage: python3 -I tools/apollo_pano_stitch.py plan|orient|stitch [--only stop,stop] [--preview DIR]
+Usage: python3 -I tools/apollo_pano_stitch.py [<mission>] plan|orient|stitch [--only stop,stop] [--preview DIR]
 Run one stitch at a time (each takes ~3 GB).
 """
+import datetime as dt
 import json
 import math
 import os
@@ -53,10 +56,20 @@ import apollo_pano_align as al  # noqa: E402
 import pano_stitch as ps  # noqa: E402
 
 ROOT = al.ROOT
-WORK = os.path.join(al.WORK, 'pano')
-RENDER = os.path.join(WORK, 'render')
-MISSION = os.path.join(ROOT, 'public', 'missions', 'apollo17')
-OUT = os.path.join(MISSION, 'pano')
+
+
+def set_mission(mission):
+    """Point both modules at a mission: scratch folder, config, public mission folder, sun model."""
+    global MISSION_ID, WORK, RENDER, MISSION, OUT, SUN
+    al.set_mission(mission)
+    MISSION_ID = mission
+    WORK = os.path.join(al.WORK, 'pano')
+    RENDER = os.path.join(WORK, 'render')
+    MISSION = os.path.join(ROOT, 'public', 'missions', mission)
+    OUT = os.path.join(MISSION, 'pano')
+    SUN = al.load_config()['sun']
+
+
 EYE_M = 1.45  # the Hasselblad on the chest bracket (src/rover/vehicles.ts bakeEye)
 PATCH_EYE_M = 3.5
 W, H = 6144, 3072
@@ -67,12 +80,12 @@ FEATHER_DEG = 3.0  # photo -> fill cross-fade inside the photos' outline
 VEIL_DROP = 0.4  # frames whose darkest 1 % sit this far above black (shot into the sun) are left out
 LOW_W, LOW_H = ps.LOW_W, ps.LOW_H
 
-# Sun at the site during the EVAs, for the cross-check: elevation 13.3 deg at
-# touchdown (GET 110:21:58, ALSJ), the hour angle advancing 360 deg per synodic
-# month, the subsolar latitude taken as 0 (it was within ~1.5 deg).
-LAT_DEG = 20.19
-LAND_GET_H = 110 + 21 / 60 + 58 / 3600
-LAND_SUN_EL = 13.3
+# Sun at the site during the EVAs, for the cross-check; the mission config's "sun" block says how.
+# "landing" (Apollo 17): the elevation at touchdown (13.3 deg at GET 110:21:58, ALSJ), the hour
+# angle advancing 360 deg per synodic month, the subsolar latitude taken as 0 (it was within ~1.5 deg).
+# "ephemeris": the time is launch + GET, and the Sun's direction at the site comes from
+# sun_ephemeris() below. On Apollo 17 the two agree within 0.05 deg in elevation and ~0.9 deg
+# in azimuth over the EVAs.
 
 
 def get_hours(s):
@@ -82,14 +95,86 @@ def get_hours(s):
 
 def sun_at(get):
     """Sun (azimuth, elevation) in degrees at the site for a GET in hours."""
-    phi = math.radians(LAT_DEG)
-    H0 = -math.degrees(math.acos(math.sin(math.radians(LAND_SUN_EL)) / math.cos(phi)))
-    Hh = math.radians(H0 + (get - LAND_GET_H) * 360 / (29.530589 * 24))
+    if SUN['model'] == 'ephemeris':
+        t = dt.datetime.fromisoformat(SUN['launch_utc'].replace('Z', '+00:00')) + dt.timedelta(hours=get)
+        return sun_ephemeris(t, SUN['lon_deg'], SUN['lat_deg'])
+    phi = math.radians(SUN['lat_deg'])
+    H0 = -math.degrees(math.acos(math.sin(math.radians(SUN['landing_sun_el_deg'])) / math.cos(phi)))
+    Hh = math.radians(H0 + (get - get_hours(SUN['landing_get'])) * 360 / (29.530589 * 24))
     # declination 0: unit vector (east, north, up)
     e = -math.sin(Hh) * 1.0
     n = -math.sin(phi) * math.cos(Hh)
     u = math.cos(phi) * math.cos(Hh)
     return math.degrees(math.atan2(e, n)) % 360, math.degrees(math.asin(u))
+
+
+def sun_ephemeris(t_utc, lon_deg, lat_deg):
+    """Sun (azimuth, elevation) in degrees at a lunar site (east longitude, latitude) at a UTC time.
+
+    The Sun and the Moon from the Astronomical Almanac's low-precision formulae (Sun ~0.01 deg,
+    Moon ~0.3 deg, which moves the Moon-Sun direction by ~0.001 deg), precessed to the J2000
+    ecliptic, and the Moon's orientation from the IAU (WGCCRE 2009) rotation model. Apollo 15
+    at touchdown (1971-07-30 22:16:29 UTC) gives 12.0 deg, Apollo 17 13.35 deg (ALSJ: 13.3).
+    """
+    j2000 = dt.datetime(2000, 1, 1, 12, tzinfo=dt.timezone.utc)
+    d = (t_utc - j2000).total_seconds() / 86400 + 42.2 / 86400  # TT - UTC ~42 s around 1971-72
+    T = d / 36525
+    s = lambda a: math.sin(math.radians(a))
+    c = lambda a: math.cos(math.radians(a))
+    # Sun, geocentric ecliptic of date
+    L = 280.460 + 0.9856474 * d
+    g = 357.528 + 0.9856003 * d
+    lam_s = L + 1.915 * s(g) + 0.020 * s(2 * g)
+    r_s = (1.00014 - 0.01671 * c(g) - 0.00014 * c(2 * g)) * 149597870.7
+    # Moon, geocentric ecliptic of date
+    lam_m = (218.32 + 481267.881 * T + 6.29 * s(135.0 + 477198.87 * T) - 1.27 * s(259.3 - 413335.36 * T)
+             + 0.66 * s(235.7 + 890534.22 * T) + 0.21 * s(269.9 + 954397.74 * T)
+             - 0.19 * s(357.5 + 35999.05 * T) - 0.11 * s(186.5 + 966404.03 * T))
+    bet_m = (5.13 * s(93.3 + 483202.02 * T) + 0.28 * s(228.2 + 960400.89 * T)
+             - 0.28 * s(318.3 + 6003.15 * T) - 0.17 * s(217.6 - 407332.21 * T))
+    par = (0.9508 + 0.0518 * c(135.0 + 477198.87 * T) + 0.0095 * c(259.3 - 413335.36 * T)
+           + 0.0078 * c(235.7 + 890534.22 * T) + 0.0028 * c(269.9 + 954397.74 * T))
+    r_m = 6378.14 / s(par)
+    # of date -> J2000 ecliptic (general precession in longitude)
+    prec = 1.396971 * T
+    eps = 23.4392911
+
+    def eq(lam, bet, r):
+        lam -= prec
+        x = r * c(bet) * c(lam)
+        y = r * c(bet) * s(lam)
+        z = r * s(bet)
+        return [x, y * c(eps) - z * s(eps), y * s(eps) + z * c(eps)]
+    S = eq(lam_s, 0.0, r_s)
+    M = eq(lam_m, bet_m, r_m)
+    v = [S[i] - M[i] for i in range(3)]
+    # IAU (WGCCRE 2009) lunar orientation
+    E = [None, 125.045 - 0.0529921 * d, 250.089 - 0.1059842 * d, 260.008 + 13.0120009 * d,
+         176.625 + 13.3407154 * d, 357.529 + 0.9856003 * d, 311.589 + 26.4057084 * d,
+         134.963 + 13.0649930 * d, 276.617 + 0.3287146 * d, 34.226 + 1.7484877 * d,
+         15.134 - 0.1589763 * d, 119.743 + 0.0036096 * d, 239.961 + 0.1643573 * d, 25.053 + 12.9590088 * d]
+    a0 = (269.9949 + 0.0031 * T - 3.8787 * s(E[1]) - 0.1204 * s(E[2]) + 0.0700 * s(E[3]) - 0.0172 * s(E[4])
+          + 0.0072 * s(E[6]) - 0.0052 * s(E[10]) + 0.0043 * s(E[13]))
+    d0 = (66.5392 + 0.0130 * T + 1.5419 * c(E[1]) + 0.0239 * c(E[2]) - 0.0278 * c(E[3]) + 0.0068 * c(E[4])
+          - 0.0029 * c(E[6]) + 0.0009 * c(E[7]) + 0.0008 * c(E[10]) - 0.0009 * c(E[13]))
+    W = (38.3213 + 13.17635815 * d - 1.4e-12 * d * d + 3.5610 * s(E[1]) + 0.1208 * s(E[2]) - 0.0642 * s(E[3])
+         + 0.0158 * s(E[4]) + 0.0252 * s(E[5]) - 0.0066 * s(E[6]) - 0.0047 * s(E[7]) - 0.0046 * s(E[8])
+         + 0.0028 * s(E[9]) + 0.0052 * s(E[10]) + 0.0040 * s(E[11]) + 0.0019 * s(E[12]) - 0.0044 * s(E[13]))
+    # body axes in the equatorial frame
+    pole = [c(d0) * c(a0), c(d0) * s(a0), s(d0)]
+    node = [-s(a0), c(a0), 0.0]  # ascending node of the body equator on the ICRF equator: direction a0 + 90
+    q = [pole[1] * node[2] - pole[2] * node[1], pole[2] * node[0] - pole[0] * node[2], pole[0] * node[1] - pole[1] * node[0]]
+    xb = [c(W) * node[i] + s(W) * q[i] for i in range(3)]  # prime meridian
+    yb = [pole[(i + 1) % 3] * xb[(i + 2) % 3] - pole[(i + 2) % 3] * xb[(i + 1) % 3] for i in range(3)]
+    dot = lambda a, b: sum(a[i] * b[i] for i in range(3))
+    vb = [dot(v, xb), dot(v, yb), dot(v, pole)]
+    n = math.sqrt(dot(vb, vb))
+    vb = [x / n for x in vb]
+    lo, la = math.radians(lon_deg), math.radians(lat_deg)
+    up = [math.cos(la) * math.cos(lo), math.cos(la) * math.sin(lo), math.sin(la)]
+    east = [-math.sin(lo), math.cos(lo), 0.0]
+    north = [-math.sin(la) * math.cos(lo), -math.sin(la) * math.sin(lo), math.cos(la)]
+    return math.degrees(math.atan2(dot(vb, east), dot(vb, north))) % 360, math.degrees(math.asin(dot(vb, up)))
 
 
 def cfg():
@@ -131,7 +216,7 @@ def cmd_plan(only):
                          'sol': st[stop]['sol']})
     with open(os.path.join(WORK, 'plan.json'), 'w') as f:
         json.dump(plan, f, indent=1)
-    print(f'{len(plan)} renders planned -> work/apollo17/pano/plan.json')
+    print(f'{len(plan)} renders planned -> work/{MISSION_ID}/pano/plan.json')
 
 
 # ---------------------------------------------------------------- geometry
@@ -1141,7 +1226,7 @@ def stitch(stop, c, preview=None):
             'lookAz': round(look_az, 1), 'band_patch_frac': round(band_frac, 4)}
     with open(os.path.join(WORK, stop, 'stitch.json'), 'w') as f:
         json.dump(info, f, indent=1)
-    print(f'  {stop}: coverage {info["coverage"]}, preview work/apollo17/pano/{stop}/preview.jpg ({time.time() - t0:.0f} s)',
+    print(f'  {stop}: coverage {info["coverage"]}, preview work/{MISSION_ID}/pano/{stop}/preview.jpg ({time.time() - t0:.0f} s)',
           flush=True)
     return img, info
 
@@ -1180,6 +1265,9 @@ def cmd_stitch(only, preview):
 
 
 def main():
+    mission, argv = al.mission_from_argv(sys.argv, ('plan', 'orient', 'stitch'))
+    set_mission(mission)
+    sys.argv = argv
     if len(sys.argv) < 2 or sys.argv[1] not in ('plan', 'orient', 'stitch'):
         print(__doc__)
         sys.exit(1)
@@ -1194,6 +1282,8 @@ def main():
     else:
         cmd_stitch(only, opt('--preview'))
 
+
+set_mission(al.DEFAULT_MISSION)
 
 if __name__ == '__main__':
     main()

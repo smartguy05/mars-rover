@@ -1,0 +1,72 @@
+{
+ "note": "Which crew panorama is stitched for each Apollo 15 stop (tools/apollo_pano_align.py apollo15, tools/apollo_pano_stitch.py apollo15), by its title and magazine in tools/apollo15_pano_frames.json. Overrides as in tools/missions/apollo17_pano.json. search_m follows how the stop was placed (tools/missions/apollo15_stops.py): 60 m where the hardware table or a labelled LROC detail fixes it, 100 m for a map position on a visible feature, 150 m for a map position alone or a probable one.",
+ "sun": {
+  "model": "ephemeris",
+  "launch_utc": "1971-07-26T13:34:00Z",
+  "lat_deg": 26.1322,
+  "lon_deg": 3.6339,
+  "note": "for the sun cross-check in orient: time = launch (1971-07-26 13:34:00 UTC) + GET; site = LM Falcon (LROC table). Touchdown (GET 104:42:29) gives 12.0 deg elevation; GET 143:08 azimuth 105.7 deg (journal, nav initialisation: 13 deg south of east); GET 148:23 31.5 deg (journal: about 30 deg)"
+ },
+ "panoramas": {
+  "eva1_stn1": {
+   "title": "Station 1 Pan",
+   "magazine": 85,
+   "search_m": 100
+  },
+  "eva1_stn2": {
+   "title": "Second Station 2 Pan",
+   "magazine": 85,
+   "search_m": 150
+  },
+  "eva1_alsep": {
+   "title": "Jim's ALSEP Pan at the end of EVA-2",
+   "magazine": 87,
+   "search_m": 60
+  },
+  "eva2_stn6": {
+   "title": "Station 6 Jim's First Pan",
+   "magazine": 85,
+   "search_m": 150
+  },
+  "eva2_stn6a": {
+   "title": "Station 6a Pan",
+   "magazine": 90,
+   "search_m": 150
+  },
+  "eva2_stn7": {
+   "title": "Station 7 Pan",
+   "magazine": 90,
+   "search_m": 100
+  },
+  "eva2_stn4": {
+   "title": "Station 4 Pan",
+   "magazine": 90,
+   "search_m": 100
+  },
+  "eva2_stn8": {
+   "title": "Dave's Station 8 Pan",
+   "magazine": 92,
+   "search_m": 150
+  },
+  "eva3_stn9": {
+   "title": "Station 9 Pan",
+   "magazine": 82,
+   "search_m": 60
+  },
+  "eva3_stn9a": {
+   "title": "Station 9a Pan",
+   "magazine": 82,
+   "search_m": 60
+  },
+  "eva3_stn10": {
+   "title": "Station 10 Jim's Pan",
+   "magazine": 82,
+   "search_m": 60
+  },
+  "eva3_vip": {
+   "title": "VIP Site Pan",
+   "magazine": 88,
+   "search_m": 60
+  }
+ }
+}
