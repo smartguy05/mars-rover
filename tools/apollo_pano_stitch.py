@@ -63,6 +63,7 @@ W, H = 6144, 3072
 BAND_SIGMA = 6.0  # px: the split between the low band and the detail
 GAIN_STRENGTH = 0.55  # fraction (in log space) of the solved per-frame gain spread applied
 LOW_SIGMA = 40.0  # px: how wide the low band is cross-faded at a seam
+FEATHER_DEG = 3.0  # photo -> fill cross-fade inside the photos' outline
 LOW_W, LOW_H = ps.LOW_W, ps.LOW_H
 
 # Sun at the site during the EVAs, for the cross-check: elevation 13.3 deg at
@@ -344,6 +345,11 @@ N_AZ = 1440
 FRAME_SKY_MAX_DEG = 0.8  # a frame whose skyline is further off than this after the joint fit is misplaced
 FRAME_MOVE_MAX_DEG = 12.0  # moved this far by the joint fit: the bundle had it badly wrong, do not trust it
 FRAME_LINK_MAX_DEG = 0.25
+# a frame whose matched neighbours hold it tightly is kept with its skyline up to this far off the
+# terrain's: near rims and the 2 m DTM differ by a degree or two, and a gap filled from the render
+# looks worse than a photo that sits a little off the game's skyline
+FRAME_LINK_KEEP_DEG = 0.12
+FRAME_SKY_LINKED_MAX_DEG = 2.5
 REFINE_SKY_WEIGHT = 0.5  # one skyline point against one matched feature point
 
 
@@ -625,7 +631,8 @@ def refine(pan, Rc, sky, pts, w_sky=REFINE_SKY_WEIGHT):
     reject = {}
     for k in range(n):
         cnt, med = per_sky.get(k, (0, None))
-        if cnt >= 30 and med > FRAME_SKY_MAX_DEG:
+        well_linked = nlinks[k] >= 1 and link_med[k] is not None and link_med[k] <= FRAME_LINK_KEEP_DEG
+        if cnt >= 30 and med > FRAME_SKY_MAX_DEG and not (well_linked and med <= FRAME_SKY_LINKED_MAX_DEG):
             reject[pan.fids[k]] = f'its skyline sits {med:.1f} deg off the terrain'
         elif moved[k] > FRAME_MOVE_MAX_DEG:
             reject[pan.fids[k]] = f'the joint fit moved it {moved[k]:.1f} deg from the bundle'
@@ -641,6 +648,7 @@ def refine(pan, Rc, sky, pts, w_sky=REFINE_SKY_WEIGHT):
                'sky_within_1deg': float((np.abs(sky_deg) < 1).mean()) if len(sky_deg) else None,
                'frame_change_deg': [round(m, 3) for m in moved],
                'frame_sky': {pan.fids[k]: [v[0], round(v[1], 3)] for k, v in per_sky.items()},
+               'frame_link_median_deg': {pan.fids[k]: (None if v is None else round(v, 3)) for k, v in enumerate(link_med)},
                'rejected': reject}
 
 
@@ -738,6 +746,47 @@ def load_fill(stop, bw):
     return fill, mask, float(fl.mean())
 
 
+PHOTO_SKY_MAX_RAISE_DEG = 3.0
+
+
+def photo_skyline(lum, cover, sky_r, el_rows, hz):
+    """Per canvas column, the elevation where the stitched photos' ground meets their black sky.
+
+    Searched from PHOTO_SKY_MAX_RAISE_DEG above the render's skyline down to it: the topmost row
+    from which the blurred brightness stays above 40 % of the ground just below the render's
+    skyline. Columns without photo cover there keep the render's skyline (returned as -90).
+    """
+    Hh, Ww = lum.shape
+    b = cv2.GaussianBlur(lum, (0, 0), 2.0)
+    px_deg = Hh / 180.0
+    out = np.full(Ww, -90.0)
+    r_sky = np.clip(((90.0 - sky_r) * px_deg).astype(int), 0, Hh - 1)
+    top = np.clip(r_sky - int(PHOTO_SKY_MAX_RAISE_DEG * px_deg), 0, Hh - 1)
+    for c_ in range(Ww):
+        r1 = r_sky[c_]
+        r0 = top[c_]
+        g = b[r1 + int(0.8 * px_deg):r1 + int(3 * px_deg), c_]
+        if cover[r1, c_] < 0.5 or cover[r0, c_] < 0.5 or g.size == 0:
+            continue
+        # halfway between the sky's glare level and the ground just below
+        haze = float(hz[r0, c_])
+        ground = float(np.median(g))
+        if ground - haze < 0.08:
+            continue
+        thr = haze + 0.5 * (ground - haze)
+        col = b[r0:r1 + 1, c_] > thr
+        # topmost row from which the rest of the window down to the render skyline is ground
+        run = np.flip(np.cumprod(np.flip(col)))
+        idx = np.argmax(run > 0) if run.any() else None
+        if idx is None or not run[idx]:
+            continue
+        out[c_] = el_rows[r0 + idx]
+    # one noisy column must not punch a spike into the sky
+    from scipy.ndimage import median_filter
+    out = median_filter(out, size=15, mode='wrap')
+    return out, int((out > sky_r + 0.3).sum())
+
+
 def stitch(stop, c, preview=None):
     t0 = time.time()
     pan = Pan(stop)
@@ -768,15 +817,17 @@ def stitch(stop, c, preview=None):
         # veiling glare (up-sun frames): the darkest parts of the frame are lifted off black.
         # Take the lift off, and let such a frame give way wherever another one covers
         hh_, ww_ = img.shape[:2]
-        core = img[int(0.05 * hh_):int(0.95 * hh_):4, int(0.05 * ww_):int(0.95 * ww_):4].mean(-1)
-        veil = float(np.percentile(core, 1.0))
+        core = img[int(0.05 * hh_):int(0.95 * hh_):4, int(0.05 * ww_):int(0.95 * ww_):4].reshape(-1, 3)
+        # per channel: the glare of an up-sun frame is tinted (blue on the colour magazines)
+        veil_c = np.percentile(core, 1.0, axis=0).astype(np.float32)
+        veil = float(veil_c.mean())
         if veil > 0.03:
-            img = np.clip((img - veil) / (1 - veil), 0, 1)
+            img = np.clip((img - veil_c) / (1 - veil_c), 0, 1)
         trust = float(np.clip(1.0 - (veil - 0.04) / 0.12, 0.05, 1.0))
         veils.append(round(veil, 3))
         rgb, valid, x, y = project(pan, k, img, Rc, fp)
         w, r2 = frame_weight(pan, k, x, y, valid)
-        frames.append({'fp': fp, 'rgb': rgb, 'w': w, 'pri': frame_priority(pan, k, x, y, valid) * trust})
+        frames.append({'fp': fp, 'rgb': rgb, 'w': w, 'pri': frame_priority(pan, k, x, y, valid) * trust, 'veil': veil})
         # low-res: the same projection on the LOW canvas from a reduced image
         r0, r1, c0, c1 = fp
         lfp = (r0 * LOW_H // H, min(LOW_H, r1 * LOW_H // H + 1), c0 * LOW_W // W, c1 * LOW_W // W + 1)
@@ -786,12 +837,47 @@ def stitch(stop, c, preview=None):
         low.append({'rows': lrows_all[lfp[0]:lfp[1]], 'cols': np.arange(lfp[2], lfp[3]) % LOW_W,
                     'rgb': lrgb, 'ok': lvalid & (lw > 0.05), 'r2': lr2})
     used = sum(f is not None for f in frames)
+    # colour cast per scan: every scan was colour-balanced on its own, and up-sun frames carry a
+    # tinted glare. The regolith is a near-neutral grey everywhere, so each frame's median
+    # chromaticity over its ground is brought to the pan's median
+    casts = []
+    if not bw:
+        chroma = []
+        for lo in low:
+            if lo is None:
+                chroma.append(None)
+                continue
+            px = lo['rgb'][lo['ok']]
+            lum = px.mean(-1)
+            px = px[(lum > 0.08) & (lum < 0.9)]
+            chroma.append(np.median(px / np.maximum(px.mean(-1, keepdims=True), 1e-3), 0) if len(px) > 200 else None)
+        ok_c = [c_ for c_ in chroma if c_ is not None]
+        if ok_c:
+            target = np.median(ok_c, 0)
+            for k, c_ in enumerate(chroma):
+                if c_ is None:
+                    continue
+                m = np.clip(target / c_, 0.8, 1.25).astype(np.float32)
+                casts.append(np.round(m, 3).tolist())
+                frames[k]['rgb'] = frames[k]['rgb'] * m
+                low[k]['rgb'] = low[k]['rgb'] * m
+            # what heavy glare leaves after the veil is taken off is a colour wash, not the
+            # scene's colour: those frames take the pan's median colour on their own brightness
+            for k, fr in enumerate(frames):
+                if fr is None:
+                    continue
+                t = float(ps.smoothstep(0.04, 0.15, fr['veil']))
+                if t > 0:
+                    for arr in (fr['rgb'], low[k]['rgb']):
+                        grey = arr.mean(-1, keepdims=True) * target.astype(np.float32)
+                        arr *= (1 - t)
+                        arr += t * grey
     gains, (k1, k2) = ps.solve_gains(low)
     # The scans were each levelled on their own, and the overlaps bring back the scene's real
     # range: down-sun ground (the opposition surge) comes out 2-3x brighter than up-sun ground,
     # more than a display shows. Apply part of the gain spread and let the seam levelling and
     # the wide low-band cross-fade absorb the rest as gentle gradients.
-    gains = gains * GAIN_STRENGTH
+    gains = gains * float(c.get('gain_strength', os.environ.get('PANO_GAIN', GAIN_STRENGTH)))
     # gauge: keep the mosaic as bright as the scans themselves are on average (the solve's
     # own gauge, median gain 1, can push the down-sun frames well past white)
     raw_l, cor_l = [], []
@@ -885,6 +971,14 @@ def stitch(stop, c, preview=None):
         fr['rgb'] = fr['lo'] = None
     photo = acc_lo / np.maximum(w_lo, 1e-6)[..., None] + acc_hi / np.maximum(w_hi, 1e-6)[..., None]
     cover = np.clip(w_all * 3.0, 0, 1)
+    # photo -> fill: fade over FEATHER_DEG inside the photos' outline, so a frame that differs from
+    # the render (the bright halo round the photographer's shadow, a sunlit slope) does not end
+    # in a hard-edged rectangle
+    inside = (w_all > 0.02).astype(np.uint8)
+    dist = cv2.distanceTransform(cv2.copyMakeBorder(inside, 0, 0, W // 8, W // 8, cv2.BORDER_WRAP), cv2.DIST_L2, 5)
+    dist = dist[:, W // 8:W // 8 + W]
+    cover = cover * ps.smoothstep(0.0, FEATHER_DEG * H / 180.0, dist).astype(np.float32)
+    del inside, dist
     if os.environ.get('PANO_DEBUG'):
         dbg = os.path.join(WORK, stop, 'debug')
         os.makedirs(dbg, exist_ok=True)
@@ -897,8 +991,11 @@ def stitch(stop, c, preview=None):
     # 3. black sky: above the render's horizon subtract the sky's haze/flare level;
     # what stands against the sky (astronaut, rover, LM) is brighter than it and stays
     el_rows = 90.0 - (np.arange(H) + 0.5) / H * 180.0
-    above = el_rows[:, None] - sky_r[None, :]  # deg above the render horizon
     lum = photo.mean(-1)
+    # where the photos show the skyline higher than the game's terrain does (a nearby rim or a
+    # massif a degree or two off in the DTM), keep the photographed ground: the cut follows the
+    # photos' own black-sky boundary there
+    above = el_rows[:, None] - sky_r[None, :]  # deg above the render's horizon
     skyish = (above > 0.6) & (cover > 0.5)
     S = 8
     hs, wsz = H // S, W // S
@@ -909,6 +1006,10 @@ def stitch(stop, c, preview=None):
     hz = ps.push_pull(np.where(sk_s, haze, 0)[..., None].astype(np.float32), sk_s.astype(np.float32))[..., 0]
     hz = ps.box_blur(hz, 6)
     hz = cv2.resize(hz, (W, H), interpolation=cv2.INTER_LINEAR)
+    sky_p, raised = photo_skyline(lum, cover, sky_r, el_rows, hz)
+    sky_r = np.maximum(sky_r, sky_p)
+    print(f"  photo skyline above the terrain's in {raised} of {W} columns", flush=True)
+    above = el_rows[:, None] - sky_r[None, :]
     ramp = ps.smoothstep(0.2, 1.2, above)
     obj = np.clip((lum - hz) / np.maximum(1 - hz, 0.2), 0, 1)
     # objects: clearly brighter than the haze and connected to the ground below (full resolution)

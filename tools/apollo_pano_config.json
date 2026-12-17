@@ -24,7 +24,8 @@
   "eva2_stn3": {
    "title": "Jack's Station 3 Pan",
    "magazine": 138,
-   "search_m": 100
+   "search_m": 100,
+   "skip": "the skyline fit does not converge (median skyline residual 2.7 deg, tilt 10.8 deg, the sun 160 deg from where it was): the frames look along the Lee-Lincoln scarp and up the South Massif with little far skyline"
   },
   "eva2_stn4": {
    "title": "Gene's Station 4 Color Pan from the Southeast rim of Shorty Crater",
