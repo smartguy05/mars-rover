@@ -52,6 +52,20 @@ const POSES = {
     { name: 'lm', at: 'eva1_lm', off: [22, -23], look: 'eva1_lm', cam: { pitchDeg: 12, dist: 12 } },
     { name: 'alsep', at: 'eva1_alsep', off: [14, -15], look: 'eva1_alsep', cam: { pitchDeg: 25, dist: 10 } },
   ],
+  apollo16: [
+    { name: 'spawn', cam: { yawDeg: 0, pitchDeg: 12, dist: 12 } },
+    // North Ray from its south rim (floor at x 2570, z 1508; rim ~570 m from it)
+    { name: 'north_ray', p: [2600, 2085], t: [2570, 1508], cam: { pitchDeg: 10, dist: 12 } },
+    { name: 'stone_mtn', p: [3300, 8600], t: [3300, 11776], cam: { pitchDeg: 6, dist: 14 } },
+    { name: 'p1500_4000', p: [1500, 4000], cam: { yawDeg: 60, pitchDeg: 15, dist: 20 } },
+    { name: 'west_edge', p: [60, 6000], t: [-3000, 6000], cam: { pitchDeg: 8, dist: 14 } },
+    { name: 'east_edge', p: [5060, 6000], t: [8000, 6000], cam: { pitchDeg: 8, dist: 14 } },
+    { name: 'north_edge', p: [2560, 60], t: [2560, -3000], cam: { pitchDeg: 8, dist: 14 } },
+    { name: 'strip_seam', p: [900, 9500], t: [-2000, 9500], cam: { pitchDeg: 20, dist: 14 } },
+    { name: 'chunk_edge_far', p: [3000, 6144], t: [0, 6144], cam: { pitchDeg: 25, dist: 14 } },
+    { name: 'lm', at: 'eva1_lm', off: [22, -23], look: 'eva1_lm', cam: { pitchDeg: 12, dist: 12 } },
+    { name: 'alsep', at: 'eva1_alsep', off: [14, -15], look: 'eva1_alsep', cam: { pitchDeg: 25, dist: 10 } },
+  ],
 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

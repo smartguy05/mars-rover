@@ -1,0 +1,6 @@
+{
+  "note": "Hardware at the Apollo 16 site, drawn by src/world/props.ts. The LM Orion stands at the eva1_lm stop (the table point, within ~4 m of the descent stage in the LROC orthophoto) with both stages, as it stood during the three EVAs; its front (ladder, hatch) is taken to face west, by assumption. No flag or ALSEP yet: their Apollo 16 layouts are still to be read off the journal and the orthophoto.",
+  "props": [
+    { "type": "lm", "stop": "eva1_lm", "headingDeg": 270, "stages": "full" }
+  ]
+}

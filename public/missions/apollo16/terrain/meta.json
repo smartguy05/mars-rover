@@ -1,0 +1,75 @@
+{
+  "crs": "Equirectangular Moon sphere (R=1737400m, std parallel -9)",
+  "origin_x": 461186.53910685424,
+  "origin_y": -265703.0000000814,
+  "width_m": 5120,
+  "height_m": 11776,
+  "chunk_m": 256,
+  "chunks_x": 20,
+  "chunks_y": 46,
+  "z_min": -164.12161254882812,
+  "z_max": 556.3264770507812,
+  "height_res_m": 2.0000000000006,
+  "tex_tile_px": 512,
+  "tex_m_per_px": 0.5,
+  "source": "lroc-nac-dtm-2m",
+  "sol_range": [
+    1,
+    3
+  ],
+  "radius_m": 1737400.0,
+  "lat_ts_deg": -9.0,
+  "anchor": {
+    "lon": 15.5011,
+    "lat": -8.9734,
+    "note": "LM Orion descent stage, LROC anthropogenic-objects table (Wagner et al. 2017): elevation +8.4 m, +-3 m"
+  },
+  "sources": {
+    "DTM": "NAC_DTM_APOLLO16.TIF",
+    "FILL_DTM": "NAC_DTM_APOLLO16.TIF",
+    "ORTHO": "NAC_DTM_APOLLO16_MOSAIC_50CM.IMG",
+    "FILL_ORTHO": "NAC_DTM_APOLLO16_MOSAIC_2M.IMG",
+    "BACKDROP_ORTHO": "NAC_DTM_APOLLO16_MOSAIC_2M.IMG"
+  },
+  "backdrop": {
+    "height": "backdrop_height.png",
+    "texture": "backdrop_tex.webp",
+    "note": "coarse surroundings for a backdrop mesh, from the 5 m DTM (area-averaged) and the 5 m orthophoto mosaic. Sample (i, j) sits at world x = world_x0 + (i + 0.5) * res_m, z = world_z0 + (j + 0.5) * res_m, y = z_min + v * (z_max - z_min) - meta.z_min; the texture spans the same rectangle.",
+    "world_x0": -15000.0,
+    "world_z0": -15000.0,
+    "width_m": 35120.0,
+    "height_m": 41760.0,
+    "res_m": 40.0,
+    "samples": [
+      878,
+      1044
+    ],
+    "z_min": -330.66607666015625,
+    "z_max": 802.9624633789062,
+    "tex_m_per_px": 20.0,
+    "tex_px": [
+      1756,
+      2088
+    ],
+    "coverage": 0.4659525305684288,
+    "matched": {
+      "fit": [
+        0.011,
+        0.9905
+      ],
+      "residual_sigma_m": 300,
+      "fade_m": 1500
+    }
+  },
+  "tex_edge": "shared",
+  "far_tiles": {
+    "dir": "far",
+    "group": 4,
+    "px_per_chunk": 256,
+    "groups": [
+      5,
+      12
+    ],
+    "note": "merged far-terrain textures (tools/far_tiles.py): far/<gx>_<gy>.webp covers chunks gx*group .. +group-1 by gy*group .. +group-1, clipped at the east/south edges"
+  }
+}

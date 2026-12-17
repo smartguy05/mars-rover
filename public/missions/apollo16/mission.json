@@ -1,0 +1,41 @@
+{
+  "id": "apollo16",
+  "title": "Apollo 16 — Descartes highlands",
+  "body": "moon",
+  "spawn": { "lon": 15.501885, "lat": -8.973116, "headingDeg": 180 },
+  "sun": { "azimuthDeg": 285, "elevationDeg": 55 },
+  "exposure": 0.7,
+  "vehicle": "lrv",
+  "vehicleOptions": { "omit": ["sep", "gravimeter"] },
+  "time": { "unit": "EVA", "start": 1 },
+  "photos": "static",
+  "props": "data/props.json",
+  "saveKey": "apollo16-save-v1",
+  "loading": { "title": "DESCARTES", "status": "loading real lunar terrain…", "tab": "Moon — Apollo 16, Descartes highlands" },
+  "start": {
+    "title": "DESCARTES",
+    "blurb": "You're driving on the real Moon — a 5.1 × 11.8 km stretch of the Descartes highlands where Apollo 16 landed in April 1972, built from the Lunar Reconnaissance Orbiter's 2 m elevation model and half-metre orbital imagery. You drive the Lunar Roving Vehicle, John Young at the T-handle and Charlie Duke beside him, starting beside the lunar module Orion on the Cayley Plains, with Stone Mountain rising to the south and North Ray crater, a kilometre across, on the horizon to the north. Only the lunar module and the ALSEP are marked so far; the crew's stations and photographs come later.",
+    "credits": "Elevation &amp; imagery: LROC NAC DTM and orthophoto mosaics of the Apollo 16 site, and the WAC GLD100 elevation model and WAC global mosaic beyond them, NASA/GSFC/Arizona State University · Hardware positions: Wagner et al. 2017 (LROC) · Not affiliated with NASA."
+  },
+  "text": {
+    "autopilotStop": "{stop}",
+    "prompt": "<b>E</b> photos · <b>F</b> panorama — {stop}",
+    "promptPhotosOnly": "<b>E</b> photos — {stop}",
+    "promptEmpty": "<b>E</b> photos · <b>F</b> panorama — {stop} <span style=\"opacity:.65\">(none here yet)</span>",
+    "visitToast": "{stop} — +{pts} science pts",
+    "visitToastSub": "{note}",
+    "noPanorama": "No panorama for this stop",
+    "noPanoramaSub": "there is no stitched panorama of this stop yet",
+    "photosTitle": "{stop}",
+    "photosSub": "{source} · {note}",
+    "photoCaption": "{instrument} · {unit} {sol} · {id}",
+    "panoCaption": "{stop}",
+    "panoBakedNote": "stitched from the crew’s photographs · gaps and the ground underfoot reconstructed",
+    "visitedCount": "{n} stop{s} visited",
+    "realDistance": "",
+    "allObjectives": "Free roam — every stop still awards science points.",
+    "noObjectives": "No objectives yet: so far only the lunar module and the ALSEP are marked; the crew's stations come later.",
+    "startPanorama": "first-person panorama at a stop",
+    "startClick": "click a stop"
+  }
+}

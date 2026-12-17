@@ -1,0 +1,41 @@
+{
+  "type": "FeatureCollection",
+  "name": "apollo16_stops",
+  "note": "Provisional: only the hardware positions from LROC's anthropogenic-objects table (Wagner et al. 2017), as published (in the 0.5 m orthophoto mosaic the sunlit descent stage lies ~3.8 m west and ~1 m north of the table point, within the table's +-3 m; the rover's last parking spot sits at the end of its tracks; no shift is applied). The crew's geology stations are still to be placed. sol = EVA number. Lon/lat on the IAU Moon sphere, equirectangular, standard parallel -9 deg as in terrain/meta.json.",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "RMC": "eva1_lm",
+        "sol": 1,
+        "eva": 1,
+        "label": "Lunar module Orion",
+        "timeLabel": "EVA 1",
+        "Note": "Orion, where Young and Duke landed on 21 April 1972 on the Cayley Plains between Stone Mountain and Smoky Mountain; its descent stage still stands there.",
+        "lon": 15.5011,
+        "lat": -8.9734,
+        "dist_total_m": 0,
+        "position": "table point (the sunlit descent stage in the orthophoto mosaic lies ~3.8 m W, ~1 m N of it, within the table's +-3 m)",
+        "sources": ["LROC anthropogenic objects, Wagner et al. 2017 (doi:10.1016/j.icarus.2016.05.011)"]
+      },
+      "geometry": { "type": "Point", "coordinates": [15.5011, -8.9734] }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "RMC": "eva1_alsep",
+        "sol": 1,
+        "eva": 1,
+        "label": "ALSEP",
+        "timeLabel": "EVA 1",
+        "Note": "The surface experiments package, laid out west-south-west of the LM on the first moonwalk; here Young tripped over the heat-flow experiment's cable and broke it off.",
+        "lon": 15.4986,
+        "lat": -8.9759,
+        "dist_total_m": 0,
+        "position": "table point (central station)",
+        "sources": ["LROC anthropogenic objects, Wagner et al. 2017 (doi:10.1016/j.icarus.2016.05.011)"]
+      },
+      "geometry": { "type": "Point", "coordinates": [15.4986, -8.9759] }
+    }
+  ]
+}
