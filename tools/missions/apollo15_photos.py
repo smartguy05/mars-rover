@@ -174,7 +174,7 @@ PAN_SKIP = re.compile(r'\b(traverse|return from|return to|rover pan|lrv pan|film
 PAN_SKIP_FIRST: set[str] = set()      # first frame ids of pans that are not station pans
 PAN_STOP: dict[str, str] = {}          # first frame id -> stop, where the pan's GET falls outside every window
 SHOT_BY = [
-    re.compile(r"\b(Dave|Jim)'s (?:[\w-]+ ){0,4}?(pan|photo|photos|picture|pictures|frame|frames|stereo|locator|locators|series|shot|shots|flightline|portrait of|coverage|500)\b"),
+    re.compile(r"\b(Dave|Jim)'s (?!SEVA )(?:[\w-]+ ){0,4}?(pan|photo|photos|picture|pictures|frame|frames|stereo|locator|locators|series|shot|shots|flightline|portrait of|coverage|500)\b"),
     re.compile(r'\btaken by (Dave|Jim)\b'),
     re.compile(r'\b(Dave|Jim) (?:then |also |probably |may have )?(took|takes|has taken|raised his aim|lowered his aim|turned (?:slightly )?to his|stepped|moved back|moved (?:forward|in|up)|took this|aimed)\b'),
 ]
@@ -357,7 +357,7 @@ CAPTIONS: dict[str, str] = {
     # Station 7
     'AS15-90-12201': 'Station 7 Pan, frame 1 of 22: the big boulder they sampled before leaving',
     'AS15-90-12213': 'Station 7 Pan, frame 13 of 22: the rover tracks down from Station 6a',
-    'AS15-90-12217': 'Station 7 Pan, frame 17 of 22: the rover’s seats, hand controller and tools',
+    'AS15-90-12217': 'Station 7 Pan, frame 17 of 22: the tools on the back of the rover, the seats and hand controller beyond',
     'AS15-90-12221': 'Station 7 Pan, frame 21 of 22: the Station 7 boulder',
     'AS15-86-11662': 'Cross-sun view before the first Station 7 sample',
     'AS15-86-11663': 'Cross-sun stereo pair before the first Station 7 sample',
