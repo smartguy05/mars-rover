@@ -40,6 +40,7 @@ User-Agent. Downloaded HTML and JPEGs are untrusted data and only parsed/decoded
 from __future__ import annotations
 
 import html
+import importlib.util
 import json
 import re
 import sys
@@ -49,20 +50,43 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MISSION = ROOT / 'public/missions/apollo17'
-WORK = ROOT / 'work/apollo17/photos'
-LIB = ROOT / 'work/alsj/lib/images17.html'
-HR_DIR = ROOT / 'work/alsj/hr'
-LO_DIR = ROOT / 'work/alsj/lo'
-OUT_DIR = MISSION / 'photos'
-BASE = 'https://apollojournals.org/alsj/a17/'
+HR_DIR = ROOT / 'work/alsj/hr'      # every mission's HR scans (frame ids are unique)
 UA = 'Mozilla/5.0 (compatible; generic-client)'
 PAUSE_S = 1.0
+STAGES = ('catalog', 'fetch', 'build', 'all', 'plan', 'timeline')
 
-SURFACE_MAGS = range(133, 148)
-TELEPHOTO_MAGS = {139, 144}
-# Colour magazines per the library's index; the rest are black-and-white film.
-COLOUR_MAGS = {134, 137, 140, 145, 146, 147}
+# Set by configure(<mission>) from tools/missions/<mission>_photos.py.
+M = None
+MISSION_ID = ''
+MISSION = WORK = LIB = OUT_DIR = Path()
+BASE = ''
+SURFACE_MAGS = TELEPHOTO_MAGS = COLOUR_MAGS = None
+STOP_WINDOWS = CAPTION_STATION = REJECT = DRIVING = CREW = SHOT_BY = None
+SAMPLE_WORDS = CREW_WORDS = THINGS = PLACES = CASE_SENSITIVE = CAPTIONS = BUDGET = None
+LAUNCH_UTC = None
+
+
+def configure(mission: str) -> None:
+    global M, MISSION_ID, MISSION, WORK, LIB, OUT_DIR, BASE, SURFACE_MAGS, TELEPHOTO_MAGS, COLOUR_MAGS
+    global STOP_WINDOWS, CAPTION_STATION, REJECT, DRIVING, CREW, SHOT_BY, SAMPLE_WORDS, CREW_WORDS
+    global THINGS, PLACES, CASE_SENSITIVE, CAPTIONS, BUDGET, LAUNCH_UTC
+    path = ROOT / 'tools' / 'missions' / f'{mission}_photos.py'
+    if not path.exists():
+        sys.exit(f'no photo tables for {mission}: {path}')
+    spec = importlib.util.spec_from_file_location(f'{mission}_photos', path)
+    M = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(M)
+    MISSION_ID = mission
+    MISSION = ROOT / 'public/missions' / mission
+    WORK = ROOT / 'work' / mission / 'photos'
+    LIB = ROOT / 'work/alsj/lib' / M.LIBRARY
+    OUT_DIR = MISSION / 'photos'
+    BASE = M.BASE
+    SURFACE_MAGS, TELEPHOTO_MAGS, COLOUR_MAGS = M.SURFACE_MAGS, M.TELEPHOTO_MAGS, M.COLOUR_MAGS
+    STOP_WINDOWS, CAPTION_STATION, REJECT, DRIVING = M.STOP_WINDOWS, M.CAPTION_STATION, M.REJECT, M.DRIVING
+    CREW, SHOT_BY, SAMPLE_WORDS, CREW_WORDS = M.CREW, M.SHOT_BY, M.SAMPLE_WORDS, M.CREW_WORDS
+    THINGS, PLACES, CASE_SENSITIVE = M.THINGS, M.PLACES, M.CASE_SENSITIVE
+    CAPTIONS, BUDGET, LAUNCH_UTC = M.CAPTIONS, M.BUDGET, M.LAUNCH_UTC
 
 
 def get_s(s: str) -> int:
@@ -70,70 +94,13 @@ def get_s(s: str) -> int:
     return h * 3600 + m * 60 + sec
 
 
-# Stop windows in GET (h:mm:ss, inclusive), optionally limited to some magazines.
-# Read from the journal pages, whose anchors are GET: a window runs from when the
-# crew parks the rover to when it moves again (page ranges in brackets).
-#   LM:      egress, rover deployment, flag, ALSEP offload [1ststep…alsepoff, to
-#            119:07]; EVA-1 closeout [clsout1 123:16]; EVA-2 start [outcam, to the
-#            drive at 141:45]; EVA-2 closeout [clsout2 146:56]; EVA-3 start [to the
-#            drive at 164:20]; EVA-3 closeout [clsout3] except Gene's VIP parking.
-#            The LM window pans taken from the cabin between EVAs count too.
-#   ALSEP:   alsepdep + deepcore, 119:07–121:25 (the drive to Station 1 follows).
-#   Steno:   sta1, 122:05–122:37.    SEP:   trvlm1 from Jack's drop-off, 122:49–123:16.
-#   2:       142:38–143:47.          2a:    Cernan "I'm stopping here" 143:52:52 to
-#            "We're getting on now" 144:03:41 [trvsta3].
-#   3:       park at 144:24 [trvsta3] to 145:05 [trvsta4].
-#   4:       sta4 145:23–145:58.     5:     sta5 146:24–146:57.
-#   TPR:     the stop beside Turning Point Rock, 164:45–164:48 [trvsta6].
-#   6:       sta6 164:51–166:02.     7:     sta7 166:05–166:31.
-#   8:       sta8 166:36–167:35.     9:     sta9 167:52–168:49.
-#   VIP:     Gene drove the rover out at 169:42 and left it to lay Seismic Charge 3
-#            at 170:24 [clsout3]; the cameras were swapped then, so his frames are on
-#            magazine 143 (Jack's, at the LM and ALSEP, on 134).
-STOP_WINDOWS: dict[str, list[tuple[str, str, frozenset | None]]] = {
-    'eva1_lm': [('112:00:00', '119:07:00', None), ('123:16:00', '141:45:00', None),
-                ('146:57:00', '164:20:00', None), ('169:00:00', '175:00:00', None)],
-    'eva1_alsep': [('119:07:01', '121:25:00', None)],
-    'eva1_stn1': [('122:05:00', '122:37:00', None)],
-    'eva1_sep': [('122:49:00', '123:15:59', None)],
-    'eva2_stn2': [('142:38:00', '143:47:00', None)],
-    'eva2_stn2a': [('143:52:50', '144:03:45', None)],
-    'eva2_stn3': [('144:23:30', '145:05:00', None)],
-    'eva2_stn4': [('145:23:00', '145:58:00', None)],
-    'eva2_stn5': [('146:24:00', '146:56:59', None)],
-    'eva3_tpr': [('164:45:00', '164:48:00', None)],
-    'eva3_stn6': [('164:51:00', '166:02:30', None)],
-    'eva3_stn7': [('166:05:00', '166:31:00', None)],
-    'eva3_stn8': [('166:36:00', '167:35:00', None)],
-    'eva3_stn9': [('167:52:00', '168:49:00', None)],
-    'eva3_vip': [('169:42:00', '170:24:00', frozenset({143}))],
-}
+def is_tele(f: dict) -> bool:
+    """Shot with the 500 mm lens: a telephoto magazine, or a range of another one."""
+    return f['mag'] in TELEPHOTO_MAGS or any(m == f['mag'] and a <= f['frame'] <= b for m, a, b in M.TELEPHOTO_FRAMES)
 
-# Captions that name one station override the windows (some frames are untimed and
-# the windows are coarse at their edges).
-CAPTION_STATION = [
-    (re.compile(r'\bStation 2a\b', re.I), 'eva2_stn2a'),
-    (re.compile(r'\bStation 1\b'), 'eva1_stn1'),
-    (re.compile(r'\bStation 2\b(?!a)'), 'eva2_stn2'),
-    (re.compile(r'\bStation 3\b'), 'eva2_stn3'),
-    (re.compile(r'\bStation 4\b'), 'eva2_stn4'),
-    (re.compile(r'\bStation 5\b'), 'eva2_stn5'),
-    (re.compile(r'\bStation 6\b'), 'eva3_stn6'),
-    (re.compile(r'\bStation 7\b'), 'eva3_stn7'),
-    (re.compile(r'\bStation 8\b'), 'eva3_stn8'),
-    (re.compile(r'\bStation 9\b'), 'eva3_stn9'),
-    (re.compile(r'\bat the VIP site\b'), 'eva3_vip'),
-    (re.compile(r'\bat the SEP site\b|^SEP site\b'), 'eva1_sep'),
-]
+
 # A caption naming a station only as a direction or a cross-reference.
 NOT_AT = re.compile(r'\b(to|toward|towards|from|of|beyond|over|above|near|approach(ing)?|between) (the )?Station', re.I)
-# Frames left out: blank, fogged, sun- or light-struck, badly blurred or exposed,
-# accidental shots of the rover's floor and seats, and frames taken from lunar orbit
-# (magazine 139 went back up with Gene and was finished in orbit).
-REJECT = re.compile(r'^\W*(blank|fogged|out[- ]of[- ]focus)\b|\b(sunstruck|sun-struck|lightstruck|light-struck|badly blurred|'
-                    r'overexposed|over-exposed|underexposed|LRV (floor|seats?)\b|from orbit|lunar orbit|CSM|Rev\.? ?\d)', re.I)
-DRIVING = re.compile(r'\b(LRV traverse|traverse from|traverse to|traverse photo|while driving|during the drive|drive (to|back)|on the way (to|back))\b', re.I)
-TPR = re.compile(r'Turning Point Rock', re.I)
 
 
 def strip(s: str) -> str:
@@ -144,27 +111,31 @@ def strip(s: str) -> str:
 
 # ------------------------------------------------------------------ catalog
 
-FRAME = re.compile(
-    r'AS17-(1[3-4]\d)-(\d{5})\s*(\(OF300\))?\s*\(\s*<a name="[^"]*">\s*</a>(.*?)\)\s*<blockquote>(.*?)</blockquote>',
-    re.S)
-PANS = re.compile(
-    r'(?:<a [^>]*href="(a17\.[a-z0-9]+\.html)#(\d{7})"[^>]*>(\d{3}:\d\d:\d\d)</a>)?\s*([^<>()]{3,140}?)\s*\(\s*<a href="(a17pan[^"]+)"[^>]*>[^<]*</a>'
-    r'.*?<blockquote>(.*?)</blockquote>', re.S)
+def frame_rx() -> re.Pattern:
+    # AS17-137-20990 (OF300) ( <a name="20990"> <a href="…jpg">…</a> or <a href="…HR.jpg">…</a> ) <blockquote>…</blockquote>
+    return re.compile(
+        rf'AS{M.NUMBER}-(\d{{2,3}})-(\d{{5}})\s*(\(OF300\))?\s*\(\s*<a name="[^"]*">\s*</a>(.*?)\)\s*<blockquote>(.*?)</blockquote>',
+        re.S)
+
+
+def page_rx() -> str:
+    """A link into the journal at a GET: <a href="a17.sta4.html#1453220">145:32:20</a>."""
+    return rf'href="(a{M.NUMBER}\.[a-z0-9]+\.html)#(\d{{7}})"[^>]*>\s*(\d{{3}}:\d\d:\d\d)\s*</a>'
 
 
 def catalog() -> list[dict]:
     t = LIB.read_text(encoding='latin-1')
     frames: list[dict] = []
     # Italic notes between entries ("Gene borrows the camera…") give context.
-    for m in FRAME.finditer(t):
+    for m in frame_rx().finditer(t):
         mag, num = int(m.group(1)), int(m.group(2))
-        if mag not in SURFACE_MAGS:
+        if mag not in SURFACE_MAGS or any(x == mag and a <= num <= b for x, a, b in M.EXCLUDE_FRAMES):
             continue
         links = re.findall(r'href="([^"]+\.jpg)"', m.group(4), re.I)
         lo = next((l for l in links if not re.search(r'HR\.jpg$', l, re.I)), None)
         hr = next((l for l in links if re.search(r'HR\.jpg$', l, re.I)), None)
         body = m.group(5)
-        tm = re.search(r'href="(a17\.[a-z0-9]+\.html)#(\d{7})"[^>]*>\s*(\d{3}:\d\d:\d\d)\s*</a>', body)
+        tm = re.search(page_rx(), body)
         tm2 = None if tm else re.match(r'\s*(\d{3}:\d\d:\d\d)\b', strip(body))
         get = tm.group(3) if tm else (tm2.group(1) if tm2 else None)
         page = tm.group(1) if tm else None
@@ -172,7 +143,7 @@ def catalog() -> list[dict]:
         if get and cap.startswith(get):
             cap = cap[len(get):].strip()
         frames.append({
-            'id': f'AS17-{mag}-{num}', 'mag': mag, 'frame': num, 'of300': bool(m.group(3)),
+            'id': f'AS{M.NUMBER}-{mag}-{num}', 'mag': mag, 'frame': num, 'of300': bool(m.group(3)),
             'lo': lo, 'hr': hr, 'get': get, 'page': page, 'caption': cap, 'pos': m.start(),
         })
     # De-duplicate (anaglyph and enhanced entries repeat an id): keep the first.
@@ -235,23 +206,24 @@ def parse_pans(t: str) -> list[dict]:
     sec = t[start:end] if start >= 0 else ''
     pans = []
     # Split into entries at each "image" link to an assembled pan.
-    entries = re.split(r'(?=<a [^>]*href="a17\.[a-z0-9]+\.html#\d{7}"[^>]*>\d{3}:\d\d:\d\d</a>)', sec)
+    n = M.NUMBER
+    entries = re.split(rf'(?=<a [^>]*href="a{n}\.[a-z0-9]+\.html#\d{{7}}"[^>]*>\d{{3}}:\d\d:\d\d</a>)', sec)
     for e in entries:
-        tm = re.match(r'<a [^>]*href="(a17\.[a-z0-9]+\.html)#(\d{7})"[^>]*>(\d{3}:\d\d:\d\d)</a>\s*([^(<]*)', e)
+        tm = re.match(rf'<a [^>]*href="(a{n}\.[a-z0-9]+\.html)#(\d{{7}})"[^>]*>(\d{{3}}:\d\d:\d\d)</a>\s*([^(<]*)', e)
         if not tm:
             continue
         title = strip(tm.group(4))
         text = strip(e)
         ranges = []
         # "AS17-142-21836 to 21858" (with the numbers inside links), possibly several.
-        for r in re.finditer(r'AS17-(1\d\d)-\s*(\d{5})\s*(?:to|-|through|and)\s*(?:AS17-1\d\d-)?\s*(\d{5})', text):
+        for r in re.finditer(rf'AS{n}-(\d{{2,3}})-\s*(\d{{5}})\s*(?:to|-|through|and)\s*(?:AS{n}-\d{{2,3}}-)?\s*(\d{{5}})', text):
             ranges.append([int(r.group(1)), int(r.group(2)), int(r.group(3))])
         # Further ranges on the same magazine: "… are 21961 to 21982".
         if ranges:
             mag = ranges[0][0]
             for r in re.finditer(r'(?<![-\d])(\d{5})\s*to\s*(\d{5})', text):
                 rr = [mag, int(r.group(1)), int(r.group(2))]
-                if rr not in ranges and 20193 <= rr[1] <= 22606:
+                if rr not in ranges and M.FRAME_NUMBERS[0] <= rr[1] <= M.FRAME_NUMBERS[1]:
                     ranges.append(rr)
         pans.append({'page': tm.group(1), 'get': tm.group(3), 'title': title, 'ranges': ranges,
                      'note': text[:400]})
@@ -307,15 +279,16 @@ def assign(frames: list[dict]) -> None:
         f['driving'] = bool(DRIVING.search(cap))
         if f['driving']:
             t = frame_time(f)
-            # Rover views of Turning Point Rock while the crew were stopped beside it
-            # or pulling up to it; every other frame shot from the moving rover is
-            # left out: it was taken between stops.
-            if TPR.search(cap) and t is not None and get_s('164:35:00') <= t <= get_s('164:51:00'):
-                s = 'eva3_tpr'
-            elif s != 'eva3_tpr':
+            # Frames shot from the moving rover are left out (taken between stops),
+            # except the mission's DRIVING_KEEP cases.
+            keep = next((st for rx, a, b, st in M.DRIVING_KEEP
+                         if rx.search(cap) and t is not None and get_s(a) <= t <= get_s(b)), None)
+            if keep:
+                s = keep
+            elif s not in {st for _rx, _a, _b, st in M.DRIVING_KEEP}:
                 s = None
         f['stop'] = s
-        f['reject'] = bool(REJECT.search(cap)) or not f['hr']
+        f['reject'] = bool(REJECT.search(cap)) or not f['hr'] or f['id'] in M.REJECT_FRAMES
 
 
 def stop_pans(cat: dict, frames: list[dict]) -> list[dict]:
@@ -335,18 +308,19 @@ def stop_pans(cat: dict, frames: list[dict]) -> list[dict]:
             continue
         nums.sort()
         mag = by_num[nums[0]]['mag']  # the library has a few magazine typos; frame numbers are unique
-        stop = stop_at(get_s(p['get']), mag, ws)
+        stop = M.PAN_STOP.get(by_num[nums[0]]['id']) or stop_at(get_s(p['get']), mag, ws)
         title = p['title'] or 'Panorama'
-        if re.search(r'\b(traverse|return from|rover pan|lrv pan|film strip|animation)\b', title, re.I):
+        first = by_num[nums[0]]['id']
+        if M.PAN_SKIP.search(title) or first in M.PAN_SKIP_FIRST:
             stop = None
         if stop is None:
             continue
-        who = re.match(r"(Gene|Jack)'s\b", title)
+        who = M.PAN_WHO.search(title)
         pans.append({
             'stop': stop, 'title': title, 'get': p['get'], 'journal': p['page'],
             'magazine': mag, 'frames': [by_num[n]['id'] for n in nums],
-            'photographer': CREW[who.group(1)] if who else None,
-            'lens_mm': 500 if mag in TELEPHOTO_MAGS or '500' in title else 60,
+            'photographer': M.PAN_WHO_BY_FIRST.get(first) or (CREW[who.group(1)] if who else None),
+            'lens_mm': 500 if is_tele(by_num[nums[0]]) or '500' in title else 60,
             'film': 'colour' if mag in COLOUR_MAGS else 'bw',
             'cabin_window': bool(re.search(r'window', title, re.I)),
             # the library's own ranges (an entry can list two sequences, e.g. one per LM window)
@@ -359,14 +333,6 @@ def stop_pans(cat: dict, frames: list[dict]) -> list[dict]:
                 p['detail_of'] = q['title']
                 break
     return pans
-
-
-CREW = {'Gene': 'Eugene Cernan', 'Jack': 'Harrison Schmitt'}
-SHOT_BY = [
-    re.compile(r"\b(Gene|Jack)'s (?:[\w-]+ ){0,4}?(pan|photo|photos|picture|pictures|frame|frames|stereo|locator|locators|series|shot|shots|flightline|portrait of|coverage|500)\b"),
-    re.compile(r'\btaken by (Gene|Jack)\b'),
-    re.compile(r'\b(Gene|Jack) (?:then |also |probably |may have )?(took|takes|has taken|raised his aim|lowered his aim|turned (?:slightly )?to his|stepped|moved back|took this|aimed)\b'),
-]
 
 
 def photographers(frames: list[dict], pans: list[dict]) -> None:
@@ -405,12 +371,10 @@ TABS = [  # in the browser's order, after "All"
     ('pan', 'Panorama frames'),
     ('tele', '500 mm telephoto'),
 ]
-SAMPLE_WORDS = re.compile(r'\b(samples?|sampled|sampling|close-?up|stereo|stereopair|companion|before|after|down-sun|cross-sun|up-sun|gnomon|rake|trench|core|drive tube|scoop|tongs|fragment|vesicles?|breccia|basalt|orange soil|chip|outcrop|contact|clod|fillet|detail)\b', re.I)
-CREW_WORDS = re.compile(r'\b(Gene|Jack|Cernan|Schmitt|Rover|LRV|LM|flag|plaque|ALSEP|Central Station|RTG|experiment|antenna|gravimeter|SEP|LCRU|TV camera|fender|PLSS|seat|MESA|ladder|charge|geophone)\b')
 
 
 def classify(f: dict, in_pan: bool) -> str:
-    if f['mag'] in TELEPHOTO_MAGS:
+    if is_tele(f):
         return 'tele'
     if in_pan or re.search(r'\bpan\b', f['caption'], re.I):
         return 'pan'
@@ -421,38 +385,6 @@ def classify(f: dict, in_pan: bool) -> str:
     return 'views'
 
 
-# What a frame shows, in our own words, in the order listed: things, then places.
-THINGS = [
-    (r'\borange soil\b', 'orange soil'), (r'\btrench\b', 'trench'),
-    (r"\bTracy's Rock\b|\bStation 6 boulder\b|\bSplit Rock\b", 'the Station 6 boulder'),
-    (r'\bfragments? \d', 'FRAGMENTS'),
-    (r'\bboulders\b', 'boulders'), (r'\bboulder\b', 'boulder'), (r'\boutcrops?\b', 'outcrop'),
-    (r'\bvesicles?|vesicular', 'vesicular rock'), (r'\bbreccia\b', 'breccia'),
-    (r'\bgnomon\b', 'gnomon'), (r'\brake\b', 'rake'), (r'\b(drive tube|core tube|double core|deep core|core)\b', 'core tube'),
-    (r'\bscoop\b', 'scoop'), (r'\btongs\b', 'tongs'),
-    (r'\bfootprints?\b', 'footprints'), (r'\b(Rover|LRV) tracks\b|\btracks\b', 'rover tracks'),
-    (r'\b(Rover|LRV)\b(?! tracks)', 'the rover'), (r'\bTV camera\b', 'the TV camera'), (r'\bhigh-gain\b', 'the high-gain antenna'),
-    (r'\bfender\b', 'the fender'),
-    (r'\bLM\b(?! window)(?! cabin)|\blunar module\b|\bChallenger\b', 'the LM'), (r'\bflag\b', 'the flag'), (r'\bplaque\b', 'the plaque'),
-    (r'\bCentral Station\b', 'the ALSEP central station'), (r'\bRTG\b', 'the RTG'),
-    (r'\bheat flow\b|\bHFE\b', 'the heat-flow experiment'), (r'\bLSPE\b|\bgeophones?\b(?! Rock)', 'seismic-profiling geophones'),
-    (r'\bLSG\b', 'the gravimeter'), (r'\bgravimeter\b', 'the traverse gravimeter'), (r'\bLEAM\b', 'LEAM'), (r'\bLACE\b', 'LACE'),
-    (r'\bSEP (transmitter|antenna|array)\b', 'the SEP transmitter'), (r'\bSEP\b(?! (transmitter|antenna|array|site))', 'the SEP receiver'),
-    (r'\bseismic charge|\bCharge \d\b|\bexplosive package', 'a seismic charge'),
-    (r'\bEarth\b', 'Earth'), (r'\bplss\b', 'a backpack'),
-]
-PLACES = [
-    (r'\bGeophone Rock\b', 'Geophone Rock'),
-    (r'\bSouth Massif\b', 'South Massif'), (r'\bNorth Massif\b', 'North Massif'), (r'\bEast Massif\b', 'East Massif'),
-    (r'\bSculptured Hills\b', 'Sculptured Hills'), (r'\bFamily Mountain\b', 'Family Mountain'),
-    (r'\bBear Mountain\b', 'Bear Mountain'), (r'\bWessex Cleft\b', 'Wessex Cleft'), (r'\bscarp\b', 'the scarp'),
-    (r'\blight mantle\b', 'the light mantle'),
-    (r'\bShorty\b', 'Shorty'), (r'\bCamelot\b', 'Camelot'), (r'\bVan Serg\b', 'Van Serg'), (r'\bNansen\b', 'Nansen'),
-    (r'\bBallet\b', 'Ballet Crater'), (r'\bHenry\b', 'Henry'), (r'\bSherlock\b', 'Sherlock'), (r'\bSteno\b', 'Steno'),
-    (r'\bLara\b', 'Lara'), (r'\bVictory\b', 'Victory'), (r'\bPoppie\b', 'Poppie'), (r'\bHole-in-the-Wall\b', 'Hole-in-the-Wall'),
-    (r'\bTurning Point Rock\b', 'Turning Point Rock'),
-]
-CASE_SENSITIVE = {'the rover', 'the LM', 'the RTG', 'LEAM', 'LACE', 'Earth', 'the gravimeter'}
 KINDS = [
     (r'\bstereo|stereopair|\bcompanion\b', 'Stereo pair'), (r'\bflightline\b', 'Flight-line stereo'),
     (r'\bdown-sun\b', 'Down-sun view'), (r'\bcross-sun\b', 'Cross-sun view'), (r'\bup-sun\b', 'Up-sun view'),
@@ -515,7 +447,7 @@ def make_caption(f: dict, stop_label: str, pan: dict | None) -> str:
         text = f"{pan['title']}, frame {i} of {len(pan['frames'])}"
         return text + (f" — {join(places[:3])}" if places else '')
     kind = next((k for rx, k in KINDS if re.search(rx, cap, re.I)), None)
-    if f['mag'] in TELEPHOTO_MAGS:
+    if is_tele(f):
         kind = '500 mm telephoto view'
     things = found(THINGS, cap)
     if 'FRAGMENTS' in things:
@@ -526,8 +458,7 @@ def make_caption(f: dict, stop_label: str, pan: dict | None) -> str:
         things = [t for t in things if t not in ('boulder', 'boulders')]
     if kind == 'From the LM window':
         things = [t for t in things if t != 'the LM']
-    # Apollo 17 sample numbers are 70000-79999; the journal often drops the 7 ("sample 0255").
-    samples = sorted({('7' + n if len(n) == 4 else n) for n in re.findall(r'\b[Ss]amples? (7\d{4}|\d{4})\b', cap)})
+    samples = sorted({M.sample_number(n) for n in M.SAMPLE_RE.findall(cap)})
     if samples:
         things.append(('samples ' if len(samples) > 1 else 'sample ') + join(samples[:3]))
     who = people_in(cap, f.get('photographer'))
@@ -546,50 +477,8 @@ def make_caption(f: dict, stop_label: str, pan: dict | None) -> str:
     return f'View at {stop_label}'
 
 
-# Hand-written captions for frames whose generated caption would miss the point.
-CAPTIONS: dict[str, str] = {
-    'AS17-141-21550': 'From the rover, nearing Turning Point Rock: the dark boulder, the rock and the Station 6 boulder beyond',
-    'AS17-134-20506': 'The LM and the flag up-sun at the end of EVA 3, rover tracks in front',
-    'AS17-143-21938': 'Cernan threw his geology hammer: the hammer in flight against the black sky',
-    'AS17-143-21939': 'The thrown hammer, end-on and barely visible, still in flight',
-    'AS17-143-21940': 'Dust kicked up where the hammer came down',
-    'AS17-143-21941': 'Schmitt watches the dust settle where the hammer landed',
-    'AS17-137-20961': 'The Earth over the valley, photographed by Cernan at Station 2',
-    'AS17-145-22156': 'Schmitt skims soil off the top of a tabular rock',
-    'AS17-142-21716': 'Cernan examines a sample',
-    'AS17-146-22295': 'The hole left by the core tube; its walls stood up firmly',
-    'AS17-141-21605': 'Cernan’s dust-caked legs, the rover behind',
-    'AS17-134-20452': 'Schmitt climbs back onto the rover',
-    'AS17-134-20454': 'Schmitt climbs back onto the rover',
-    'AS17-139-21198': '500 mm telephoto view across the valley toward Station 2',
-    'AS17-139-21201': '500 mm telephoto view across the valley toward Station 2',
-    'AS17-138-21098': 'Stereo pair before sampling: the soil that seemed to glow orange (sample 73150)',
-    'AS17-138-21099': 'Stereo pair before sampling: the soil that seemed to glow orange (sample 73150)',
-    'AS17-138-21040': 'South-east face of Boulder 2, where several samples were chipped off',
-    'AS17-138-21036': 'After sampling the overhang of the boulder',
-    'AS17-135-20539': 'Cross-sun view of a raindrop-like pattern in the soil (sample 70275)',
-    'AS17-135-20540': 'Cross-sun view of a raindrop-like pattern in the soil',
-    'AS17-146-22333': 'Flight-line stereo: Schmitt at the boulder with his hammer',
-    'AS17-146-22337': 'Flight-line stereo: Schmitt at the boulder with his hammer',
-    'AS17-134-20384': 'Schmitt with the flag, the Earth above',
-    'AS17-134-20387': 'Cernan holding the flag’s corner, the Earth above him',
-    'AS17-140-21391': 'Cernan at the start of EVA 3, Schmitt and the South Massif reflected in his visor',
-    'AS17-140-21496': 'Schmitt walks back round the split boulder with the gnomon, the East Massif beyond',
-    'AS17-145-22165': 'Schmitt running back to the rover with the scoop, Bear Mountain beyond',
-    'AS17-137-21011': 'Schmitt at the rover with the double core; the orange-soil trench beyond',
-    'AS17-137-20979': 'The rover’s replacement fender, mended with maps and tape, before leaving Station 2',
-    'AS17-147-22526': 'Cernan on the rover’s first test drive, the right front wheel throwing dust',
-    'AS17-135-20533': 'Schmitt’s sample site at the SEP transmitter while he waited for the rover (sample 70255)',
-}
-
-
 # ------------------------------------------------------------------ selection
 
-BUDGET = {
-    'eva1_lm': 45, 'eva1_alsep': 40, 'eva1_stn1': 30, 'eva1_sep': 30,
-    'eva2_stn2': 50, 'eva2_stn2a': 25, 'eva2_stn3': 35, 'eva2_stn4': 40, 'eva2_stn5': 40,
-    'eva3_tpr': 30, 'eva3_stn6': 50, 'eva3_stn7': 35, 'eva3_stn8': 35, 'eva3_stn9': 50, 'eva3_vip': 30,
-}
 PAN_EVERY = 4  # a pan contributes about every fourth frame to the browser
 
 
@@ -623,8 +512,8 @@ def select(frames: list[dict], pans: list[dict]) -> dict[str, list[dict]]:
 
         def score(f: dict) -> float:
             c = f['caption']
-            return (len(c) + 60 * bool(re.search(r'\b(Gene|Jack|Rover|LRV|flag|Earth)\b', c))
-                    + 40 * bool(re.search(r'\b7\d{4}\b', c)) - 80 * bool(re.search(r'\b(similar to|blurred|glare|dark)\b', c, re.I)))
+            return (len(c) + 60 * bool(M.SCORE_WORDS.search(c))
+                    + 40 * bool(M.SCORE_SAMPLE.search(c)) - 80 * bool(re.search(r'\b(similar to|blurred|glare|dark)\b', c, re.I)))
         other_pick = sorted(other, key=score, reverse=True)[:rest]
         picked = {f['id']: f for f in other_pick + tele_pick + pan_pick[: max(budget // 3, budget - len(other_pick) - len(tele_pick))]}
         # The famous frames with hand-written captions are always shown.
@@ -704,9 +593,6 @@ def stage_fetch() -> None:
 
 # ------------------------------------------------------------------ build
 
-LAUNCH_UTC = (1972, 12, 7, 5, 33, 0)  # Apollo 17 lift-off, GET 000:00:00
-
-
 def utc_of(t: int | None) -> str:
     if t is None:
         return ''
@@ -757,7 +643,7 @@ def stage_build() -> None:
                 'imageid': f['id'],
                 'sol': stops[stop]['sol'],
                 'site': 0, 'drive': '',
-                'instrument': f"Hasselblad {'500' if f['mag'] in TELEPHOTO_MAGS else '60'} mm",
+                'instrument': f"Hasselblad {'500' if is_tele(f) else '60'} mm",
                 'tab': f['tab'],
                 'dateTakenUtc': utc_of(t),
                 'get': f['get'] or (fmt_get(t) if t is not None else ''),
@@ -766,7 +652,7 @@ def stage_build() -> None:
                 'medium': f"../photos/{f['id']}.webp",
                 'large': f"../photos/{f['id']}.webp",
                 'fullRes': '',
-                'link': f"{BASE}images17.html#{f['frame']}",
+                'link': f"{BASE}{M.LIBRARY}#{f['frame']}",
                 'caption': make_caption(f, label, p),
                 'photographer': f['photographer'] or '',
                 'film': 'colour' if colour else 'bw',
@@ -780,9 +666,9 @@ def stage_build() -> None:
                 x.unlink()
     doc = {
         'note': 'Generated by tools/apollo_photos.py from the Apollo Lunar Surface Journal image library '
-                '(apollojournals.org/alsj/a17/images17.html). Photographs: NASA (public domain); scans '
+                f'(apollojournals.org/alsj/a{M.NUMBER}/{M.LIBRARY}). Photographs: NASA (public domain); scans '
                 'processed by Kipp Teague and the ALSJ; captions written for this game from the journal\'s notes.',
-        'source': 'Apollo 17 Hasselblad photographs',
+        'source': M.SOURCE,
         'tabs': [{'key': k, 'label': l} for k, l in TABS],
         'stops': out,
     }
@@ -803,8 +689,8 @@ def write_manifest(frames: list[dict], pans: list[dict]) -> None:
              'have_hr': bool(by_id[i]['hr']) and (HR_DIR / by_id[i]['hr']).exists(),
              'reject': by_id[i]['reject'], 'get': by_id[i]['get'], 'journal_caption': by_id[i]['caption']}
             for i in p['frames']]})
-    (ROOT / 'work/apollo17/pano_frames.json').write_text(json.dumps({
-        'note': 'Station panoramas of Apollo 17 (assembled-pan list of the ALSJ image library), '
+    (ROOT / 'work' / MISSION_ID / 'pano_frames.json').write_text(json.dumps({
+        'note': f'Station panoramas of Apollo {M.NUMBER} (assembled-pan list of the ALSJ image library), '
                 'with the local paths of their highest-resolution scans (ALSJ "HR", ~2340 px). Written by tools/apollo_photos.py.',
         'pans': full}, indent=1, ensure_ascii=False))
     ess = [{k: p[k] for k in ('stop', 'title', 'photographer', 'get', 'journal', 'magazine', 'lens_mm', 'film', 'cabin_window', 'ranges')}
@@ -812,15 +698,19 @@ def write_manifest(frames: list[dict], pans: list[dict]) -> None:
            | {'first': p['frames'][0], 'last': p['frames'][-1], 'count': len(p['frames']),
               'rejected': [i for i in p['frames'] if by_id[i]['reject']]}
            for p in pans]
-    (ROOT / 'tools/apollo17_pano_frames.json').write_text(json.dumps({
-        'note': 'Essentials of work/apollo17/pano_frames.json (written by tools/apollo_photos.py): each Apollo 17 '
+    (ROOT / 'tools' / f'{MISSION_ID}_pano_frames.json').write_text(json.dumps({
+        'note': f'Essentials of work/{MISSION_ID}/pano_frames.json (written by tools/apollo_photos.py): each Apollo {M.NUMBER} '
                 'station panorama: its frames on one magazine (first..last; `ranges` are the library\'s own sequences, two for some entries). HR scans: '
-                'https://apollojournals.org/alsj/a17/<frame id>HR.jpg.',
+                f'{BASE}<frame id>HR.jpg.',
         'pans': ess}, indent=1, ensure_ascii=False))
 
 
 if __name__ == '__main__':
-    cmd = sys.argv[1] if len(sys.argv) > 1 else 'all'
+    args = sys.argv[1:]
+    # `apollo_photos.py <stage>` (no mission) is Apollo 17, as before missions had tables.
+    mission = args.pop(0) if args and args[0] not in STAGES else 'apollo17'
+    configure(mission)
+    cmd = args[0] if args else 'all'
     if cmd == 'catalog':
         catalog()
     elif cmd == 'timeline':
