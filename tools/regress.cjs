@@ -61,6 +61,7 @@ const POSES = {
     { name: 'west_edge', p: [60, 6000], t: [-3000, 6000], cam: { pitchDeg: 8, dist: 14 } },
     { name: 'east_edge', p: [5060, 6000], t: [8000, 6000], cam: { pitchDeg: 8, dist: 14 } },
     { name: 'north_edge', p: [2560, 60], t: [2560, -3000], cam: { pitchDeg: 8, dist: 14 } },
+    { name: 'south_edge', p: [2560, 11716], t: [2560, 15000], cam: { pitchDeg: 8, dist: 14 } },
     { name: 'strip_seam', p: [900, 9500], t: [-2000, 9500], cam: { pitchDeg: 20, dist: 14 } },
     { name: 'chunk_edge_far', p: [3000, 6144], t: [0, 6144], cam: { pitchDeg: 25, dist: 14 } },
     { name: 'lm', at: 'eva1_lm', off: [22, -23], look: 'eva1_lm', cam: { pitchDeg: 12, dist: 12 } },

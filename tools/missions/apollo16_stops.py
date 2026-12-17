@@ -173,7 +173,7 @@ def define(ctx):
              pos=LM, confirm='table point shifted 3.4 m W, 0.75 m N onto the descent stage seen in the orthophoto; the LM symbol of McInall\'s ALSEP map, registered, lands 1 m from it',
              readout=None, sources=[WAGNER, MCINALL + ', ALSEP deployment map']),
         dict(id='eva1_alsep', eva=1, label='ALSEP', time='EVA 1',
-             note='The surface experiments, laid out 100 m west-south-west of the LM. John tripped on the heat-flow experiment\'s cable and pulled it out; Charlie drilled the deep core and John fired the thumper along the geophone line.',
+             note='The surface experiments, laid out 100 m south-west of the LM. John tripped on the heat-flow experiment\'s cable and pulled it out; Charlie drilled the deep core and John fired the thumper along the geophone line.',
              pos=ALSEP, confirm='table point shifted like the LM; McInall\'s ALSEP map (registered, 111 inliers, 1.7 m RMS) has the central station 1.7 m from it',
              readout=None, sources=[WAGNER, MCINALL + ', ALSEP deployment map', ALSJ + ' a16.heatflow.html, a16.deepcore.html']),
         dict(id='eva1_stn1', eva=1, label='Plum crater', time='EVA 1 · Station 1',

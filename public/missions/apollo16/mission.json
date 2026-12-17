@@ -14,7 +14,7 @@
   "loading": { "title": "DESCARTES", "status": "loading real lunar terrain…", "tab": "Moon — Apollo 16, Descartes highlands" },
   "start": {
     "title": "DESCARTES",
-    "blurb": "You're driving on the real Moon — a 5.1 × 11.8 km stretch of the Descartes highlands where Apollo 16 landed in April 1972, built from the Lunar Reconnaissance Orbiter's 2 m elevation model and half-metre orbital imagery. You drive the Lunar Roving Vehicle, John Young at the T-handle and Charlie Duke beside him, starting beside the lunar module Orion on the Cayley Plains, with Stone Mountain rising to the south and North Ray crater, a kilometre across, on the horizon to the north. The markers are the crew's real stops on their three moonwalks: Plum and Buster craters, where Charlie found Big Muley, and the Grand Prix on the first; up Stone Mountain and down across South Ray's rays on the second; North Ray crater, House Rock and Shadow Rock on the third; press E at a stop to browse the photographs the crew took there.",
+    "blurb": "You're driving on the real Moon — a 5.1 × 11.8 km stretch of the Descartes highlands where Apollo 16 landed in April 1972, built from the Lunar Reconnaissance Orbiter's 2 m elevation model and half-metre orbital imagery. You drive the Lunar Roving Vehicle, John Young at the T-handle and Charlie Duke beside him, starting beside the lunar module Orion on the Cayley Plains, with Stone Mountain rising to the south and North Ray crater, a kilometre across, on the horizon to the north. The markers are the crew's real stops on their three moonwalks: Plum and Buster craters, where Charlie found Big Muley, and the Grand Prix on the first; up Stone Mountain and down across South Ray's rays on the second; North Ray crater, House Rock and Shadow Rock on the third; press E at a stop to browse the photographs the crew took there, and F at the ALSEP, Station 5 and Shadow Rock to stand inside a panorama stitched from the crew’s own pans.",
     "credits": "Elevation &amp; imagery: LROC NAC DTM and orthophoto mosaics of the Apollo 16 site, and the WAC GLD100 elevation model and WAC global mosaic beyond them, NASA/GSFC/Arizona State University · Hardware positions: Wagner et al. 2017 (LROC) · Stations, routes and the ALSEP layout: the Apollo Lunar Surface Journal (E. M. Jones and contributors) and Brian McInall's Apollo 16 photomaps in it · Photographs: NASA (Apollo 16 Hasselblad frames, public domain), scans and frame notes from the Apollo Lunar Surface Journal (apollojournals.org; scans by Kipp Teague and NASA Johnson), captions written for this game from those notes · Not affiliated with NASA."
   },
   "text": {
@@ -25,7 +25,7 @@
     "visitToast": "{stop} — +{pts} science pts",
     "visitToastSub": "{note}",
     "noPanorama": "No panorama for this stop",
-    "noPanoramaSub": "press E for the crew’s photographs here; there is no stitched panorama of this stop yet",
+    "noPanoramaSub": "there is no stitched panorama of this stop; press E for the crew’s photographs, where they took any",
     "photosTitle": "{stop}",
     "photosSub": "{source} · {note}",
     "photoCaption": "{instrument} · {unit} {sol} · {id}",
