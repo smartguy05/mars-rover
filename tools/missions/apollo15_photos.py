@@ -281,6 +281,11 @@ CAPTIONS: dict[str, str] = {
     'AS15-86-11543': 'Stereo pair of the group of rocks, the soil disturbed',
     # Station 2
     'AS15-85-11422': 'First Station 2 Pan, frame 1 of 17: Scott takes the tongs off the back of the rover',
+    'AS15-85-11416': 'Irwin’s down-sun view before sample 15065, Scott’s shadow at the right',
+    'AS15-86-11567': 'Cross-sun view before the comprehensive sample at Station 2; Irwin’s shadow, carrying the rake',
+    'AS15-86-11568': 'Cross-sun stereo pair before the comprehensive sample; Irwin has moved down-sun of the gnomon',
+    'AS15-85-11441': 'Down-sun view before the comprehensive sample at Station 2: Irwin’s shadow with the rake, Scott at the left',
+    'AS15-85-11442': 'Down-sun stereo pair before the comprehensive sample, Scott turning toward the Station 2 boulder',
     'AS15-85-11438': 'First Station 2 Pan, frame 17 of 17: the back of the rover again, from a little downhill',
     'AS15-86-11548': 'Irwin about to sample the soil banked against the Station 2 boulder',
     'AS15-86-11549': 'The tongs stand upright in the soil',
