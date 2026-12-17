@@ -54,13 +54,13 @@ export async function showLanding(parent: HTMLElement): Promise<void> {
       <div class="grid"><div class="note">loading missions…</div></div>
       <section class="about">
         <h2>Built from real mission data</h2>
-        <div class="intro">Nothing about these places is invented. Each site is rebuilt from what
+        <div class="intro">These places are not invented. Each site is rebuilt from what
           spacecraft measured and what the rovers and crews recorded there, as faithfully as
           the data allows.</div>
         <div class="facts">
           <div><h3>The ground</h3><p>The shape of the terrain is an elevation model measured from
             orbit by stereo imaging: Mars Reconnaissance Orbiter's HiRISE camera at Jezero (1 m
-            posts) and the Lunar Reconnaissance Orbiter Camera at the Apollo sites (2 m). Every
+            posts) and the Lunar Reconnaissance Orbiter Camera at the Apollo sites (2 m, 5 m at the edges of Hadley). Every
             hill, crater and rille is where it really is, at true scale.</p></div>
           <div><h3>The surface</h3><p>The ground is painted with the orbiters' own photographs
             of it, at 25 cm per pixel on Mars and 50 cm on the Moon. On the Moon you can find
@@ -71,7 +71,7 @@ export async function showLanding(parent: HTMLElement): Promise<void> {
           <div><h3>The stops</h3><p>Perseverance's waypoints come from NASA's own traverse
             data. The Apollo stations were located from the Lunar Reconnaissance Orbiter's
             images, the crews' rover navigation readouts and the traverse maps of the Apollo
-            Lunar Surface Journal. Where a position is uncertain, the stop says so.</p></div>
+            Lunar Surface Journal.</p></div>
           <div><h3>The photographs</h3><p>At each stop you can browse the pictures actually
             taken there: Perseverance's raw images from NASA, and the Apollo crews' Hasselblad
             frames. The panoramas are stitched from the crews' and the rover's own frames and
