@@ -114,7 +114,9 @@ def strip(s: str) -> str:
 def frame_rx() -> re.Pattern:
     # AS17-137-20990 (OF300) ( <a name="20990"> <a href="…jpg">…</a> or <a href="…HR.jpg">…</a> ) <blockquote>…</blockquote>
     return re.compile(
-        rf'AS{M.NUMBER}-(\d{{2,3}})-(\d{{5}})\s*(\(OF300\))?\s*\(\s*<a name="[^"]*">\s*</a>(.*?)\)\s*<blockquote>(.*?)</blockquote>',
+        # Apollo 15's library also writes the anchor and the first link as one tag,
+        # <a name = "11236" href="…jpg" …>183k</a>.
+        rf'AS{M.NUMBER}-(\d{{2,3}})-(\d{{5}})\s*(\(OF300\))?\s*\(\s*(<a\s+name\s*=\s*"[^"]*"[^>]*>)\s*(?:</a>)?(.*?)\)\s*<blockquote>(.*?)</blockquote>',
         re.S)
 
 
@@ -131,10 +133,10 @@ def catalog() -> list[dict]:
         mag, num = int(m.group(1)), int(m.group(2))
         if mag not in SURFACE_MAGS or any(x == mag and a <= num <= b for x, a, b in M.EXCLUDE_FRAMES):
             continue
-        links = re.findall(r'href="([^"]+\.jpg)"', m.group(4), re.I)
+        links = re.findall(r'href="([^"]+\.jpg)"', m.group(4) + m.group(5), re.I)
         lo = next((l for l in links if not re.search(r'HR\.jpg$', l, re.I)), None)
         hr = next((l for l in links if re.search(r'HR\.jpg$', l, re.I)), None)
-        body = m.group(5)
+        body = m.group(6)
         tm = re.search(page_rx(), body)
         tm2 = None if tm else re.match(r'\s*(\d{3}:\d\d:\d\d)\b', strip(body))
         get = tm.group(3) if tm else (tm2.group(1) if tm2 else None)
@@ -208,16 +210,34 @@ def parse_pans(t: str) -> list[dict]:
     # Split into entries at each "image" link to an assembled pan.
     n = M.NUMBER
     entries = re.split(rf'(?=<a [^>]*href="a{n}\.[a-z0-9]+\.html#\d{{7}}"[^>]*>\d{{3}}:\d\d:\d\d</a>)', sec)
+    # A journal link inside an entry's notes is not a new entry: join it back on.
+    merged: list[str] = []
     for e in entries:
+        if merged and merged[-1].count('<blockquote') > merged[-1].count('</blockquote'):
+            merged[-1] += e
+        else:
+            merged.append(e)
+    for e in merged:
         tm = re.match(rf'<a [^>]*href="(a{n}\.[a-z0-9]+\.html)#(\d{{7}})"[^>]*>(\d{{3}}:\d\d:\d\d)</a>\s*([^(<]*)', e)
         if not tm:
             continue
         title = strip(tm.group(4))
+        if not title and M.PAN_TITLE_FROM_LINK:
+            # Apollo 15 also writes the title as the link to the assembly, or after a <br>.
+            head = e[tm.end(4):].split('<blockquote', 1)[0]
+            title = strip(re.sub(r'\([^()]*\)', ' ', head))
         text = strip(e)
         ranges = []
         # "AS17-142-21836 to 21858" (with the numbers inside links), possibly several.
         for r in re.finditer(rf'AS{n}-(\d{{2,3}})-\s*(\d{{5}})\s*(?:to|-|through|and)\s*(?:AS{n}-\d{{2,3}}-)?\s*(\d{{5}})', text):
             ranges.append([int(r.group(1)), int(r.group(2)), int(r.group(3))])
+        # Only frame numbers ("The photos taken out Jim's window are 11394 to 11397"):
+        # magazine 0, stop_pans() takes it from the frames.
+        if not ranges:
+            for r in re.finditer(r'\bframes (?:are|in [\w ]+ are) (\d{5})\s*(?:to|and)\s*(\d{5})\b|\bare (\d{5}) to (\d{5})\b', text):
+                a, b = (r.group(1), r.group(2)) if r.group(1) else (r.group(3), r.group(4))
+                if M.FRAME_NUMBERS[0] <= int(a) <= M.FRAME_NUMBERS[1]:
+                    ranges.append([0, int(a), int(b)])
         # Further ranges on the same magazine: "… are 21961 to 21982".
         if ranges:
             mag = ranges[0][0]
@@ -287,6 +307,8 @@ def assign(frames: list[dict]) -> None:
                 s = keep
             elif s not in {st for _rx, _a, _b, st in M.DRIVING_KEEP}:
                 s = None
+        # Frames checked one by one against the library's notes.
+        s = M.FRAME_STOP.get(f['id'], s)
         f['stop'] = s
         f['reject'] = bool(REJECT.search(cap)) or not f['hr'] or f['id'] in M.REJECT_FRAMES
 
@@ -326,6 +348,9 @@ def stop_pans(cat: dict, frames: list[dict]) -> list[dict]:
             # the library's own ranges (an entry can list two sequences, e.g. one per LM window)
             'ranges': [[mag, min(a, b), max(a, b)] for _m, a, b in p['ranges']],
         })
+    # The library lists some assemblies twice: keep the first.
+    seen: set = set()
+    pans = [p for p in pans if not ((p['title'], tuple(p['frames'])) in seen or seen.add((p['title'], tuple(p['frames']))))]
     # A range inside a larger one of the same stop is a detail assembly of it.
     for p in pans:
         for q in pans:

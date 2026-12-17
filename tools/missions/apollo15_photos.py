@@ -1,0 +1,240 @@
+"""Apollo 15 stop photographs: the tables for tools/apollo_photos.py.
+
+Usage: python3 -I tools/apollo_photos.py apollo15 [catalog|fetch|build|all|plan|timeline]
+
+Source: https://apollojournals.org/alsj/a15/images15.html ("Mission Photos by Magazine
+Number"), whose per-magazine notes say how each was used: 82 (B&W; EVA-3, then the
+500 mm out of the LM windows from 11204), 84 (B&W, 500 mm: SEVA, EVA-1, EVA-2, orbit
+from 11350), 85 (B&W: SEVA, the cabin windows, EVA-1, EVA-2), 86 (colour: EVA-1 and 2),
+87 (colour: four orbit frames, then 11699-11729 more orbit before the landing, the SEVA,
+EVA-2), 88 (colour: EVA-3, the cabin windows, orbit from 11955), 89 (B&W, 500 mm:
+EVA-3), 90 (B&W: EVA-2, the 500 mm out of the windows 12249-12266, orbit from 12267),
+92 (B&W: EVA-2, orbit from 12452). Every name below is read by the tool; see its
+docstring for what each one does.
+"""
+import re
+
+NUMBER = 15
+LIBRARY = 'images15.html'           # in work/alsj/lib/, fetched once from BASE
+BASE = 'https://apollojournals.org/alsj/a15/'
+LAUNCH_UTC = (1971, 7, 26, 13, 34, 0)  # lift-off, GET 000:00:00
+SOURCE = 'Apollo 15 Hasselblad photographs'
+FRAME_NUMBERS = (11047, 12576)      # surface frames, for the pans' extra ranges
+
+SURFACE_MAGS = (82, 84, 85, 86, 87, 88, 89, 90, 92)
+TELEPHOTO_MAGS = {84, 89}
+TELEPHOTO_FRAMES: list[tuple[int, int, int]] = [(82, 11204, 11217), (90, 12249, 12266)]  # (magazine, first, last) shot with the 500 mm on another magazine
+COLOUR_MAGS = {86, 87, 88}
+EXCLUDE_FRAMES: list[tuple[int, int, int]] = [
+    (84, 11350, 11352), (87, 11695, 11729), (88, 11955, 12014), (90, 12267, 12328), (92, 12452, 12576)]    # (magazine, first, last) not taken on the surface
+
+
+def get_s(s: str) -> int:
+    h, m, sec = (int(x) for x in s.split(':'))
+    return h * 3600 + m * 60 + sec
+
+
+# Stop windows in GET (h:mm:ss, inclusive), optionally limited to some magazines.
+# Read from the journal pages (apollojournals.org/alsj/a15/, anchors are GET): a window
+# runs from when the rover stops to when it moves again; the page and the transcript
+# line are given for each edge.
+#   LM:      the stand-up EVA through the top hatch and the cabin-window pans after it
+#            [seva, postseva 106:41-107:32]; EVA-1 start to "we're moving forward"
+#            121:44:55 [lrvdep, elbowtrv]; back at 124:04:40 "I parked the Rover wrong"
+#            to "on the Rover and heading to the ALSEP site" 124:23:43 [alsepoff];
+#            closeout from "let's head back" 125:36:56 [alsepdep, clsout1]; EVA-2 start
+#            to "we're off" 143:11:13 [eva2prelim, trvsta6]; "home sweet home" 147:07:46
+#            to Dave's drive to the ALSEP 147:19:33 [trvlm2] - Jim stayed and shot three
+#            LM pans on magazine 87 (Dave's camera) until he walked over to the ALSEP
+#            (his ALSEP pan 147:38:40); closeout from "back at the LM" 148:32:16
+#            [clsout2]; EVA-3 start to "we're rolling" 164:04:13 [eva3prelim,
+#            coreextract]; "off the Rover (at the LM)" 166:45:45 to Dave's drive to the
+#            VIP site 167:29:36, and from "back to LM" 167:50:20 [trvlm3, clsout3]; the
+#            cabin-window pans after EVA-3 (169:37).
+#   1:       elbowtrv "take a look up here (for a parking spot)" 122:09:08 to "we're
+#            moving out again" 122:29:05 [elbow, trvsta2].
+#   2:       "let's stop here" 122:34:42 to "rolling again" 123:26:02 [trvsta2, sta2,
+#            trvlm1].
+#   Seatbelt basalt: "we're stopping" 123:42:50 to "we're moving" 123:46:27 [trvlm1].
+#   ALSEP:   "I'm parked" 124:28:22 to "let's head back" 125:36:56 [alsepoff, alsepdep];
+#            EVA-2 from Dave's parking 147:20:50 [trvlm2] to the move to the Station 8
+#            trench (sta8 page, 147:56:18).
+#   6:       arrival 143:54:03 (the readouts on parking; trvsta6) to "we're moving out"
+#            144:58:18 [sta6abv, sta6crtr, trvsta6a].
+#   6a:      "Rover's stopped" 145:01:11 to "moving now" 145:22:40 [sta6a].
+#   7:       "I'll park it east" 145:25:46 to "we're rolling" 146:16:09 [spur, trvsta4].
+#   4:       "we've stopped" 146:28:58 to "I'm on" 146:45:13 [trvsta4].
+#   8:       the trench and the deep core, sta8 147:56:18 to Dave's drive to the LM
+#            148:31:35; EVA-3: the deep core pulled out at the drill site, from "we're
+#            rolling" 164:04:13 to "we're moving" 164:48:26 [coreextract, trvsta9]
+#            (the journal's "EVA-3 ALSEP pans" were shot there), and the stop for the
+#            treadle 166:43:40-166:45:45 [trvlm3].
+#   9:       sta9 165:01:59 (readouts on parking) to "we're moving west" 165:16:50.
+#   9a:      "think I'm going to park right up here" 165:19:17 to "we're moving"
+#            166:14:25 [rille, sta10].
+#   10:      "we stopped" 166:16:38 to "we're moving" 166:28:49 [sta10, trvlm3].
+#   VIP:     Dave's drive to the VIP site 167:29:36 to "back to LM" 167:50:20 [clsout3]
+#            (Jim had taken his magazine off; Dave's VIP pan is on magazine 88).
+STOP_WINDOWS: dict[str, list[tuple[str, str, frozenset | None]]] = {
+    'eva1_lm': [('106:30:00', '108:30:00', None), ('119:00:00', '121:44:55', None),
+                ('124:03:30', '124:23:43', None), ('125:36:57', '127:00:00', None),
+                ('142:00:00', '143:11:13', None), ('147:07:30', '147:20:00', None),
+                ('147:20:01', '147:37:00', frozenset({87})),
+                ('148:31:48', '150:00:00', None), ('163:00:00', '164:04:12', None),
+                ('166:45:46', '167:29:36', None), ('167:50:21', '171:00:00', None)],
+    'eva1_stn1': [('122:09:00', '122:29:05', None)],
+    'eva1_stn2': [('122:34:40', '123:26:02', None)],
+    'eva1_seatbelt': [('123:42:50', '123:46:27', None)],
+    'eva1_alsep': [('124:28:00', '125:36:56', None), ('147:20:01', '147:56:17', None)],
+    'eva2_stn6': [('143:53:30', '144:58:18', None)],
+    'eva2_stn6a': [('145:01:00', '145:22:40', None)],
+    'eva2_stn7': [('145:25:30', '146:16:09', None)],
+    'eva2_stn4': [('146:28:50', '146:45:13', None)],
+    'eva2_stn8': [('147:56:18', '148:31:47', None), ('164:04:13', '164:48:26', None),
+                  ('166:43:40', '166:45:45', None)],
+    'eva3_stn9': [('165:01:50', '165:16:50', None)],
+    'eva3_stn9a': [('165:19:10', '166:14:25', None)],
+    'eva3_stn10': [('166:16:30', '166:28:49', None)],
+    'eva3_vip': [('167:29:37', '167:50:20', None)],
+}
+
+# Captions that name one stop override the windows (some frames are untimed and the
+# windows are coarse at their edges).
+CAPTION_STATION = [
+    (re.compile(r'\bStation 6a\b', re.I), 'eva2_stn6a'),
+    (re.compile(r'\bStation 9a\b', re.I), 'eva3_stn9a'),
+    (re.compile(r'\bStation 10\b'), 'eva3_stn10'),
+    (re.compile(r'\bStation 1\b'), 'eva1_stn1'),
+    (re.compile(r'\bStation 2\b'), 'eva1_stn2'),
+    (re.compile(r'\bStation 4\b'), 'eva2_stn4'),
+    (re.compile(r'\bStation 6\b(?!a)'), 'eva2_stn6'),
+    (re.compile(r'\bStation 7\b'), 'eva2_stn7'),
+    (re.compile(r'\bStation 8\b'), 'eva2_stn8'),
+    (re.compile(r'\bStation 9\b(?!a)'), 'eva3_stn9'),
+    (re.compile(r'\b(at the|from the) VIP site\b'), 'eva3_vip'),
+    (re.compile(r'\b[Ss]eatbelt [Bb]asalt\b'), 'eva1_seatbelt'),
+]
+# Frames left out: blank, fogged, sun- or light-struck, badly blurred or exposed,
+# accidental shots of the rover's floor and seats, and frames taken in orbit (those
+# magazine ranges are also EXCLUDE_FRAMES above, so they are not even catalogued).
+REJECT = re.compile(r'^\W*(blank|fogged|out[- ]of[- ]focus)\b|\b(sunstruck|sun-struck|lightstruck|light-struck|badly blurred|'
+                    r'overexposed|over-exposed|underexposed|LRV (floor|seats?)\b|from orbit|lunar orbit|CSM|Rev\.? ?\d)', re.I)
+REJECT_FRAMES: set[str] = set()
+# Frame id -> stop (None: no stop), checked by hand against the library's notes; wins
+# over the windows, the caption rule and the driving rule.
+FRAME_STOP: dict[str, str | None] = {
+    # untimed, between a timed Station 1 frame and a timed Station 2 one: "Similar to
+    # 11540" (Station 1, 122:24:37) and its stereo companion
+    'AS15-86-11541': 'eva1_stn1', 'AS15-86-11542': 'eva1_stn1', 'AS15-86-11543': 'eva1_stn1',
+    # untimed "befores" of the seatbelt basalt
+    'AS15-86-11580': 'eva1_seatbelt', 'AS15-86-11581': 'eva1_seatbelt',
+    # "'After' of the Station 6a boulder" (the caption rule skips "of the Station")
+    'AS15-86-11661': 'eva2_stn6a',
+    # untimed Station 10 boulder views and "Jim is on the Rover at Station 10"
+    'AS15-82-11188': 'eva3_stn10', 'AS15-82-11189': 'eva3_stn10', 'AS15-82-11190': 'eva3_stn10',
+    'AS15-82-11191': 'eva3_stn10',
+    # the memorial at the rover's last parking place, untimed
+    'AS15-88-11894': 'eva3_vip', 'AS15-88-11926': 'eva3_vip', 'AS15-88-11927': 'eva3_vip',
+    # "Similar to 11193", shot from the rover nearing the LM (its caption names Station 10's pan)
+    'AS15-82-11194': None,
+}
+DRIVING = re.compile(r'\b(LRV traverse|traverse from|traverse to|traverse photo|while driving|during the drive|drive (to|back)|'
+                     r'on the way (to|back)|from the moving Rover|while (the Rover was|they were) moving)\b', re.I)
+DRIVING_KEEP: list = []
+
+# Assembled pans: the photographer from the title (or the library's note), titles that
+# are not station pans.
+CREW = {'Dave': 'David Scott', 'Jim': 'James Irwin'}
+PAN_WHO = re.compile(r"\b(Dave|Jim)'s\b")
+PAN_WHO_BY_FIRST: dict[str, str] = {
+    # from the library's notes on each assembly ("Jim took this pan …")
+    'AS15-85-11353': 'David Scott',     # SEVA pans: Dave, standing in the top hatch
+    'AS15-87-11730': 'David Scott',
+    'AS15-85-11398': 'James Irwin',     # Station 1 ("a clockwise pan taken by Jim Irwin")
+    'AS15-85-11422': 'James Irwin',     # Station 2, first ("Jim had trouble keeping his position")
+    'AS15-85-11446': 'James Irwin',     # Station 2, second ("Jim took his second Station 2 pan")
+    'AS15-84-11254': 'David Scott',     # Station 2 500 mm ("Dave's left-to-right pan")
+    'AS15-86-11583': 'David Scott',     # seatbelt basalt (magazine 86: Dave's)
+    'AS15-90-12179': 'James Irwin',     # Station 6a ("Jim Irwin took this pan")
+    'AS15-90-12201': 'James Irwin',     # Station 7 (magazine 90: Jim's)
+    'AS15-90-12237': 'James Irwin',     # Station 4 ("Jim started a pan at Dune Crater")
+    'AS15-87-11785': 'James Irwin',     # the three LM pans at the end of EVA-2 ("Jim took")
+    'AS15-87-11805': 'James Irwin',
+    'AS15-87-11822': 'James Irwin',
+    'AS15-88-11878': 'James Irwin',     # EVA-3 ALSEP pans ("Jim took this")
+    'AS15-82-11047': 'James Irwin',
+    'AS15-82-11066': 'David Scott',     # Station 9 ("Dave took this pan")
+    'AS15-82-11110': 'James Irwin',     # Station 9a ("Jim took this pan")
+    'AS15-88-11895': 'David Scott',     # VIP site (Dave alone there)
+}
+# An entry whose title is not plain text after its time takes the text of the next link
+# (the assembly's) as the title.
+PAN_TITLE_FROM_LINK = True
+PAN_SKIP = re.compile(r'\b(traverse|return from|return to|rover pan|lrv pan|film strip|animation)\b', re.I)
+PAN_SKIP_FIRST: set[str] = set()      # first frame ids of pans that are not station pans
+PAN_STOP: dict[str, str] = {}          # first frame id -> stop, where the pan's GET falls outside every window
+SHOT_BY = [
+    re.compile(r"\b(Dave|Jim)'s (?:[\w-]+ ){0,4}?(pan|photo|photos|picture|pictures|frame|frames|stereo|locator|locators|series|shot|shots|flightline|portrait of|coverage|500)\b"),
+    re.compile(r'\btaken by (Dave|Jim)\b'),
+    re.compile(r'\b(Dave|Jim) (?:then |also |probably |may have )?(took|takes|has taken|raised his aim|lowered his aim|turned (?:slightly )?to his|stepped|moved back|moved (?:forward|in|up)|took this|aimed)\b'),
+]
+
+SAMPLE_WORDS = re.compile(r'\b(samples?|sampled|sampling|close-?up|stereo|stereopair|companion|before|after|down-sun|cross-sun|up-sun|gnomon|rake|trench|core|drive tube|scoop|tongs|fragment|vesicles?|breccia|basalt|anorthosite|chip|outcrop|contact|clod|fillet|detail)\b', re.I)
+CREW_WORDS = re.compile(r'\b(Dave|Jim|Scott|Irwin|Rover|LRV|LM|Falcon|flag|plaque|ALSEP|Central Station|RTG|experiment|antenna|LRRR|retroreflector|PSE|magnetometer|SWS|SIDE|LCRU|TV camera|fender|PLSS|seat|MESA|ladder|drill|footpad|hammer|feather)\b')
+# Selection score: a bonus for these words and for a sample number.
+SCORE_WORDS = re.compile(r'\b(Dave|Jim|Rover|LRV|flag|Earth|Genesis)\b')
+SCORE_SAMPLE = re.compile(r'\b15\d{3}\b')
+# Sample numbers in captions: Apollo 15's are 15000-15999.
+SAMPLE_RE = re.compile(r'\b[Ss]amples? (15\d{3})\b')
+
+
+def sample_number(n: str) -> str:
+    return n
+
+
+# What a frame shows, in our own words, in the order listed: things, then places.
+THINGS = [
+    (r'\bGenesis Rock\b|\b15415\b', 'the Genesis Rock'), (r'\b[Gg]reen [Bb]oulder\b', 'the green boulder'),
+    (r'\b[Ss]eatbelt [Bb]asalt\b', 'the seatbelt basalt'), (r'\bwhite[- ][Vv]ein\b', 'the white-vein rock'),
+    (r'\btrench\b', 'trench'),
+    (r'\bboulders\b', 'boulders'), (r'\bboulder\b', 'boulder'), (r'\boutcrops?\b', 'outcrop'),
+    (r'\blayer(s|ing)\b|\blineations?\b', 'layering'),
+    (r'\bvesicles?|vesicular', 'vesicular rock'), (r'\bbreccia\b', 'breccia'), (r'\bglass\b', 'glass'),
+    (r'\bgnomon\b', 'gnomon'), (r'\brake\b', 'rake'),
+    (r'\b(deep core|drill stem|core stems?|drill)\b', 'the drill and core stems'),
+    (r'\b(drive tube|core tube|double core|core)\b(?! stem)', 'core tube'),
+    (r'\bscoop\b', 'scoop'), (r'\btongs\b', 'tongs'),
+    (r'\bfootprints?\b', 'footprints'), (r'\b(Rover|LRV) tracks\b|\btracks\b', 'rover tracks'),
+    (r'\b(Rover|LRV)\b(?! tracks)', 'the rover'), (r'\bTV camera\b', 'the TV camera'), (r'\bhigh-gain\b', 'the high-gain antenna'),
+    (r'\bfender\b', 'the fender'),
+    (r'\bLM\b(?! window)(?! cabin)|\blunar module\b|\bFalcon\b', 'the LM'), (r'\bflag\b', 'the flag'), (r'\bplaque\b', 'the plaque'),
+    (r'\bCentral Station\b', 'the ALSEP central station'), (r'\bRTG\b', 'the RTG'),
+    (r'\bheat ?flow\b|\bHFE\b', 'the heat-flow experiment'), (r'\bLRRR\b|\bLR[-\s]?3\b|\bLR cubed\b|\b(laser )?retro-?reflector\b', 'the laser reflector'),
+    (r'\bPSE\b|\bseismometer\b', 'the seismometer'), (r'\bmagnetometer\b|\bLSM\b', 'the magnetometer'),
+    (r'\bSWS\b|\bsolar wind spectrometer\b', 'the solar-wind spectrometer'), (r'\bSIDE\b', 'the ion detector'),
+    (r'\bhammer\b', 'the hammer'), (r'\bfeather\b', 'the feather'),
+    (r'\bEarth\b', 'Earth'), (r'\bplss\b', 'a backpack'),
+]
+PLACES = [
+    (r'\bHadley Rille\b|\b[Rr]ille\b', 'Hadley Rille'), (r'\bTrophy Point\b', 'Trophy Point'),
+    (r'\b(Mt\.?|Mount) Hadley Delta\b|\bHadley Delta\b', 'Hadley Delta'),
+    (r'\b(Mt\.?|Mount) Hadley\b(?! Delta)|\bMons Hadley\b', 'Mount Hadley'),
+    (r'\bSilver Spur\b', 'Silver Spur'), (r'\bSwann\b', 'the Swann Range'), (r'\bBennett Hill\b', 'Bennett Hill'),
+    (r'\bHadley C\b', 'Hadley C'), (r'\bApennine Front\b|\bFront\b', 'the Apennine Front'),
+    (r'\bSt\.? George\b', 'St George'), (r'\bElbow\b', 'Elbow'), (r'\bSpur\b(?! Crater)|\bSpur Crater\b', 'Spur'),
+    (r'\bDune\b', 'Dune'), (r'\bScarp\b', 'Scarp crater'), (r'\bRim Crater\b|\bRim crater\b', 'Rim crater'),
+    (r'\bNorth Complex\b', 'the North Complex'), (r'\bPluton\b', 'Pluton'), (r'\bHill 305\b', 'Hill 305'),
+    (r'\bEarthlight\b', 'Earthlight'), (r'\bIndex\b', 'Index'), (r'\bRhysling\b', 'Rhysling'), (r'\bBig Rock Mountain\b', 'Big Rock Mountain'),
+]
+CASE_SENSITIVE = {'the rover', 'the LM', 'the RTG', 'Earth', 'the ion detector', 'the seismometer', 'the Apennine Front',
+                  'Dune', 'Index', 'Spur', 'Scarp crater', 'the hammer'}
+
+# Hand-written captions for frames whose generated caption would miss the point.
+CAPTIONS: dict[str, str] = {}
+
+# Photos per stop in the browser.
+BUDGET = {
+    'eva1_lm': 50, 'eva1_stn1': 30, 'eva1_stn2': 45, 'eva1_seatbelt': 15, 'eva1_alsep': 40,
+    'eva2_stn6': 50, 'eva2_stn6a': 35, 'eva2_stn7': 40, 'eva2_stn4': 25, 'eva2_stn8': 40,
+    'eva3_stn9': 35, 'eva3_stn9a': 50, 'eva3_stn10': 40, 'eva3_vip': 25,
+}

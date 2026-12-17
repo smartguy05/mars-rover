@@ -89,6 +89,7 @@ CAPTION_STATION = [
 REJECT = re.compile(r'^\W*(blank|fogged|out[- ]of[- ]focus)\b|\b(sunstruck|sun-struck|lightstruck|light-struck|badly blurred|'
                     r'overexposed|over-exposed|underexposed|LRV (floor|seats?)\b|from orbit|lunar orbit|CSM|Rev\.? ?\d)', re.I)
 REJECT_FRAMES: set[str] = set()
+FRAME_STOP: dict[str, str | None] = {}  # frame id -> stop (or None), checked by hand; wins over everything above
 DRIVING = re.compile(r'\b(LRV traverse|traverse from|traverse to|traverse photo|while driving|during the drive|drive (to|back)|on the way (to|back))\b', re.I)
 # Frames shot from the rover that are kept anyway: (caption pattern, GET from, GET to,
 # stop). Rover views of Turning Point Rock while the crew were stopped beside it or
@@ -99,6 +100,9 @@ DRIVING_KEEP = [(re.compile(r'Turning Point Rock', re.I), '164:35:00', '164:51:0
 CREW = {'Gene': 'Eugene Cernan', 'Jack': 'Harrison Schmitt'}
 PAN_WHO = re.compile(r"^(Gene|Jack)'s\b")
 PAN_WHO_BY_FIRST: dict[str, str] = {}
+# An entry whose title is not plain text after its time takes the text of the next link
+# (the assembly's) as the title.
+PAN_TITLE_FROM_LINK = False
 PAN_SKIP = re.compile(r'\b(traverse|return from|rover pan|lrv pan|film strip|animation)\b', re.I)
 PAN_SKIP_FIRST: set[str] = set()      # first frame ids of pans that are not station pans
 PAN_STOP: dict[str, str] = {}          # first frame id -> stop, where the pan's GET falls outside every window
