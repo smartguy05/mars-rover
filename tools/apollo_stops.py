@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
 """An Apollo mission's stops, traverse and objectives -> public/missions/<mission>/data/.
 
-Usage: python3 -I tools/apollo_stops.py <mission> [--check]
+Usage: python3 -I tools/apollo_stops.py <mission> [--check [--sheet-dir DIR] [--crop-m M] [--no-sheet]]
 
 Writes waypoints.json, traverse.json and objectives.json from the mission's tables
 in tools/missions/<mission>_stops.py (where its sources and placement methods are
 documented), converting world metres to lon/lat with the mission's terrain/meta.json
 (the game converts them back with src/world/coords.ts). --check only prints the
-table of positions, distances from the LM and readout residuals.
+table of positions, distances from the LM and readout residuals, and draws a contact
+sheet of the stops on the committed terrain tiles (needs PIL; nothing is written under
+public/): DIR (default work/<mission>/stops_check/) gets overview.png (the play area at
+4 m/px from terrain/far/, every leg of the traverse as the tables would write it, a dot
+per stop) and sheet.png (per stop a crop of +/-M m, default 100, at 1 m/px from
+terrain/tex/, with the stop's dot, its 10 m visit radius, the traverse and how the
+position was found). Look at it after changing a position.
 
 The table module defines `define(ctx)`, which gets a context with the mission's
 coordinate conversions (`ll2w(lon, lat)`, `w2ll(x, z)`, `meta`) and returns a dict:
@@ -158,10 +164,95 @@ def similarity_onto(route, pa, pb):
     return [((w0 + m * (complex(*p) - f0)).real, (w0 + m * (complex(*p) - f0)).imag) for p in route]
 
 
+def contact_sheet(ctx, e, t, mission, out, half_m):
+    """overview.png + sheet.png of the stops on the committed terrain tiles (see the module doc)."""
+    from PIL import Image, ImageDraw
+    Image.MAX_IMAGE_PIXELS = None
+    meta = ctx.meta
+    terr = os.path.join(ROOT, 'public', 'missions', mission, 'terrain')
+    cm = meta['chunk_m']
+    legs = [e.leg_points(int(eva[-1]), stops, readouts) for eva, stops, readouts in t['LEGS']]
+    os.makedirs(out, exist_ok=True)
+
+    # overview at 4 m/px from the merged far tiles (1 m/px), else the chunk tiles
+    ft = meta.get('far_tiles')
+    ov_mpp = 4.0
+    W, H = int(meta['width_m'] / ov_mpp), int(meta['height_m'] / ov_mpp)
+    ov = Image.new('RGB', (W, H), (40, 0, 40))
+    if ft:
+        g = ft['group']
+        for gy in range(ft['groups'][1]):
+            for gx in range(ft['groups'][0]):
+                f = os.path.join(terr, ft['dir'], f'{gx}_{gy}.webp')
+                if not os.path.exists(f):
+                    continue
+                im = Image.open(f).convert('RGB')
+                s = ft['px_per_chunk'] / cm  # px per m
+                im = im.resize((max(1, round(im.width / s / ov_mpp)), max(1, round(im.height / s / ov_mpp))), Image.BOX)
+                ov.paste(im, (round(gx * g * cm / ov_mpp), round(gy * g * cm / ov_mpp)))
+    d = ImageDraw.Draw(ov)
+    for pts in legs:
+        d.line([(x / ov_mpp, z / ov_mpp) for x, z in pts], fill=(0, 200, 255), width=2)
+    for s in e.stops:
+        x, z = s['pos'][0] / ov_mpp, s['pos'][1] / ov_mpp
+        d.ellipse([x - 5, z - 5, x + 5, z + 5], outline=(255, 40, 40), width=2)
+        d.text((x + 7, z - 6), s['id'], fill=(255, 255, 0))
+    ov.save(os.path.join(out, 'overview.png'))
+
+    # per-stop crops at 1 m/px from the chunk tiles
+    px = meta['tex_tile_px']
+    tile_mpp = cm / px
+    crop_px = int(2 * half_m)
+    cache = {}
+
+    def tile(cx, cy):
+        if (cx, cy) not in cache:
+            f = os.path.join(terr, 'tex', f'{cx}_{cy}.webp')
+            cache[(cx, cy)] = (Image.open(f).convert('RGB').resize((int(cm), int(cm)), Image.BOX)
+                               if os.path.exists(f) else None)
+        return cache[(cx, cy)]
+
+    cells = []
+    for s in e.stops:
+        x0, z0 = s['pos'][0] - half_m, s['pos'][1] - half_m
+        cr = Image.new('RGB', (crop_px, crop_px), (40, 0, 40))
+        for cy in range(max(0, int(z0 // cm)), min(meta['chunks_y'], int((z0 + 2 * half_m) // cm) + 1)):
+            for cx in range(max(0, int(x0 // cm)), min(meta['chunks_x'], int((x0 + 2 * half_m) // cm) + 1)):
+                im = tile(cx, cy)
+                if im is not None:
+                    cr.paste(im, (round(cx * cm - x0), round(cy * cm - z0)))
+        d = ImageDraw.Draw(cr)
+        for pts in legs:
+            d.line([(x - x0, z - z0) for x, z in pts], fill=(0, 200, 255), width=1)
+        for o in e.stops:
+            if o is not s:
+                ox, oz = o['pos'][0] - x0, o['pos'][1] - z0
+                if -10 < ox < crop_px + 10 and -10 < oz < crop_px + 10:
+                    d.ellipse([ox - 3, oz - 3, ox + 3, oz + 3], outline=(255, 160, 0), width=1)
+        c = half_m
+        d.ellipse([c - 10, c - 10, c + 10, c + 10], outline=(255, 40, 40), width=1)  # 10 m visit radius
+        d.ellipse([c - 1.5, c - 1.5, c + 1.5, c + 1.5], fill=(255, 40, 40))
+        d.rectangle([0, 0, crop_px, 24], fill=(0, 0, 0))
+        d.text((3, 1), s['id'], fill=(255, 255, 0))
+        d.text((3, 12), s['confirm'][:int(crop_px / 6)], fill=(200, 200, 200))
+        cells.append(cr)
+    cols = min(5, len(cells))
+    rows = (len(cells) + cols - 1) // cols
+    sheet = Image.new('RGB', (cols * (crop_px + 4), rows * (crop_px + 4)), (0, 0, 0))
+    for i, cr in enumerate(cells):
+        sheet.paste(cr, ((i % cols) * (crop_px + 4), (i // cols) * (crop_px + 4)))
+    sheet.save(os.path.join(out, 'sheet.png'))
+    print(f'contact sheet: {out}/overview.png, sheet.png ({len(cells)} stops, +/-{half_m:g} m at 1 m/px; '
+          f'tiles {tile_mpp:g} m/px)')
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('mission')
     ap.add_argument('--check', action='store_true')
+    ap.add_argument('--sheet-dir', help='contact sheet output (default work/<mission>/stops_check/)')
+    ap.add_argument('--crop-m', type=float, default=100, help='contact sheet crop half-width, m')
+    ap.add_argument('--no-sheet', action='store_true', help='--check without the contact sheet')
     a = ap.parse_args()
     ctx, t = load_tables(a.mission)
     e = Engine(t)
@@ -176,6 +267,9 @@ def main():
         az = (math.degrees(math.atan2(x - lm[0], -(z - lm[1]))) + 360) % 360
         print(f'{s["id"]:12s} {x:8.1f} {z:8.1f}  {d:7.0f} m @{az:4.0f}  {rd}  {b:05.1f}/{r:.2f}  {s["confirm"][:60]}')
     if a.check:
+        if not a.no_sheet:
+            out = a.sheet_dir or os.path.join(ROOT, 'work', a.mission, 'stops_check')
+            contact_sheet(ctx, e, t, a.mission, out, a.crop_m)
         return
 
     names = t['NAMES']
