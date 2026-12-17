@@ -19,6 +19,8 @@ export class Minimap {
   private readonly sx: number;
   private readonly sy: number;
   private readonly waypoints: Waypoint[];
+  /** which stops have a panorama (set by main.ts once it knows); null = don't mark */
+  panoStops: ((rmc: string) => boolean) | null = null;
   private clickFx: { x: number; z: number; t: number } | null = null;
 
   private readonly urls: { heightMini: string; traverse: string };
@@ -138,6 +140,25 @@ export class Minimap {
       ctx.fill();
     }
 
+    // stops with a panorama: a small blue diamond round the dot (missions
+    // where only a few stops have one; where nearly all do it would say nothing)
+    if (this.panoStops) {
+      ctx.strokeStyle = 'rgba(140,200,255,.95)';
+      ctx.lineWidth = 1.2;
+      for (const w of this.waypoints) {
+        if (!this.panoStops(w.rmc)) continue;
+        const cx = w.x * this.sx;
+        const cy = w.z * this.sy;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 4.5);
+        ctx.lineTo(cx + 4.5, cy);
+        ctx.lineTo(cx, cy + 4.5);
+        ctx.lineTo(cx - 4.5, cy);
+        ctx.closePath();
+        ctx.stroke();
+      }
+    }
+
     // current objective ring
     const obj = game.currentObjective;
     if (obj) {
@@ -175,12 +196,19 @@ export class Minimap {
     ctx.save();
     ctx.translate(px, py);
     ctx.rotate(-heading);
-    ctx.fillStyle = '#ffffff';
+    // a notched dart with a dark outline: the plain 8 × 11 px triangle read as
+    // pointing any of three ways at this size
     ctx.beginPath();
-    ctx.moveTo(0, -6);
-    ctx.lineTo(4, 5);
-    ctx.lineTo(-4, 5);
+    ctx.moveTo(0, -8);
+    ctx.lineTo(5.5, 6.5);
+    ctx.lineTo(0, 2.5);
+    ctx.lineTo(-5.5, 6.5);
     ctx.closePath();
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(0,0,0,.75)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
     ctx.fill();
     ctx.restore();
 

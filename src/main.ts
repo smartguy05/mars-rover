@@ -234,6 +234,9 @@ export async function boot(mission: Mission): Promise<void> {
     },
     surface.view.minimapFilter,
   );
+  // mark the stops with a panorama where they are the exception (the Apollo
+  // missions); on Jezero nearly every waypoint has one
+  if (photos.positioned === false) minimap.panoStops = (rmc) => pano.hasBaked(rmc);
   const dust = new DustEmitter(surface.dust, (x, z) => field.heightAt(x, z), vehicle.dust);
   // ballistic grains fly in real time; Mars's puffs keep their per-frame step
   const dustRealTime = surface.dust.mode === 'ballistic';
