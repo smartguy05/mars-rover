@@ -14,6 +14,17 @@ bucket behind CloudFront that answers ranged GETs; see fetch_*):
   FILL_ORTHO   the coarser orthophoto mosaic (1.2 m, int16) for its gaps
   BACKDROP_ORTHO  a coarse orthophoto mosaic (5 m) for the backdrop texture
 
+Optional (Apollo 15; unset for Apollo 17, whose build they leave unchanged):
+
+  ORTHO_SEAMS  guide lines "x0,z0,x1,z1;..." (world m) along seams inside ORTHO
+               where two images meet with a brightness step (level_seams)
+  BACKDROP_EXTRA_DTM / _ORTHO  a further NAC DTM + orthophoto (same CRS) for the
+               backdrop only, beyond FILL_DTM; BACKDROP_EXTRA_SUN ('az el') and
+               SUN: the extra orthophoto's baked shading is swapped for SUN's
+  BACKDROP_GLOBAL_DTM / _ORTHO  global WAC tiles (GLD100 100 m heights, WAC
+               100 m mosaic; their own CRS, reprojected) for the backdrop beyond
+               every NAC product; paths may climb out of PDS_BASE with '..'
+
 The GeoTIFFs are downloaded whole; of the .IMG mosaics only the rows and
 columns over the play area are kept (row ranges fetched in parts, cached), so
 the 10 GB 0.6 m mosaic costs ~1 GB. All products share one CRS: equirectangular
@@ -32,9 +43,11 @@ Steps, each cached under work/<id>/ (delete a file to redo that step):
                  filled dark instead: shadow_holes), one linear 8-bit stretch
                  of the I/F (kept from ortho_stretch.json when that exists, so
                  a rebuild only changes the tiles it has to). No seam
-                 levelling: the mosaic's strips are already equalised in I/F
-                 (README multipliers) and no column-long step is left; what
-                 differs between strips is the sun they were taken under.
+                 levelling between strips: the mosaic's strips are already
+                 equalised in I/F (README multipliers) and no column-long step
+                 is left; what differs between strips is the sun they were
+                 taken under. Seams inside one orthophoto (ORTHO_SEAMS) are
+                 levelled.
   write          height_full.png, height_mini.png, tex/, backdrop_*, meta.json
 """
 import json

@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Fit the sun direction baked into an orthophoto, from the terrain's own heights.
 
-    python3 -I tools/fit_sun.py [work/apollo17]
+    python3 -I tools/fit_sun.py [work/apollo17] [--az 220 320] [--el-max 46]
+
+(defaults: Apollo 17's afternoon sun; Apollo 15's is a high morning sun:
+--az 80 180 --el-max 62)
 
 Reads heights.npy (the 2 m play-area heightmap, metres), ortho_tex.png (the
 levelled orthophoto on the game grid, TEX m/px), geometry.json and, if present,
@@ -97,7 +100,8 @@ def fit(levels: list, masks: dict) -> dict:
             for k, m in ms.items():
                 scores[k][(az, el)] = corr(sb, img_b, m)
 
-    run(levels[0], [(float(az), float(el)) for az in range(220, 321, 10) for el in (6, 10, 14, 18, 24, 30, 38, 46)])
+    run(levels[0], [(float(az), float(el)) for az in range(AZ_RANGE[0], AZ_RANGE[1] + 1, 10)
+                    for el in (6, 10, 14, 18, 24, 30, 38, 46, 54, 62, 70) if el <= EL_MAX])
     coarse = {k: max(v.items(), key=lambda kv: kv[1])[0] for k, v in scores.items()}
     scores = {k: {} for k in masks}
     for k in masks:
@@ -117,8 +121,22 @@ def fit(levels: list, masks: dict) -> dict:
     return out
 
 
+AZ_RANGE = (220, 320)  # coarse azimuth search (deg); --az a0 a1 changes it
+EL_MAX = 46  # highest coarse elevation (deg); --el-max e raises it (54, 62, 70)
+
+
 def main():
-    work = sys.argv[1] if len(sys.argv) > 1 else 'work/apollo17'
+    global AZ_RANGE, EL_MAX
+    args = sys.argv[1:]
+    if '--az' in args:  # coarse azimuth search range, e.g. --az 80 180 for a morning sun
+        i = args.index('--az')
+        AZ_RANGE = (int(args[i + 1]), int(args[i + 2]))
+        del args[i:i + 3]
+    if '--el-max' in args:
+        i = args.index('--el-max')
+        EL_MAX = float(args[i + 1])
+        del args[i:i + 2]
+    work = args[0] if args else 'work/apollo17'
     h = np.load(f'{work}/heights.npy').astype(np.float64)
     tex = np.asarray(Image.open(f'{work}/ortho_tex.png')).astype(np.float32)
     geo = json.load(open(f'{work}/geometry.json'))
