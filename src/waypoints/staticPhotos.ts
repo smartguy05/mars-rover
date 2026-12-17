@@ -50,6 +50,7 @@ export function createStaticPhotoProvider(url: string): PhotoProvider {
       const tabs = (loaded?.tabs ?? []).map((t) => ({ label: t.label, match: (p: RawPhoto) => p.tab === t.key }));
       return [ALL, ...tabs];
     },
+    positioned: false,
     emptyNote: 'No photographs have been added for this stop yet.',
     unreachableNote: 'Could not load this mission’s photo list.',
     loadingNote: 'loading photographs…',

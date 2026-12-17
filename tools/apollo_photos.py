@@ -548,6 +548,7 @@ def make_caption(f: dict, stop_label: str, pan: dict | None) -> str:
 
 # Hand-written captions for frames whose generated caption would miss the point.
 CAPTIONS: dict[str, str] = {
+    'AS17-141-21550': 'From the rover, nearing Turning Point Rock: the dark boulder, the rock and the Station 6 boulder beyond',
     'AS17-134-20506': 'The LM and the flag up-sun at the end of EVA 3, rover tracks in front',
     'AS17-143-21938': 'Cernan threw his geology hammer: the hammer in flight against the black sky',
     'AS17-143-21939': 'The thrown hammer, end-on and barely visible, still in flight',

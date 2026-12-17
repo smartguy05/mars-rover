@@ -55,6 +55,8 @@ export interface AutopilotTarget {
   label: string;
   x: number;
   z: number;
+  /** Stop this far from the point instead of ARRIVE_M (hardware standing on it: Apollo's LM). */
+  arriveM?: number;
 }
 
 interface Pt {
@@ -202,7 +204,8 @@ export class Autopilot {
     const route = this.route;
 
     const toTarget = Math.hypot(this.target.x - x, this.target.z - z);
-    if (toTarget < ARRIVE_M) {
+    const arriveM = this.target.arriveM ?? ARRIVE_M;
+    if (toTarget < arriveM) {
       this.s = this.routeM;
       this.state = 'stopping';
       return;
@@ -271,7 +274,7 @@ export class Autopilot {
     // slow for turns (now and coming up) and on the approach
     const turn = Math.max(Math.abs(alpha), 0.7 * Math.abs(alphaFar));
     const turnF = clamp(1.15 - turn / 0.9, 0.3, 1);
-    const arriveF = clamp(remaining / 30, 0.22, 1);
+    const arriveF = clamp((remaining - (arriveM - ARRIVE_M)) / 30, 0.22, 1);
     out.throttle = Math.min(turnF, arriveF);
 
     if (v < STALL_SPEED) this.stallT += dt;

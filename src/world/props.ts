@@ -39,13 +39,22 @@ const UP = new THREE.Vector3(0, 1, 0);
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const DEG = Math.PI / 180;
 
+/** How far each prop type reaches from its point, metres (the LM's footpads; the ALSEP central station). */
+const KEEP_OUT_M: Record<PropSpec['type'], number> = { lm: 4.8, flag: 0, alsep: 0.5 };
+
+export interface LoadedProps {
+  group: THREE.Group;
+  /** Per stop with a prop standing on its point: how far that prop reaches (the autopilot stops short of it). */
+  keepOutM: Map<string, number>;
+}
+
 /** Loads and places a mission's props; null when the file has none. */
 export async function loadProps(
   url: string,
   field: Heightfield,
   waypoints: Waypoint[],
   toWorld: (lon: number, lat: number) => { x: number; z: number },
-): Promise<THREE.Group | null> {
+): Promise<LoadedProps | null> {
   const res = await fetch(url);
   if (!res.ok || !(res.headers.get('content-type') ?? '').includes('json')) return null;
   const file = (await res.json()) as PropsFile;
@@ -54,6 +63,7 @@ export async function loadProps(
   const group = new THREE.Group();
   group.name = 'props';
   const m = materials();
+  const keepOutM = new Map<string, number>();
   for (const spec of file.props) {
     let p: { x: number; z: number } | null = null;
     if (spec.stop) {
@@ -81,12 +91,15 @@ export async function loadProps(
     if (!obj) continue;
     if (spec.type === 'flag') obj.position.set(p.x, field.heightAt(p.x, p.z), p.z);
     group.add(obj);
+    if (spec.stop && !spec.offset && KEEP_OUT_M[spec.type] > 0) {
+      keepOutM.set(spec.stop, Math.max(keepOutM.get(spec.stop) ?? 0, KEEP_OUT_M[spec.type]));
+    }
   }
   group.traverse((o) => {
     o.castShadow = true;
     o.receiveShadow = true;
   });
-  return group;
+  return { group, keepOutM };
 }
 
 // ---------------------------------------------------------------- materials and textures

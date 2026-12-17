@@ -84,6 +84,12 @@ export interface PhotoProvider {
    * Used to tell the player up front that a stop has nothing to show yet.
    */
   hasPhotos?(wp: Waypoint): boolean | null;
+  /**
+   * False when the photos carry no camera pointing, so the live panorama
+   * (panorama.ts) can never be built from them and only a baked one opens.
+   * Absent: they may (the Mars API).
+   */
+  readonly positioned?: boolean;
 }
 
 /** `staticUrl` is the mission's data/photos.json, used by the 'static' provider. */

@@ -23,7 +23,7 @@
    "title": "Gene's Station 2 Pan",
    "magazine": 137,
    "search_m": 100,
-   "publish": true
+   "skip": "withdrawn after review: the pan leaves a 60 deg gap to the west (az 229-290) and the frames on either side of it are much brighter and smoother than the game render that fills it, so the view up the South Massif shows hard-edged pale rectangles on dark gritty ground"
   },
   "eva2_stn3": {
    "title": "Jack's Station 3 Pan",
@@ -51,7 +51,8 @@
    "grey_frames": [
     "AS17-140-21508",
     "AS17-140-21509"
-   ]
+   ],
+   "veil_drop": 0.6
   },
   "eva3_stn7": {
    "title": "Gene's Station 7 Pan",
@@ -69,14 +70,14 @@
    "title": "Gene's Station 9 Color Pan",
    "magazine": 146,
    "search_m": 60,
-   "publish": true,
    "grey_frames": [
     "AS17-146-22446",
     "AS17-146-22447",
     "AS17-146-22448",
     "AS17-146-22449",
     "AS17-146-22450"
-   ]
+   ],
+   "skip": "withdrawn after review: the ~85 deg gap to the west (az 190-265) is game render, and there the South Massif shows as a dark, rectangular-topped patch against the sky with a hard vertical seam to the crater-wall frames"
   }
  }
 }

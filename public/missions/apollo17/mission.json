@@ -12,12 +12,13 @@
   "loading": { "title": "TAURUS-LITTROW", "status": "loading real lunar terrain…", "tab": "Moon — Apollo 17, Taurus-Littrow" },
   "start": {
     "title": "TAURUS-LITTROW",
-    "blurb": "You're driving on the real Moon — a 12.3 × 7.4 km stretch of the Taurus-Littrow valley where Apollo 17 landed in December 1972, built from the Lunar Reconnaissance Orbiter's 2 m elevation models and half-metre orbital imagery. You drive the Lunar Roving Vehicle, Gene Cernan at the T-handle and Harrison Schmitt beside him, starting beside the lunar module Challenger and looking down the valley toward the South Massif. The markers are the crew's real stops on their three moonwalks, from the ALSEP and Steno to Nansen, Shorty's orange soil, Tracy's Rock and Van Serg; press E at a stop to browse the photographs the crew took there, and F at Stations 1, 2, 4, 6, 7 and 9 to stand inside a panorama stitched from the crew’s own pans.",
+    "blurb": "You're driving on the real Moon — a 12.3 × 7.4 km stretch of the Taurus-Littrow valley where Apollo 17 landed in December 1972, built from the Lunar Reconnaissance Orbiter's 2 m elevation models and half-metre orbital imagery. You drive the Lunar Roving Vehicle, Gene Cernan at the T-handle and Harrison Schmitt beside him, starting beside the lunar module Challenger and looking down the valley toward the South Massif. The markers are the crew's real stops on their three moonwalks, from the ALSEP and Steno to Nansen, Shorty's orange soil, Tracy's Rock and Van Serg; press E at a stop to browse the photographs the crew took there, and F at Stations 1, 4, 6 and 7 to stand inside a panorama stitched from the crew’s own pans.",
     "credits": "Elevation &amp; imagery: LROC NAC DTM and orthophoto mosaics of the Apollo 17 site, NASA/GSFC/Arizona State University · Hardware positions: Wagner et al. 2017 (LROC) · Stations &amp; rover navigation: Apollo Lunar Surface Journal, USGS Professional Paper 1080 · Photographs: NASA (Apollo 17 Hasselblad frames, public domain), scans and frame notes from the Apollo Lunar Surface Journal (apollojournals.org; scans by Kipp Teague and NASA Johnson), captions written and station panoramas stitched for this game from those frames · Not affiliated with NASA."
   },
   "text": {
     "autopilotStop": "{stop}",
     "prompt": "<b>E</b> photos · <b>F</b> panorama — {stop}",
+    "promptPhotosOnly": "<b>E</b> photos — {stop}",
     "promptEmpty": "<b>E</b> photos · <b>F</b> panorama — {stop} <span style=\"opacity:.65\">(none here yet)</span>",
     "visitToast": "{stop} — +{pts} science pts",
     "visitToastSub": "{note}",

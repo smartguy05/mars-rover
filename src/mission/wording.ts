@@ -23,6 +23,8 @@ export interface MissionText {
   prompt: string;
   /** proximity prompt when the stop has neither photos nor a panorama (HTML) */
   promptEmpty: string;
+  /** proximity prompt when the stop has photos but no panorama can open there (HTML) */
+  promptPhotosOnly: string;
   /** first visit to a stop that is not an objective: toast title and sub-line */
   visitToast: string;
   visitToastSub: string;
@@ -52,6 +54,7 @@ export const MARS_TEXT: MissionText = {
   autopilotStop: 'sol {sol} stop',
   prompt: '<b>E</b> photos · <b>F</b> panorama — Perseverance\'s sol {sol} stop <span style="opacity:.65">({note})</span>',
   promptEmpty: '<b>E</b> photos · <b>F</b> panorama — Perseverance\'s sol {sol} stop <span style="opacity:.65">({note})</span>',
+  promptPhotosOnly: '<b>E</b> photos — Perseverance\'s sol {sol} stop <span style="opacity:.65">({note})</span>',
   visitToast: 'Waypoint sol {sol} — +{pts} science pts',
   visitToastSub: 'press E to see what Perseverance photographed here',
   noPanorama: 'No positioned photos at this stop',

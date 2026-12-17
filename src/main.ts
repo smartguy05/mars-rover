@@ -113,10 +113,15 @@ export async function boot(mission: Mission): Promise<void> {
   // hardware left at the site (Apollo: the LM, the flag, the ALSEP), before the
   // material traversal below so its materials get the shadow cascades
   let props: THREE.Object3D | null = null;
+  let propKeepOutM = new Map<string, number>();
   if (mission.props) {
     const { loadProps } = await import('./world/props');
-    props = await loadProps(mission.asset(mission.props), field, waypoints, (lon, lat) => lonLatToWorld(meta, lon, lat));
-    if (props) scene.add(props);
+    const loaded = await loadProps(mission.asset(mission.props), field, waypoints, (lon, lat) => lonLatToWorld(meta, lon, lat));
+    if (loaded) {
+      props = loaded.group;
+      propKeepOutM = loaded.keepOutM;
+      scene.add(props);
+    }
   }
   const overlay = new PhotoOverlay(photos, words);
   const pano = new Panorama(
@@ -172,7 +177,10 @@ export async function boot(mission: Mission): Promise<void> {
     // panorama is up — including while a panorama is still loading, when
     // pano.isOpen is not yet true (a drive started then kept running under it)
     if (!w || !input.enabled || overlay.isOpen || pano.isOpen) return false;
-    autopilot.start({ rmc, label: stopLabel(w), x: w.x, z: w.z }, rover.position.x, rover.position.z);
+    // a prop standing on the stop (the LM): stop with the vehicle's nose a metre and a half short of it
+    const keepOut = propKeepOutM.get(rmc);
+    const arriveM = keepOut ? keepOut + vehicle.drive.footZ + 1.5 : undefined;
+    autopilot.start({ rmc, label: stopLabel(w), x: w.x, z: w.z, arriveM }, rover.position.x, rover.position.z);
     return true;
   };
   input.onKey('escape', () => autopilot.cancel());
@@ -243,6 +251,8 @@ export async function boot(mission: Mission): Promise<void> {
   // a stop the provider knows has no photos and that has no baked panorama (never true on Mars,
   // whose provider can't tell without asking the API): the prompt says so up front
   const nothingToShow = (wp: Waypoint): boolean => photos.hasPhotos?.(wp) === false && !pano.hasBaked(wp.rmc);
+  // a stop where F cannot open anything: no baked panorama, and photos without pointing (Apollo)
+  const noPanorama = (wp: Waypoint): boolean => photos.positioned === false && !pano.hasBaked(wp.rmc);
 
   const openPanorama = async (wp: Waypoint): Promise<boolean> => {
     if (pano.isOpen) return true;
@@ -262,7 +272,7 @@ export async function boot(mission: Mission): Promise<void> {
     autopilot.cancel();
     input.enabled = false;
     // no "View panorama" button where the mission knows there is nothing to show
-    overlay.open(wp, () => (input.enabled = true), nothingToShow(wp) ? undefined : () => void openPanorama(wp));
+    overlay.open(wp, () => (input.enabled = true), nothingToShow(wp) || noPanorama(wp) ? undefined : () => void openPanorama(wp));
   });
 
   input.onKey('g', () => {
@@ -385,7 +395,8 @@ export async function boot(mission: Mission): Promise<void> {
 
     nearby = nearestWaypoint(waypoints, rover.position.x, rover.position.z, PHOTO_RADIUS_M);
     if (nearby && !overlay.isOpen && !pano.isOpen) {
-      const html = words.stop(nothingToShow(nearby) ? words.t.promptEmpty : words.t.prompt, nearby);
+      const tpl = nothingToShow(nearby) ? words.t.promptEmpty : noPanorama(nearby) ? words.t.promptPhotosOnly : words.t.prompt;
+      const html = words.stop(tpl, nearby);
       prompt.innerHTML = html;
       prompt.style.display = 'block';
     } else {
