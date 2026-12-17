@@ -3,20 +3,19 @@ import type { TerrainMeta } from '../world/coords';
 import { inBounds } from '../world/coords';
 import type { Heightfield } from '../terrain/heightfield';
 import type { RoverModel } from './model';
+import { PERSEVERANCE_DRIVE, type DriveParams } from './vehicles';
 
 // Kinematic rover: no physics engine. Position advances along heading with
 // slope-scaled speed; body pose is fitted to the terrain by sampling the
 // heightfield at the four wheel-footprint corners and damping pitch/roll.
+// Speed, wheel size, footprint and steering geometry are the vehicle's
+// (vehicles.ts); the handling below is shared by every vehicle.
 
-const MAX_SPEED = 5; // m/s — arcade speed (real Perseverance tops out at 0.042 m/s)
 const ACCEL = 4;
 const BRAKE = 8;
 const DRAG = 1.6;
-const STEER_RATE = 1.5; // rad/s at standstill
-const WHEEL_RADIUS = 0.26;
-const FOOT_X = 1.15; // wheel footprint half-extents
-const FOOT_Z = 1.15;
-const SLOPE_FADE = 0.45; // slope (tan) where uphill traction hits zero ≈ 24°
+export const STEER_RATE = 1.5; // rad/s at standstill
+export const SLOPE_FADE = 0.45; // slope (tan) where uphill traction hits zero ≈ 24°
 const POSE_DAMP = 6; // 1/s
 
 export interface RoverInput {
@@ -36,16 +35,61 @@ export class RoverController {
   private readonly model: RoverModel;
   private readonly field: Heightfield;
   private readonly meta: TerrainMeta;
+  readonly drive: DriveParams;
+  private readonly mountRest: number[];
 
-  constructor(model: RoverModel, field: Heightfield, meta: TerrainMeta, spawnX: number, spawnZ: number) {
+  constructor(
+    model: RoverModel, field: Heightfield, meta: TerrainMeta, spawnX: number, spawnZ: number,
+    drive: DriveParams = PERSEVERANCE_DRIVE,
+  ) {
     this.model = model;
     this.field = field;
     this.meta = meta;
+    this.drive = drive;
+    this.mountRest = (model.suspension ?? []).map((m) => m.position.y);
     this.position.set(spawnX, field.heightAt(spawnX, spawnZ), spawnZ);
   }
 
   get wheelAngles(): number[] {
     return this.model.wheels.map((w) => w.rotation.x);
+  }
+
+  /** Steering angles of the steered wheels, radians (positive = toward a left turn). */
+  get steerAngles(): { front: number[]; rear: number[] } {
+    return {
+      front: this.model.frontWheels.map((w) => w.rotation.y),
+      rear: (this.model.rearWheels ?? []).map((w) => w.rotation.y),
+    };
+  }
+
+  /**
+   * For each wheel, the gap between its rim and the ground, metres (negative =
+   * sunk): the lowest of the rim points around the bottom of the wheel,
+   * measured against the heightfield under each. Test hook only.
+   */
+  wheelGaps(): number[] {
+    const r = this.drive.wheelRadius;
+    this.model.root.updateMatrixWorld(true);
+    const hub = new THREE.Vector3();
+    const q = new THREE.Quaternion();
+    const axle = new THREE.Vector3();
+    const down = new THREE.Vector3();
+    const side = new THREE.Vector3();
+    const p = new THREE.Vector3();
+    return this.model.wheels.map((w) => {
+      w.matrixWorld.decompose(hub, q, p);
+      axle.set(1, 0, 0).applyQuaternion(q);
+      // straight down within the wheel's plane, and the rim direction across it
+      down.set(0, -1, 0).addScaledVector(axle, axle.y).normalize();
+      side.crossVectors(axle, down).normalize();
+      let gap = Infinity;
+      for (let k = -8; k <= 8; k++) {
+        const a = (k / 8) * 0.7;
+        p.copy(hub).addScaledVector(down, r * Math.cos(a)).addScaledVector(side, r * Math.sin(a));
+        gap = Math.min(gap, p.y - this.field.heightAt(p.x, p.z));
+      }
+      return gap;
+    });
   }
 
   get forward(): THREE.Vector3 {
@@ -66,14 +110,15 @@ export class RoverController {
     const g = this.field.gradientAt(this.position.x, this.position.z);
     const slope = g.dx * fwd.x + g.dz * fwd.z;
 
-    let target = throttle * MAX_SPEED;
+    const maxSpeed = this.drive.maxSpeed;
+    let target = throttle * maxSpeed;
     if (target * this.speed >= 0 && Math.sign(target) !== 0) {
       const climbing = slope * Math.sign(target);
       const traction = THREE.MathUtils.clamp(1 - climbing / SLOPE_FADE, 0, 1.25);
       target *= traction;
     }
     const rate = Math.abs(target) < Math.abs(this.speed) ? BRAKE : ACCEL;
-    const k = 1 - Math.exp(-(rate / MAX_SPEED) * 2 * dt * MAX_SPEED);
+    const k = 1 - Math.exp(-(rate / maxSpeed) * 2 * dt * maxSpeed);
     this.speed += (target - this.speed) * k;
     if (throttle === 0) this.speed -= this.speed * DRAG * dt;
 
@@ -89,11 +134,12 @@ export class RoverController {
     }
 
     this.fitPose(dt);
-    this.animateWheels(dt, steer);
+    this.animateWheels(dt, steer, steerAuthority);
   }
 
   private fitPose(dt: number): void {
     const { x, z } = this.position;
+    const { footX: FOOT_X, footZ: FOOT_Z, rideLift } = this.drive;
     const sin = Math.sin(this.heading);
     const cos = Math.cos(this.heading);
     // wheel footprint corners in world space (local +x right, -z forward),
@@ -105,7 +151,7 @@ export class RoverController {
     const bl = corner(-FOOT_X, FOOT_Z);
     const br = corner(FOOT_X, FOOT_Z);
 
-    this.position.y = (fl + fr + bl + br) / 4 + WHEEL_RADIUS * 0.4;
+    this.position.y = (fl + fr + bl + br) / 4 + rideLift;
 
     const targetPitch = Math.atan2((fl + fr - bl - br) / 2, 2 * FOOT_Z);
     const targetRoll = Math.atan2((fr + br - fl - bl) / 2, 2 * FOOT_X);
@@ -114,16 +160,51 @@ export class RoverController {
     this.roll += (targetRoll - this.roll) * k;
 
     this.model.root.position.copy(this.position);
-    this.model.root.position.y -= WHEEL_RADIUS * 0.4; // model origin sits at wheel contact
+    this.model.root.position.y -= rideLift; // model origin sits at wheel contact
     this.model.root.quaternion.setFromEuler(new THREE.Euler(this.pitch, this.heading, this.roll, 'YXZ'));
+    if (this.model.suspension && this.drive.suspensionTravelM > 0) this.fitSuspension(FOOT_X, FOOT_Z);
   }
 
-  private animateWheels(dt: number, steer: number): void {
-    const spin = (this.speed / WHEEL_RADIUS) * dt * this.model.wheelSpinSign;
+  /**
+   * Each wheel mount moves along the body's up axis until its wheel touches the
+   * ground under it: the four corners of a twisted surface don't lie on one
+   * plane, and the damped pose lags the ground at speed.
+   */
+  private fitSuspension(footX: number, footZ: number): void {
+    const root = this.model.root;
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(root.quaternion);
+    const travel = this.drive.suspensionTravelM;
+    const p = new THREE.Vector3();
+    const corners: [number, number][] = [[-footX, -footZ], [footX, -footZ], [-footX, footZ], [footX, footZ]];
+    this.model.suspension!.forEach((mount, i) => {
+      const [lx, lz] = corners[i];
+      // the wheel's contact point at rest, in world space
+      p.set(lx, 0, lz).applyQuaternion(root.quaternion).add(root.position);
+      const ground = this.field.heightAt(p.x, p.z);
+      const along = (ground - p.y) / Math.max(0.5, up.y);
+      mount.position.y = this.mountRest[i] + THREE.MathUtils.clamp(along, -travel, travel);
+    });
+  }
+
+  private animateWheels(dt: number, steer: number, steerAuthority: number): void {
+    const spin = (this.speed / this.drive.wheelRadius) * dt * this.model.wheelSpinSign;
     for (const w of this.model.wheels) w.rotation.x += spin;
-    for (const fw of this.model.frontWheels) {
-      fw.rotation.y = THREE.MathUtils.damp(fw.rotation.y, steer * 0.45, 8, dt);
+    const mode = this.drive.steer;
+    if (mode.kind === 'fixed') {
+      for (const fw of this.model.frontWheels) {
+        fw.rotation.y = THREE.MathUtils.damp(fw.rotation.y, steer * mode.maxAngle, mode.damp, dt);
+      }
+      return;
     }
+    // four-wheel steering: the angle at each end that gives the yaw rate being
+    // driven, ω = steer·authority, at this speed: tan δ = ω·(L/2)/|v|
+    const v = Math.abs(this.speed);
+    const halfBase = this.drive.footZ;
+    const kin = THREE.MathUtils.clamp(Math.atan((steer * steerAuthority * halfBase) / Math.max(v, 1e-3)), -mode.maxAngle, mode.maxAngle);
+    const crawl = THREE.MathUtils.clamp(1 - v / 0.4, 0, 1); // at a crawl, follow the input
+    const delta = kin * (1 - crawl) + steer * mode.maxAngle * crawl;
+    for (const fw of this.model.frontWheels) fw.rotation.y = THREE.MathUtils.damp(fw.rotation.y, delta, mode.damp, dt);
+    for (const rw of this.model.rearWheels ?? []) rw.rotation.y = THREE.MathUtils.damp(rw.rotation.y, -delta, mode.damp, dt);
   }
 
   teleport(x: number, z: number): void {

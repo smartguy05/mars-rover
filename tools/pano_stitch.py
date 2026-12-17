@@ -13,7 +13,8 @@ For every waypoint in work/pano/plan.json that has a fill render
      sky/ground, then a smooth correction field diffused outward from the photo
      edges, so the fill meets the photos at the same colour everywhere,
   5. composite photos over fill with a short feather and write
-     public/assets/pano/<rmc>_{w,e}.webp plus an entry in public/data/panos.json.
+     public/missions/jezero/pano/<rmc>_{w,e}.webp plus an entry in
+     public/missions/jezero/data/panos.json.
 
 Equirect layout matches src/debug/panoBake.ts: u = compass azimuth / 360 with
 north at the left edge, v = (90 - elevation) / 180.
@@ -37,7 +38,8 @@ from PIL import Image
 Image.MAX_IMAGE_PIXELS = None
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORK = os.path.join(ROOT, 'work', 'pano')
-OUT = os.path.join(ROOT, 'public', 'assets', 'pano')
+MISSION = os.path.join(ROOT, 'public', 'missions', 'jezero')
+OUT = os.path.join(MISSION, 'pano')
 UA = 'jezero-pano-bake/1.0'
 
 # Raw Navcam colour is straight off the Bayer sensor (green-yellow cast).
@@ -567,7 +569,7 @@ def main():
     if preview:
         os.makedirs(preview, exist_ok=True)
 
-    index_path = os.path.join(ROOT, 'public', 'data', 'panos.json')
+    index_path = os.path.join(MISSION, 'data', 'panos.json')
     index = json.load(open(index_path)) if os.path.exists(index_path) else {}
     if '--resume' in sys.argv:
         plan = [w for w in plan if not (w['rmc'] in index and all(

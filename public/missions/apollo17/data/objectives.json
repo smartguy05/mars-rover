@@ -1,0 +1,81 @@
+{
+ "objectives": [
+  {
+   "rmc": "eva1_alsep",
+   "sol": 1,
+   "targetSol": 1,
+   "name": "Deploy the ALSEP",
+   "blurb": "The first job of the first moonwalk: set up the surface experiments package west of the LM."
+  },
+  {
+   "rmc": "eva1_stn1",
+   "sol": 1,
+   "targetSol": 1,
+   "name": "Sample Steno",
+   "blurb": "Drive south to Station 1 near Steno crater for the valley’s subfloor basalt."
+  },
+  {
+   "rmc": "eva2_stn2",
+   "sol": 2,
+   "targetSol": 2,
+   "name": "Nansen, at the foot of the South Massif",
+   "blurb": "The long drive west across the valley to the boulders below the South Massif."
+  },
+  {
+   "rmc": "eva2_stn3",
+   "sol": 2,
+   "targetSol": 2,
+   "name": "The Lee-Lincoln scarp",
+   "blurb": "Station 3 at Ballet Crater, where a fault scarp crosses the valley floor."
+  },
+  {
+   "rmc": "eva2_stn4",
+   "sol": 2,
+   "targetSol": 2,
+   "name": "Orange soil at Shorty",
+   "blurb": "The surprise of the mission: orange volcanic glass on the rim of Shorty crater."
+  },
+  {
+   "rmc": "eva2_stn5",
+   "sol": 2,
+   "targetSol": 2,
+   "name": "Camelot’s boulders",
+   "blurb": "Station 5 in the boulder field on Camelot’s south-west rim."
+  },
+  {
+   "rmc": "eva3_stn6",
+   "sol": 3,
+   "targetSol": 3,
+   "name": "Tracy’s Rock",
+   "blurb": "Up the North Massif to the great split boulder of Station 6."
+  },
+  {
+   "rmc": "eva3_stn7",
+   "sol": 3,
+   "targetSol": 3,
+   "name": "Station 7",
+   "blurb": "Another boulder at the North Massif’s foot, a few hundred metres east."
+  },
+  {
+   "rmc": "eva3_stn8",
+   "sol": 3,
+   "targetSol": 3,
+   "name": "Sculptured Hills",
+   "blurb": "Station 8 at the base of the Sculptured Hills."
+  },
+  {
+   "rmc": "eva3_stn9",
+   "sol": 3,
+   "targetSol": 3,
+   "name": "Van Serg",
+   "blurb": "The blocky crater of Station 9, the last science stop."
+  },
+  {
+   "rmc": "eva3_vip",
+   "sol": 3,
+   "targetSol": 3,
+   "name": "Park the rover at the VIP site",
+   "blurb": "Leave the rover east of the LM, where its camera filmed Challenger’s lift-off."
+  }
+ ]
+}

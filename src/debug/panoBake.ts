@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
-import { MARS_GRADE_GLSL } from '../render/pipeline';
+import type { BakeEye } from '../rover/vehicles';
 
 // Offline helper for tools/pano_render.mjs: renders the game world as a full
 // 360x180 equirectangular image from a waypoint's mast-camera position. The
@@ -19,6 +19,14 @@ export interface BakeViewOpts {
   heading: number;
   width: number; // output is width x width/2
   rover: boolean;
+  /** Show the mission's props (default true); the Apollo fills hide them, the photos show the real hardware. */
+  props?: boolean;
+  /** Near plane, metres (default 0.5, which clips a mast eye's own head away). */
+  nearM?: number;
+  /** How long to wait for the terrain tiles at the new spot, ms (default 120000; a headless Moon spawn needs minutes). */
+  waitMs?: number;
+  /** Keep the sky's own objects (sun disc, stars, the Earth) in the colour image; the mask then marks no sky. */
+  sky?: boolean;
 }
 
 export interface BakeViewDeps {
@@ -31,17 +39,27 @@ export interface BakeViewDeps {
   /** Per-frame lighting update for the current rover position. */
   light: () => void;
   hide: THREE.Object3D[];
+  /** The mission's props (null when it has none). */
+  props: THREE.Object3D | null;
   roverRoot: THREE.Object3D;
+  /** Where the eye goes when `rover` is set: the vehicle's mast camera or a standing astronaut's. */
+  bakeEye: BakeEye;
   skyAlpha: { value: number };
+  /** The body's colour grade (SurfaceProfile.gradeGlsl), so fills match the in-game look. */
+  gradeGlsl: string;
+  /** Camera exposure before the grade (SurfaceProfile.exposure). */
+  exposure: number;
+  /** Far plane, metres (SurfaceProfile.view.farM). */
+  farM: number;
 }
 
-const EQUIRECT_FRAG = /* glsl */ `
+const equirectFrag = (gradeGlsl: string) => /* glsl */ `
   precision highp float;
   uniform samplerCube tCube;
   uniform float mode; // 0 = graded colour, 1 = geometry mask (white = terrain/rover, black = sky)
   #include <tonemapping_pars_fragment>
   #include <colorspace_pars_fragment>
-  ${MARS_GRADE_GLSL}
+  ${gradeGlsl}
   varying vec2 vUv;
   void main() {
     float az = vUv.x * 6.28318530718;
@@ -51,7 +69,7 @@ const EQUIRECT_FRAG = /* glsl */ `
     if ( mode > 0.5 ) {
       gl_FragColor = vec4( vec3( s.a ), 1.0 );
     } else {
-      gl_FragColor = sRGBTransferOETF( vec4( marsGrade( s.rgb ), 1.0 ) );
+      gl_FragColor = sRGBTransferOETF( vec4( surfaceGrade( s.rgb ), 1.0 ) );
     }
   }
 `;
@@ -67,8 +85,9 @@ const EQUIRECT_VERT = /* glsl */ `
   }
 `;
 
-// The eye sits inside the rover's mast head; a near plane this far out clips
-// the head away while keeping the deck and wheels a metre and more below.
+// With a mast eye the eye sits inside the rover's mast head; a near plane this
+// far out clips the head away while keeping the deck and wheels a metre and
+// more below.
 const NEAR_M = 0.5;
 
 /** World-space centre of the highest part of the rover model: the mast head. */
@@ -99,9 +118,9 @@ export function createPanoBaker(deps: BakeViewDeps) {
   let cubeRT: THREE.WebGLCubeRenderTarget | null = null;
   let cubeCam: THREE.CubeCamera | null = null;
   const material = new THREE.RawShaderMaterial({
-    uniforms: { tCube: { value: null }, mode: { value: 0 }, toneMappingExposure: { value: 1 } },
+    uniforms: { tCube: { value: null }, mode: { value: 0 }, toneMappingExposure: { value: deps.exposure } },
     vertexShader: EQUIRECT_VERT,
-    fragmentShader: EQUIRECT_FRAG,
+    fragmentShader: equirectFrag(deps.gradeGlsl),
     depthTest: false,
     depthWrite: false,
   });
@@ -134,7 +153,7 @@ export function createPanoBaker(deps: BakeViewDeps) {
   return async (o: BakeViewOpts): Promise<{ color: string; mask: string }> => {
     deps.place(o.x, o.z, o.heading);
     const t0 = performance.now();
-    while (!deps.ready() && performance.now() - t0 < 120000) {
+    while (!deps.ready() && performance.now() - t0 < (o.waitMs ?? 120000)) {
       await new Promise((r) => setTimeout(r, 100));
     }
     // let the game loop run a frame so poses/instancing settle at the new spot
@@ -144,10 +163,23 @@ export function createPanoBaker(deps: BakeViewDeps) {
     if (!cubeRT || cubeRT.width !== face) {
       cubeRT?.dispose();
       cubeRT = new THREE.WebGLCubeRenderTarget(face, { type: THREE.HalfFloatType });
-      cubeCam = new THREE.CubeCamera(NEAR_M, 12000, cubeRT);
+      cubeCam = new THREE.CubeCamera(NEAR_M, deps.farM, cubeRT);
+    }
+    for (const c of cubeCam!.children as THREE.PerspectiveCamera[]) {
+      if (c.near !== (o.nearM ?? NEAR_M)) {
+        c.near = o.nearM ?? NEAR_M;
+        c.updateProjectionMatrix();
+      }
     }
     cubeCam!.position.set(o.x + o.eye[0], deps.groundAt(o.x, o.z) + o.eye[1], o.z + o.eye[2]);
-    if (o.rover) {
+    if (o.rover && deps.bakeEye.kind === 'astronaut') {
+      // a crew member's chest camera, standing off the vehicle's left side
+      // (the vehicle is in view, as in the Apollo station panoramas)
+      const root = deps.roverRoot;
+      const sx = root.position.x - Math.cos(o.heading) * deps.bakeEye.side;
+      const sz = root.position.z + Math.sin(o.heading) * deps.bakeEye.side;
+      cubeCam!.position.set(sx, deps.groundAt(sx, sz) + deps.bakeEye.height, sz);
+    } else if (o.rover) {
       // Sit where the model's own mast cameras are (top of the mast, a little
       // forward of the head's centre) so the deck below lines up the way the
       // real Navcam sees it, rather than trusting the telemetry offset against
@@ -158,9 +190,11 @@ export function createPanoBaker(deps: BakeViewDeps) {
 
     const wasVisible = deps.hide.map((h) => h.visible);
     deps.hide.forEach((h) => (h.visible = false));
+    const propsWere = deps.props?.visible ?? false;
+    if (deps.props) deps.props.visible = o.props ?? true;
     const roverWas = deps.roverRoot.visible;
     deps.roverRoot.visible = o.rover;
-    deps.skyAlpha.value = 0;
+    deps.skyAlpha.value = o.sky ? 1 : 0;
     // three's transmission pass (the GLB's glass) corrupts cube-face renders:
     // any face with the rover in view comes back black. Glass goes opaque here.
     const glass: [THREE.MeshPhysicalMaterial, number][] = [];
@@ -182,6 +216,7 @@ export function createPanoBaker(deps: BakeViewDeps) {
       for (const [m, t] of glass) m.transmission = t;
       deps.roverRoot.visible = roverWas;
       deps.hide.forEach((h, i) => (h.visible = wasVisible[i]));
+      if (deps.props) deps.props.visible = propsWere;
       renderer.setRenderTarget(null);
     }
   };

@@ -4,10 +4,12 @@ import type { GameState } from '../game';
 import type { Waypoint } from '../waypoints/waypoints';
 
 // Canvas minimap (top-right): shaded elevation underlay, Perseverance's real
-// traverse polyline, waypoint dots, objective ring, rover arrow, click-to-teleport.
+// traverse polyline, waypoint dots, objective ring, rover arrow, autopilot route.
+// Clicking a waypoint dot starts the autopilot; clicking anywhere else teleports.
 // The static layers render once to an offscreen canvas.
 
 const SIZE = 230;
+const DOT_HIT_PX = 5; // a click this close to a waypoint dot picks it
 
 export class Minimap {
   private readonly canvas: HTMLCanvasElement;
@@ -17,10 +19,25 @@ export class Minimap {
   private readonly sx: number;
   private readonly sy: number;
   private readonly waypoints: Waypoint[];
+  /** which stops have a panorama (set by main.ts once it knows); null = don't mark */
+  panoStops: ((rmc: string) => boolean) | null = null;
   private clickFx: { x: number; z: number; t: number } | null = null;
 
-  constructor(meta: TerrainMeta, waypoints: Waypoint[], onTeleport: (x: number, z: number) => void) {
+  private readonly urls: { heightMini: string; traverse: string };
+  /** the body's tint for the elevation underlay (SurfaceProfile.view.minimapFilter) */
+  private readonly underlayFilter: string;
+
+  constructor(
+    meta: TerrainMeta,
+    waypoints: Waypoint[],
+    urls: { heightMini: string; traverse: string },
+    onTeleport: (x: number, z: number) => void,
+    onPickWaypoint: (rmc: string) => void,
+    underlayFilter: string,
+  ) {
     this.meta = meta;
+    this.underlayFilter = underlayFilter;
+    this.urls = urls;
     this.waypoints = waypoints;
     this.sx = SIZE / meta.width_m;
     this.sy = (SIZE * (meta.height_m / meta.width_m)) / meta.height_m;
@@ -39,8 +56,22 @@ export class Minimap {
 
     this.canvas.addEventListener('click', (e) => {
       const rect = this.canvas.getBoundingClientRect();
-      const px = e.clientX - rect.left;
-      const py = e.clientY - rect.top;
+      const px = ((e.clientX - rect.left) * this.canvas.width) / rect.width;
+      const py = ((e.clientY - rect.top) * this.canvas.height) / rect.height;
+      let pick: Waypoint | null = null;
+      let pickD = DOT_HIT_PX * DOT_HIT_PX;
+      for (const w of this.waypoints) {
+        const d = (w.x * this.sx - px) ** 2 + (w.z * this.sy - py) ** 2;
+        if (d <= pickD) {
+          pickD = d;
+          pick = w;
+        }
+      }
+      if (pick) {
+        this.clickFx = { x: pick.x, z: pick.z, t: performance.now() };
+        onPickWaypoint(pick.rmc);
+        return;
+      }
       const x = Math.min(Math.max(px / this.sx, 0), this.meta.width_m);
       const z = Math.min(Math.max(py / this.sy, 0), this.meta.height_m);
       this.clickFx = { x, z, t: performance.now() };
@@ -54,15 +85,15 @@ export class Minimap {
     const ctx = this.base.getContext('2d')!;
     // elevation underlay
     const img = new Image();
-    img.src = '/assets/terrain/height_mini.png';
+    img.src = this.urls.heightMini;
     await img.decode().catch(() => undefined);
-    ctx.filter = 'sepia(1) saturate(1.6) brightness(.75)';
+    ctx.filter = this.underlayFilter;
     ctx.drawImage(img, 0, 0, this.base.width, this.base.height);
     ctx.filter = 'none';
 
     // the real traverse line
     try {
-      const res = await fetch('/data/traverse.json');
+      const res = await fetch(this.urls.traverse);
       const traverse = await res.json();
       ctx.strokeStyle = 'rgba(255,201,138,.85)';
       ctx.lineWidth = 1.4;
@@ -89,7 +120,13 @@ export class Minimap {
     this.draw(0, 0, 0, null as unknown as GameState);
   }
 
-  draw(roverX: number, roverZ: number, heading: number, game: GameState | null): void {
+  draw(
+    roverX: number,
+    roverZ: number,
+    heading: number,
+    game: GameState | null,
+    route: { x: number; z: number }[] | null = null,
+  ): void {
     const { ctx } = this;
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.drawImage(this.base, 0, 0);
@@ -101,6 +138,25 @@ export class Minimap {
       ctx.beginPath();
       ctx.arc(w.x * this.sx, w.z * this.sy, 1.3, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // stops with a panorama: a small blue diamond round the dot (missions
+    // where only a few stops have one; where nearly all do it would say nothing)
+    if (this.panoStops) {
+      ctx.strokeStyle = 'rgba(140,200,255,.95)';
+      ctx.lineWidth = 1.2;
+      for (const w of this.waypoints) {
+        if (!this.panoStops(w.rmc)) continue;
+        const cx = w.x * this.sx;
+        const cy = w.z * this.sy;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 4.5);
+        ctx.lineTo(cx + 4.5, cy);
+        ctx.lineTo(cx, cy + 4.5);
+        ctx.lineTo(cx - 4.5, cy);
+        ctx.closePath();
+        ctx.stroke();
+      }
     }
 
     // current objective ring
@@ -116,22 +172,47 @@ export class Minimap {
       }
     }
 
+    // autopilot route
+    if (route && route.length > 1) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(140,215,255,.95)';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(route[0].x * this.sx, route[0].z * this.sy);
+      for (const p of route) ctx.lineTo(p.x * this.sx, p.z * this.sy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const end = route[route.length - 1];
+      ctx.beginPath();
+      ctx.arc(end.x * this.sx, end.z * this.sy, 3.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // rover arrow
     const px = roverX * this.sx;
     const py = roverZ * this.sy;
     ctx.save();
     ctx.translate(px, py);
     ctx.rotate(-heading);
-    ctx.fillStyle = '#ffffff';
+    // a notched dart with a dark outline: the plain 8 × 11 px triangle read as
+    // pointing any of three ways at this size
     ctx.beginPath();
-    ctx.moveTo(0, -6);
-    ctx.lineTo(4, 5);
-    ctx.lineTo(-4, 5);
+    ctx.moveTo(0, -8);
+    ctx.lineTo(5.5, 6.5);
+    ctx.lineTo(0, 2.5);
+    ctx.lineTo(-5.5, 6.5);
     ctx.closePath();
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(0,0,0,.75)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
     ctx.fill();
     ctx.restore();
 
-    // teleport click feedback — an expanding, fading ring
+    // click feedback — an expanding, fading ring
     if (this.clickFx) {
       const age = performance.now() - this.clickFx.t;
       if (age > 1000) {

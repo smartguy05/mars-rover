@@ -1,0 +1,36 @@
+{
+  "missions": [
+    {
+      "id": "jezero",
+      "title": "Jezero Crater",
+      "blurb": "Drive Perseverance across 4.6 × 3.1 km of Jezero Crater, Mars, from the Octavia E. Butler landing site toward the delta, and browse the photos it took at each real stop.",
+      "thumbnail": "/missions/thumbs/jezero.webp",
+      "size": "42 MB",
+      "body": "mars"
+    },
+    {
+      "id": "apollo17",
+      "title": "Apollo 17 — Taurus-Littrow",
+      "blurb": "Drive the Lunar Roving Vehicle through the Taurus-Littrow valley on the Moon, where Apollo 17 landed in 1972: 12.3 × 7.4 km between the North and South Massifs, rebuilt from LRO's elevation models and half-metre imagery, with the crew’s real stations on all three moonwalks, the photographs they took at each one, and panoramas stitched from their own pans at four stations.",
+      "thumbnail": "/missions/thumbs/apollo17.webp",
+      "size": "44 MB",
+      "body": "moon"
+    },
+    {
+      "id": "apollo15",
+      "title": "Apollo 15 — Hadley-Apennine",
+      "blurb": "Drive the first Lunar Roving Vehicle across the Hadley-Apennine plain on the Moon, where Apollo 15 landed in 1971: 6.1 × 7.7 km from Hadley Rille to the foot of Hadley Delta, rebuilt from LRO's elevation models and half-metre imagery. With the crew's real stations on all three moonwalks, from Elbow to the Genesis Rock at Spur crater and the edge of Hadley Rille, and the photographs the crew took at each one.",
+      "thumbnail": "/missions/thumbs/apollo15.webp",
+      "size": "33 MB",
+      "body": "moon"
+    },
+    {
+      "id": "apollo16",
+      "title": "Apollo 16 — Descartes highlands",
+      "blurb": "Drive the Lunar Roving Vehicle across the Descartes highlands on the Moon, where Apollo 16 landed in 1972: 5.1 × 11.8 km from the rim of North Ray crater to the slopes of Stone Mountain, rebuilt from LRO's 2 m elevation model and half-metre imagery. With the crew's real stations on all three moonwalks, from Plum crater and Big Muley to Stone Mountain, South Ray's ray, House Rock and Shadow Rock, the photographs they took at each one, and panoramas stitched from their own pans at three stops.",
+      "thumbnail": "/missions/thumbs/apollo16.webp",
+      "size": "31 MB",
+      "body": "moon"
+    }
+  ]
+}

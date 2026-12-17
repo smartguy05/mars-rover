@@ -1,21 +1,20 @@
 import * as THREE from 'three';
 import type { Heightfield } from '../terrain/heightfield';
 import type { RoverController } from '../rover/controller';
+import { PERSEVERANCE_CAMERA, type CameraParams } from '../rover/vehicles';
 
 // Damped third-person follow camera. Mouse drag orbits, wheel zooms; after a
 // couple of idle seconds it swings back behind the rover. Clamped above the
-// heightfield so it never clips into terrain.
+// heightfield so it never clips into terrain. Distances come from the vehicle.
 
-const MIN_DIST = 4;
-const MAX_DIST = 25;
 const RELACE_DELAY_S = 2;
-const TARGET_LIFT = 2;
 
 export class FollowCamera {
   readonly camera: THREE.PerspectiveCamera;
   private yawOffset = 0; // relative to rover heading; 0 = directly behind
   private pitch = 0.32; // radians above horizontal
-  private dist = 9;
+  private dist: number;
+  private readonly params: CameraParams;
   private idleTimer = 0;
   private dragging = false;
   private readonly rover: RoverController;
@@ -23,8 +22,11 @@ export class FollowCamera {
   private readonly smoothed = new THREE.Vector3();
   private smoothedYaw = 0;
   private initialized = false;
+  private held = false;
 
-  constructor(rover: RoverController, field: Heightfield, dom: HTMLElement) {
+  constructor(rover: RoverController, field: Heightfield, dom: HTMLElement, params: CameraParams = PERSEVERANCE_CAMERA) {
+    this.params = params;
+    this.dist = params.dist;
     this.camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.5, 12000);
     this.rover = rover;
     this.field = field;
@@ -35,6 +37,7 @@ export class FollowCamera {
     addEventListener('mouseup', () => (this.dragging = false));
     addEventListener('mousemove', (e) => {
       if (!this.dragging) return;
+      this.held = false;
       this.yawOffset -= e.movementX * 0.005;
       this.pitch = THREE.MathUtils.clamp(this.pitch + e.movementY * 0.004, 0.05, 1.35);
       this.idleTimer = 0;
@@ -42,7 +45,7 @@ export class FollowCamera {
     dom.addEventListener(
       'wheel',
       (e) => {
-        this.dist = THREE.MathUtils.clamp(this.dist * (1 + Math.sign(e.deltaY) * 0.12), MIN_DIST, MAX_DIST);
+        this.dist = THREE.MathUtils.clamp(this.dist * (1 + Math.sign(e.deltaY) * 0.12), this.params.minDist, this.params.maxDist);
         e.preventDefault();
       },
       { passive: false },
@@ -52,7 +55,7 @@ export class FollowCamera {
   update(dt: number): void {
     this.idleTimer += dt;
     if (this.dragging) this.idleTimer = 0;
-    if (this.idleTimer > RELACE_DELAY_S) {
+    if (this.idleTimer > RELACE_DELAY_S && !this.held) {
       // ease the orbit offset back behind the rover
       this.yawOffset -= this.yawOffset * Math.min(1, dt * 2);
     }
@@ -64,7 +67,7 @@ export class FollowCamera {
     this.smoothedYaw += dYaw * (this.initialized ? Math.min(1, dt * 5) : 1);
 
     const target = this.rover.position.clone();
-    target.y += TARGET_LIFT;
+    target.y += this.params.targetLift;
 
     const back = new THREE.Vector3(
       Math.sin(this.smoothedYaw),
@@ -92,6 +95,24 @@ export class FollowCamera {
     }
     this.camera.position.copy(this.smoothed);
     this.camera.lookAt(target);
+  }
+
+  /**
+   * Test hook: orbit to `yawOffset` (radians from directly behind; +π/2
+   * looks at the rover's right side), `pitch` above the
+   * horizontal and `dist` metres, and stay there (no swing back) until a drag.
+   * null releases the hold.
+   */
+  setOrbit(o: { yawOffset: number; pitch: number; dist: number } | null): void {
+    if (!o) {
+      this.held = false;
+      return;
+    }
+    this.yawOffset = o.yawOffset;
+    this.pitch = THREE.MathUtils.clamp(o.pitch, 0.02, 1.4);
+    this.dist = THREE.MathUtils.clamp(o.dist, 1, this.params.maxDist);
+    this.held = true;
+    this.initialized = false;
   }
 
   /** Hard-snap to the desired pose on the next update — used after long teleports so the camera doesn't swoosh across the map. */

@@ -1,7 +1,9 @@
 import type { GameState } from '../game';
+import { Wording } from '../mission/wording';
 
 // Plain-DOM HUD: mission stats top-left, current-objective card with compass
-// arrow bottom-right, transient toast messages for waypoint/objective awards.
+// arrow bottom-right, autopilot status line top-centre, transient toast
+// messages for waypoint/objective awards.
 
 const CSS = `
 .hud { position: fixed; z-index: 15; color: #e8d5c0; font-family: system-ui, sans-serif;
@@ -10,6 +12,11 @@ const CSS = `
   padding: 10px 14px; font-size: 13px; line-height: 1.75; border: 1px solid #ffc98a22; }
 #hud-stats b { color: #ffc98a; font-variant-numeric: tabular-nums; }
 #hud-stats .real { opacity: .6; font-size: 11.5px; }
+#hud-missions { position: fixed; z-index: 15; bottom: 16px; left: 16px; padding: 6px 12px;
+  background: rgba(20,14,10,.72); border: 1px solid #ffc98a33; border-radius: 10px;
+  color: #e8d5c0; font: 11px system-ui, sans-serif; letter-spacing: 2px; text-decoration: none;
+  opacity: .7; transition: opacity .2s, border-color .2s; }
+#hud-missions:hover, #hud-missions:focus-visible { opacity: 1; border-color: #ffc98a99; outline: none; }
 #hud-objective { bottom: 16px; right: 16px; background: rgba(20,14,10,.78); border-radius: 12px;
   padding: 12px 16px; max-width: 300px; border: 1px solid #ffc98a33; }
 #hud-objective .kicker { font-size: 10.5px; letter-spacing: 2px; opacity: .6; }
@@ -18,6 +25,10 @@ const CSS = `
 #hud-objective .nav { display: flex; align-items: center; gap: 9px; margin-top: 8px; font-size: 13px; }
 #hud-objective .arrow { display: inline-block; font-size: 19px; color: #ffc98a;
   transition: transform .2s linear; }
+#hud-autopilot { top: 14px; left: 50%; transform: translateX(-50%); background: rgba(20,14,10,.8);
+  border-radius: 9px; padding: 7px 16px; font-size: 13.5px; border: 1px solid #8cd7ff55;
+  color: #cdeeff; white-space: nowrap; display: none; }
+#hud-autopilot b { color: #8cd7ff; font-variant-numeric: tabular-nums; }
 #hud-toast { top: 18%; left: 50%; transform: translateX(-50%); text-align: center;
   font-size: 17px; color: #ffc98a; background: rgba(20,14,10,.85); padding: 12px 26px;
   border-radius: 10px; border: 1px solid #ffc98a55; opacity: 0; transition: opacity .4s; }
@@ -28,18 +39,53 @@ export class Hud {
   private stats: HTMLElement;
   private objective: HTMLElement;
   private toast: HTMLElement;
+  private autopilot: HTMLElement;
+  private autopilotText = '';
   private toastTimer = 0;
   private readonly positionOf: (rmc: string) => { x: number; z: number } | null;
+  /** the mission's time unit as the stats line shows it ("SOL", "EVA") */
+  private readonly timeUnit: string;
+  private readonly wording: Wording;
 
-  constructor(positionOf: (rmc: string) => { x: number; z: number } | null) {
+  constructor(
+    positionOf: (rmc: string) => { x: number; z: number } | null,
+    timeUnit = 'SOL',
+    wording = new Wording(undefined, timeUnit),
+  ) {
     this.positionOf = positionOf;
+    this.timeUnit = timeUnit;
+    this.wording = wording;
     const style = document.createElement('style');
     style.textContent = CSS;
     document.head.appendChild(style);
 
+    // the way back to the landing page (the start screen has one too)
+    const back = document.createElement('a');
+    back.id = 'hud-missions';
+    back.href = '/';
+    back.title = 'choose another mission (progress is saved)';
+    back.textContent = '\u2190 ALL MISSIONS';
+    document.body.appendChild(back);
+
     this.stats = this.el('hud-stats');
     this.objective = this.el('hud-objective');
     this.toast = this.el('hud-toast');
+    this.autopilot = this.el('hud-autopilot');
+  }
+
+  /** "Autopilot → <stop> · <distance> · Esc to cancel"; null hides the line */
+  setAutopilot(stop: string | null, remainingM = 0, planning = false): void {
+    let html = '';
+    if (stop !== null) {
+      const d = planning
+        ? 'planning route…'
+        : remainingM >= 1000 ? `<b>${(remainingM / 1000).toFixed(2)}</b> km` : `<b>${remainingM.toFixed(0)}</b> m`;
+      html = `Autopilot → <b>${escapeHtml(stop)}</b> · ${d} · Esc to cancel`;
+    }
+    if (html === this.autopilotText) return;
+    this.autopilotText = html;
+    this.autopilot.innerHTML = html;
+    this.autopilot.style.display = html ? 'block' : 'none';
   }
 
   private el(id: string): HTMLElement {
@@ -59,19 +105,26 @@ export class Hud {
     nearestRealDistM: number | null,
   ): void {
     const km = (odometerM / 1000).toFixed(2);
-    const real = nearestRealDistM != null && nearestRealDistM > 0
-      ? `<div class="real">Perseverance had driven ${(nearestRealDistM / 1000).toFixed(2)} km here</div>`
+    const t = this.wording.t;
+    const real = nearestRealDistM != null && nearestRealDistM > 0 && t.realDistance
+      ? `<div class="real">${this.wording.plain(t.realDistance, { km: (nearestRealDistM / 1000).toFixed(2) })}</div>`
       : '';
     this.stats.innerHTML =
-      `SOL <b>${game.sol}</b> &nbsp;·&nbsp; <b>${km}</b> km driven &nbsp;·&nbsp; ` +
+      `${this.timeUnit} <b>${game.sol}</b> &nbsp;·&nbsp; <b>${km}</b> km driven &nbsp;·&nbsp; ` +
       `<b>${game.points}</b> science pts` +
-      `<div class="real">${game.visited.size} waypoints visited</div>${real}`;
+      `<div class="real">${this.wording.plain(t.visitedCount, { n: game.visited.size, s: game.visited.size === 1 ? '' : 's' })}</div>${real}`;
 
     const obj = game.currentObjective;
+    if (!obj && game.objectives.length === 0) {
+      this.objective.innerHTML =
+        '<div class="kicker">MISSION LOG</div><div class="name">Free roam</div>' +
+        `<div class="blurb">${t.noObjectives}</div>`;
+      return;
+    }
     if (!obj) {
       this.objective.innerHTML =
         '<div class="kicker">MISSION LOG</div><div class="name">All objectives reached!</div>' +
-        '<div class="blurb">Free roam — every photo waypoint still awards science points.</div>';
+        `<div class="blurb">${t.allObjectives}</div>`;
       return;
     }
     const target = this.positionOf(obj.rmc);
@@ -87,7 +140,7 @@ export class Hud {
         `<span>${dist >= 1000 ? (dist / 1000).toFixed(2) + ' km' : dist.toFixed(0) + ' m'}</span></div>`;
     }
     this.objective.innerHTML =
-      `<div class="kicker">NEXT OBJECTIVE · SOL ${obj.targetSol}</div>` +
+      `<div class="kicker">NEXT OBJECTIVE · ${this.timeUnit} ${obj.targetSol}</div>` +
       `<div class="name">${obj.name}</div>` +
       `<div class="blurb">${obj.blurb}</div>${nav}`;
   }
@@ -98,4 +151,8 @@ export class Hud {
     clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => (this.toast.style.opacity = '0'), 4200);
   }
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 }

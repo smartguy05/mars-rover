@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { TerrainMeta } from '../world/coords';
 import { inBounds } from '../world/coords';
 import type { Heightfield } from './heightfield';
-import { buildRockGeometry, createRockMaterial, rockColor } from './rockMaterial';
+import { buildRockGeometry, createRockMaterial, rockColor, rockPalette, type RockPalette } from './rockMaterial';
+import type { RockProfile } from '../bodies/types';
 
 // Instanced pebble scattering: dense close-range grit (3-9 cm) that gives the
 // near field real geometric parallax the 25 cm/px ground texture can't
@@ -32,18 +33,15 @@ import { buildRockGeometry, createRockMaterial, rockColor } from './rockMaterial
 // around the new anchor is regenerated. 40 m comfortably exceeds the 25 m
 // max camera orbit distance, so the ground directly around the camera is
 // always inside the populated radius. Pebbles within that radius fade their
-// scale to zero as they approach the 40 m edge (smoothstep 26->40), so
+// scale to zero as they approach the 40 m edge (smoothstep 26->40 on Mars;
+// the band is the body's RockProfile.pebbleFadeM), so
 // combined with the 6 m rebuild hysteresis no pebble can ever visibly pop
 // in/out.
 
 const CELL_M = 16;
-const MAX_DENSITY = 1.2; // pebbles / m^2 at patch = 1 (mean effective density ~0.5 after patch biasing)
 const POOL_CAPACITY = 2048; // per variant
 const VARIANT_COUNT = 3;
-const REBUILD_RADIUS_M = 40;
 const REBUILD_HYSTERESIS_M = 6;
-const FADE_START_M = 26;
-const FADE_END_M = 40;
 const PATCH_WAVELENGTH_M = 300;
 const PATCH_WAVELENGTH_LOCAL_M = 45;
 
@@ -87,8 +85,6 @@ function valueNoise2D(x: number, y: number): number {
 // chiselled shapes and smooth normals stop them reading as identical beads.
 const geometries: THREE.BufferGeometry[] = [17, 53, 97].map((seed) => buildRockGeometry({ detail: 0, seed, cuts: 4 }));
 
-const material = createRockMaterial({ grain: false, dust: 0.45 });
-
 export class PebbleField {
   readonly group = new THREE.Group();
   private readonly field: Heightfield;
@@ -102,10 +98,20 @@ export class PebbleField {
   private readonly yawQuat = new THREE.Quaternion();
   private readonly tumbleQuat = new THREE.Quaternion();
   private readonly tumbleAxis = new THREE.Vector3();
+  /** pebbles / m^2 at patch = 1 */
+  private readonly maxDensity: number;
+  private readonly palette: RockPalette;
+  /** pool radius around the rebuild anchor = where the scale fade reaches zero */
+  private readonly radiusM: number;
+  private readonly fadeStartM: number;
 
-  constructor(field: Heightfield, meta: TerrainMeta) {
+  constructor(field: Heightfield, meta: TerrainMeta, profile: RockProfile) {
     this.field = field;
     this.meta = meta;
+    this.maxDensity = profile.pebbleDensity;
+    this.palette = rockPalette(profile.palette);
+    [this.fadeStartM, this.radiusM] = profile.pebbleFadeM;
+    const material = createRockMaterial({ dustColor: profile.dustColor, grain: false, dust: 0.45, shadeFill: profile.shadeFill });
     this.meshes = geometries.map((geo) => {
       const mesh = new THREE.InstancedMesh(geo, material, POOL_CAPACITY);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -137,7 +143,7 @@ export class PebbleField {
 
   private rebuild(anchorX: number, anchorZ: number): void {
     const counts = new Array<number>(VARIANT_COUNT).fill(0);
-    const cellReach = REBUILD_RADIUS_M + CELL_M; // generous margin so no partially-overlapping cell is missed
+    const cellReach = this.radiusM + CELL_M; // generous margin so no partially-overlapping cell is missed
     const cx0 = Math.floor((anchorX - cellReach) / CELL_M);
     const cx1 = Math.floor((anchorX + cellReach) / CELL_M);
     const cz0 = Math.floor((anchorZ - cellReach) / CELL_M);
@@ -153,7 +159,7 @@ export class PebbleField {
         const cellCx = cellX0 + CELL_M / 2;
         const cellCz = cellZ0 + CELL_M / 2;
         const distToAnchor = Math.hypot(cellCx - anchorX, cellCz - anchorZ);
-        if (distToAnchor > REBUILD_RADIUS_M + CELL_M * Math.SQRT1_2) continue;
+        if (distToAnchor > this.radiusM + CELL_M * Math.SQRT1_2) continue;
 
         this.populateCell(cx, cz, cellX0, cellZ0, anchorX, anchorZ, counts);
       }
@@ -188,7 +194,7 @@ export class PebbleField {
     // octave so pebbles also show local drift patches at a finer scale than
     // the rock clustering.
     const patch = THREE.MathUtils.clamp(n300 * 1.6 - 0.45, 0, 1) * (0.4 + 0.6 * n45);
-    const count = Math.round(CELL_M * CELL_M * MAX_DENSITY * patch);
+    const count = Math.round(CELL_M * CELL_M * this.maxDensity * patch);
     if (count <= 0) return;
 
     const rng = mulberry32(hash2(cx, cz));
@@ -214,7 +220,7 @@ export class PebbleField {
       const s = 0.03 + 0.06 * sizeRoll * sizeRoll;
 
       const distToAnchor = Math.hypot(x - anchorX, z - anchorZ);
-      const fade = 1 - THREE.MathUtils.smoothstep(distToAnchor, FADE_START_M, FADE_END_M);
+      const fade = 1 - THREE.MathUtils.smoothstep(distToAnchor, this.fadeStartM, this.radiusM);
       if (fade <= 0) continue;
 
       const variant = Math.min(VARIANT_COUNT - 1, Math.floor(variantRoll * VARIANT_COUNT));
@@ -238,7 +244,7 @@ export class PebbleField {
       const slot = counts[variant]++;
       const mesh = this.meshes[variant];
       mesh.setMatrixAt(slot, this.dummy.matrix);
-      rockColor(this.tintColor, (tintRoll * 7.31) % 1, tintRoll);
+      rockColor(this.tintColor, this.palette, (tintRoll * 7.31) % 1, tintRoll);
       mesh.setColorAt(slot, this.tintColor);
     }
   }

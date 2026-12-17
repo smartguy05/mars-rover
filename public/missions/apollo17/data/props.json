@@ -1,0 +1,8 @@
+{
+  "note": "Hardware at the Apollo 17 site, drawn by src/world/props.ts. The LM stands at the eva1_lm stop (the descent stage as seen in the LROC orthophoto) with both stages, as it stood during the three EVAs; its front (ladder, hatch) is taken to face west, along the landing approach, which also puts the flag north-west of it where the checklist put it ('30 feet out at 2 o'clock', ALSJ 118:20:35) and where AS17-134-20380 shows it (photographer west of the flag, the LM behind). The flag flew east until lift-off (ALSJ note on AS17-143-21948). The ALSEP is placed at the eva1_alsep stop (the central station's LROC position); the experiments' layout around it is approximate. Earth direction for the antenna: azimuth 239.9, elevation 53.7 (sub-Earth point at lon 0, lat 0).",
+  "props": [
+    { "type": "lm", "stop": "eva1_lm", "headingDeg": 270, "stages": "full" },
+    { "type": "flag", "stop": "eva1_lm", "offset": { "bearingDeg": 330, "distanceM": 9 }, "flyDeg": 90 },
+    { "type": "alsep", "stop": "eva1_alsep", "earth": { "azimuthDeg": 239.9, "elevationDeg": 53.7 } }
+  ]
+}

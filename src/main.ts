@@ -1,16 +1,21 @@
 import * as THREE from 'three';
 import { loadMeta, lonLatToWorld } from './world/coords';
-import { createSky, FOG_COLOR } from './world/sky';
+import type { Mission } from './mission/config';
+import { Wording } from './mission/wording';
+import { loadBody } from './bodies';
+import { createPhotoProvider } from './waypoints/photoProvider';
 import { RenderPipeline } from './render/pipeline';
 import { loadQuality, nextQuality, switchQuality } from './settings';
 import { WheelTracks } from './rover/tracks';
 import { createPanoBaker } from './debug/panoBake';
 import { Heightfield } from './terrain/heightfield';
 import { ChunkedTerrain } from './terrain/chunkedTerrain';
+import { Backdrop } from './terrain/backdrop';
 import { RockField } from './terrain/rocks';
 import { PebbleField } from './terrain/pebbles';
-import { createRoverModel } from './rover/model';
+import { vehicleSpec } from './rover/vehicles';
 import { RoverController, type RoverInput } from './rover/controller';
+import { Autopilot } from './rover/autopilot';
 import { FollowCamera } from './camera/followCamera';
 import { Input } from './input';
 import { installTestHooks } from './debug/testHooks';
@@ -28,21 +33,26 @@ const PHOTO_RADIUS_M = 30;
 const VISIT_RADIUS_M = 10;
 const SAVE_INTERVAL_S = 5;
 
-// Octavia E. Butler landing site — Perseverance's touchdown point, sol 0.
-const SPAWN_LON = 77.45088572;
-const SPAWN_LAT = 18.44462715;
-
 const FIXED_DT = 1 / 60;
+const AUTOPILOT_BUDGET_MS = 4; // route-planning work allowed per frame
+const CLICK_DRAG_PX = 5; // a mouse press that moved further than this was a camera drag
 
-async function boot(): Promise<void> {
+/** Starts the game for one mission (entry.ts loads this module and the mission config). */
+export async function boot(mission: Mission): Promise<void> {
+  const words = new Wording(mission.text, mission.time.unit);
   const status = (msg: string) => {
     const el = document.getElementById('loading-status');
     if (el) el.textContent = msg;
   };
 
-  const meta = await loadMeta();
-  const field = await Heightfield.load(meta, status);
-  status('building Jezero Crater…');
+  const [meta, body, photos] = await Promise.all([
+    loadMeta(mission.asset('terrain/meta.json')),
+    loadBody(mission.body),
+    createPhotoProvider(mission.photos, mission.asset('data/photos.json')),
+  ]);
+  const field = await Heightfield.load(meta, mission.asset('terrain/height_full.png'), status);
+  status(`building ${mission.title}…`);
+  const surface = body.surface(mission);
 
   const quality = loadQuality();
   // antialiasing happens on the multisampled HDR target inside the pipeline
@@ -54,28 +64,42 @@ async function boot(): Promise<void> {
   document.getElementById('app')!.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(FOG_COLOR);
 
-  const terrain = new ChunkedTerrain(meta, field);
+  const terrain = new ChunkedTerrain(
+    meta,
+    field,
+    surface,
+    (cx, cy) => mission.asset(`terrain/tex/${cx}_${cy}.webp`),
+    meta.far_tiles ? (gx, gy) => mission.asset(`terrain/${meta.far_tiles!.dir}/${gx}_${gy}.webp`) : null,
+  );
   scene.add(terrain.group);
+  // distant surroundings, where the mission has them (scenery only, no physics)
+  const backdrop = await Backdrop.load(meta, field, (f) => mission.asset(`terrain/${f}`), surface.terrain.liftGamma);
+  if (backdrop) scene.add(backdrop.mesh);
 
-  const rocks = new RockField(field, meta);
+  const rocks = new RockField(field, meta, surface.rocks);
   scene.add(rocks.group);
 
-  const pebbles = new PebbleField(field, meta);
+  const pebbles = new PebbleField(field, meta, surface.rocks);
   scene.add(pebbles.group);
 
-  const roverModel = (await import('./rover/gltfModel')
-    .then((m) => m.loadRoverGlb('/assets/rover/perseverance.glb'))
-    .catch(() => null)) ?? createRoverModel();
+  // vehicles are shared between missions (src/rover/vehicles.ts)
+  const vehicle = vehicleSpec(mission.vehicle);
+  const roverModel = await vehicle.load(mission.vehicleOptions);
   scene.add(roverModel.root);
 
-  const spawn = lonLatToWorld(meta, SPAWN_LON, SPAWN_LAT);
-  const rover = new RoverController(roverModel, field, meta, spawn.x, spawn.z);
-  const followCam = new FollowCamera(rover, field, renderer.domElement);
-  const lighting = createSky(scene, renderer, followCam.camera, quality);
-  const pipeline = new RenderPipeline(renderer, scene, followCam.camera, quality);
-  const tracks = quality.tracks ? new WheelTracks(field) : null;
+  const spawn = lonLatToWorld(meta, mission.spawn.lon, mission.spawn.lat);
+  const rover = new RoverController(roverModel, field, meta, spawn.x, spawn.z, vehicle.drive);
+  // compass azimuth (clockwise from north) -> game heading (counter-clockwise, 0 = north)
+  if (mission.spawn.headingDeg !== undefined) rover.heading = -THREE.MathUtils.degToRad(mission.spawn.headingDeg);
+  const followCam = new FollowCamera(rover, field, renderer.domElement, vehicle.camera);
+  if (followCam.camera.far !== surface.view.farM) {
+    followCam.camera.far = surface.view.farM;
+    followCam.camera.updateProjectionMatrix();
+  }
+  const { lighting } = body.createEnvironment(scene, renderer, followCam.camera, quality, mission);
+  const pipeline = new RenderPipeline(renderer, scene, followCam.camera, quality, surface.gradeGlsl, surface.exposure);
+  const tracks = quality.tracks ? new WheelTracks(field, vehicle.tracks) : null;
   if (tracks) scene.add(tracks.mesh);
   const input = new Input();
   const scripted: RoverInput = { throttle: 0, steer: 0 };
@@ -83,17 +107,37 @@ async function boot(): Promise<void> {
   terrain.loadTextures(spawn.x, spawn.z);
 
   // real mission waypoints + photo browser
-  const waypoints = await loadWaypoints(meta);
+  const waypoints = await loadWaypoints(meta, mission.asset('data/waypoints.json'));
   const markers = new WaypointMarkers(waypoints, field);
   scene.add(markers.group);
-  const overlay = new PhotoOverlay();
-  const pano = new Panorama(field);
+  // hardware left at the site (Apollo: the LM, the flag, the ALSEP), before the
+  // material traversal below so its materials get the shadow cascades
+  let props: THREE.Object3D | null = null;
+  let propKeepOutM = new Map<string, number>();
+  if (mission.props) {
+    const { loadProps } = await import('./world/props');
+    const loaded = await loadProps(mission.asset(mission.props), field, waypoints, (lon, lat) => lonLatToWorld(meta, lon, lat));
+    if (loaded) {
+      props = loaded.group;
+      propKeepOutM = loaded.keepOutM;
+      scene.add(props);
+    }
+  }
+  const overlay = new PhotoOverlay(photos, words);
+  const pano = new Panorama(
+    field,
+    photos,
+    mission.asset('data/panos.json'),
+    (rmc, half) => mission.asset(`pano/${rmc}_${half}.webp`),
+    (w) => words.stop(words.t.panoCaption, w),
+    words.t.panoBakedNote,
+  );
   let nearby: Waypoint | null = null;
 
   // mission progress, HUD, minimap, dust
-  const game = new GameState();
-  if (new URLSearchParams(location.search).has('reset')) GameState.reset();
-  await game.loadObjectives(new Set(waypoints.map((w) => w.rmc)));
+  const game = new GameState(mission.saveKey, mission.time.start);
+  if (new URLSearchParams(location.search).has('reset')) GameState.reset(mission.saveKey);
+  await game.loadObjectives(mission.asset('data/objectives.json'), new Set(waypoints.map((w) => w.rmc)));
   const saved = game.load();
   if (saved) {
     rover.teleport(saved.x, saved.z);
@@ -118,8 +162,59 @@ async function boot(): Promise<void> {
   const hud = new Hud((rmc) => {
     const w = wpByRmc.get(rmc);
     return w ? { x: w.x, z: w.z } : null;
-  });
+  }, mission.time.unit, words);
+  // autopilot: click a waypoint (minimap dot or 3D marker) to drive there
+  const autopilot = new Autopilot(field, meta, VISIT_RADIUS_M);
+  const autoInput: RoverInput = { throttle: 0, steer: 0 };
+  const stopLabel = (w: Waypoint) => words.stop(words.t.autopilotStop, w);
+  autopilot.onEnd = (result, target) => {
+    if (result === 'no-route') hud.showToast(`No route to ${target.label}`, 'every way there is too steep for the rover');
+    else if (result === 'stuck') hud.showToast('Autopilot gave up', `the rover could not make progress toward ${target.label}`);
+  };
+  const driveTo = (rmc: string): boolean => {
+    const w = wpByRmc.get(rmc);
+    // input.enabled is false while the start screen, the photo browser or a
+    // panorama is up — including while a panorama is still loading, when
+    // pano.isOpen is not yet true (a drive started then kept running under it)
+    if (!w || !input.enabled || overlay.isOpen || pano.isOpen) return false;
+    // a prop standing on the stop (the LM): stop with the vehicle's nose a metre and a half short of it
+    const keepOut = propKeepOutM.get(rmc);
+    const arriveM = keepOut ? keepOut + vehicle.drive.footZ + 1.5 : undefined;
+    autopilot.start({ rmc, label: stopLabel(w), x: w.x, z: w.z, arriveM }, rover.position.x, rover.position.z);
+    return true;
+  };
+  input.onKey('escape', () => autopilot.cancel());
+  for (const k of ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']) {
+    input.onKey(k, () => {
+      if (input.enabled) autopilot.cancel();
+    });
+  }
+  {
+    // 3D marker click: one raycast, ignored when the press was a camera drag
+    const canvas = renderer.domElement;
+    const raycaster = new THREE.Raycaster();
+    let down: { x: number; y: number } | null = null;
+    canvas.addEventListener('mousedown', (e) => {
+      if (e.button === 0) down = { x: e.clientX, y: e.clientY };
+    });
+    canvas.addEventListener('click', (e) => {
+      const d = down;
+      down = null;
+      if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > CLICK_DRAG_PX) return;
+      if (!input.enabled || overlay.isOpen || pano.isOpen) return;
+      const rect = canvas.getBoundingClientRect();
+      const ndc = new THREE.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1,
+      );
+      raycaster.setFromCamera(ndc, followCam.camera);
+      const rmc = markers.pick(raycaster);
+      if (rmc) driveTo(rmc);
+    });
+  }
+
   const teleportTo = (x: number, z: number): void => {
+    autopilot.cancel();
     rover.teleport(x, z);
     tracks?.lift();
     followCam.snap();
@@ -129,8 +224,22 @@ async function boot(): Promise<void> {
     pebbles.update(x, z);
     game.save(x, z, rover.heading, rover.odometerM);
   };
-  const minimap = new Minimap(meta, waypoints, teleportTo);
-  const dust = new DustEmitter();
+  const minimap = new Minimap(
+    meta,
+    waypoints,
+    { heightMini: mission.asset('terrain/height_mini.png'), traverse: mission.asset('data/traverse.json') },
+    teleportTo,
+    (rmc) => {
+      if (input.enabled) driveTo(rmc);
+    },
+    surface.view.minimapFilter,
+  );
+  // mark the stops with a panorama where they are the exception (the Apollo
+  // missions); on Jezero nearly every waypoint has one
+  if (photos.positioned === false) minimap.panoStops = (rmc) => pano.hasBaked(rmc);
+  const dust = new DustEmitter(surface.dust, (x, z) => field.heightAt(x, z), vehicle.dust);
+  // ballistic grains fly in real time; Mars's puffs keep their per-frame step
+  const dustRealTime = surface.dust.mode === 'ballistic';
   scene.add(dust.points);
   let saveTimer = 0;
 
@@ -142,13 +251,20 @@ async function boot(): Promise<void> {
     'padding:9px 18px;font:14px system-ui,sans-serif;display:none;';
   document.body.appendChild(prompt);
 
+  // a stop the provider knows has no photos and that has no baked panorama (never true on Mars,
+  // whose provider can't tell without asking the API): the prompt says so up front
+  const nothingToShow = (wp: Waypoint): boolean => photos.hasPhotos?.(wp) === false && !pano.hasBaked(wp.rmc);
+  // a stop where F cannot open anything: no baked panorama, and photos without pointing (Apollo)
+  const noPanorama = (wp: Waypoint): boolean => photos.positioned === false && !pano.hasBaked(wp.rmc);
+
   const openPanorama = async (wp: Waypoint): Promise<boolean> => {
     if (pano.isOpen) return true;
+    autopilot.cancel();
     input.enabled = false;
     const ok = await pano.open(wp, () => (input.enabled = true));
     if (!ok) {
       input.enabled = true;
-      hud.showToast('No positioned photos at this stop', 'press E for the photo browser');
+      hud.showToast(words.t.noPanorama, words.t.noPanoramaSub);
     }
     return ok;
   };
@@ -156,8 +272,10 @@ async function boot(): Promise<void> {
   input.onKey('e', () => {
     if (overlay.isOpen || pano.isOpen || !nearby) return;
     const wp = nearby;
+    autopilot.cancel();
     input.enabled = false;
-    overlay.open(wp, () => (input.enabled = true), () => void openPanorama(wp));
+    // no "View panorama" button where the mission knows there is nothing to show
+    overlay.open(wp, () => (input.enabled = true), nothingToShow(wp) || noPanorama(wp) ? undefined : () => void openPanorama(wp));
   });
 
   input.onKey('g', () => {
@@ -174,7 +292,10 @@ async function boot(): Promise<void> {
   let fps = 60;
   let lastFrame = performance.now();
 
-  installTestHooks(rover, field, renderer, scripted, () => fps, quality.name, () =>
+  installTestHooks(rover, (x, z) => {
+    autopilot.cancel();
+    rover.teleport(x, z);
+  }, field, renderer, scripted, () => fps, quality.name, () => terrain.texturesIdle, () =>
     waypoints.map((w) => ({ rmc: w.rmc, sol: w.sol, x: w.x, z: w.z, note: w.note })),
   () => ({
     points: game.points,
@@ -200,10 +321,40 @@ async function boot(): Promise<void> {
       groundAt: (x, z) => field.heightAt(x, z),
       light: () => lighting.update(followCam.camera, rover.position),
       hide: [markers.group, dust.points, ...(tracks ? [tracks.mesh] : [])],
+      props,
       roverRoot: roverModel.root,
+      bakeEye: vehicle.bakeEye,
       skyAlpha: lighting.skyAlpha,
+      gradeGlsl: surface.gradeGlsl,
+      exposure: surface.exposure,
+      farM: surface.view.farM,
     }),
-  });
+    dust: () => ({ live: dust.live, maxHeightM: dust.maxHeight() }),
+  }, {
+    driveTo: (rmc) => {
+      // the scripted input would otherwise be added to (and cancel) the drive
+      scripted.throttle = 0;
+      scripted.steer = 0;
+      return driveTo(rmc);
+    },
+    autopilot: () => ({
+      active: autopilot.active,
+      state: autopilot.state,
+      target: autopilot.target?.rmc ?? null,
+      remainingM: autopilot.active ? autopilot.remainingM(rover.position.x, rover.position.z) : 0,
+      routeM: autopilot.routeM,
+      route: autopilot.route ? autopilot.route.map((p) => ({ x: p.x, z: p.z })) : null,
+      lastResult: autopilot.lastResult,
+      search: { ...autopilot.lastSearch },
+    }),
+    cancelAutopilot: () => autopilot.cancel(),
+  }, (o) =>
+    followCam.setOrbit(o && {
+      yawOffset: THREE.MathUtils.degToRad(o.yawDeg),
+      pitch: THREE.MathUtils.degToRad(o.pitchDeg),
+      dist: o.dist,
+    }),
+  );
 
   addEventListener('resize', () => {
     followCam.resize();
@@ -218,12 +369,22 @@ async function boot(): Promise<void> {
     const now = performance.now();
     fps += (1000 / Math.max(1, now - lastFrame) - fps) * 0.05;
     lastFrame = now;
-    accumulator += Math.min(0.25, (now - last) / 1000);
+    const frameDt = Math.min(0.25, (now - last) / 1000);
+    accumulator += frameDt;
     last = now;
 
+    autopilot.tick(AUTOPILOT_BUDGET_MS);
     while (accumulator >= FIXED_DT) {
-      rover.input.throttle = THREE.MathUtils.clamp(input.throttle + scripted.throttle, -1, 1);
-      rover.input.steer = THREE.MathUtils.clamp(input.steer + scripted.steer, -1, 1);
+      // a held drive key (or scripted input) takes the wheel back
+      if (autopilot.active && (input.throttle || input.steer || scripted.throttle || scripted.steer)) autopilot.cancel();
+      if (autopilot.active) {
+        autopilot.drive(rover.position.x, rover.position.z, rover.heading, rover.speed, FIXED_DT, autoInput);
+        rover.input.throttle = autoInput.throttle;
+        rover.input.steer = autoInput.steer;
+      } else {
+        rover.input.throttle = THREE.MathUtils.clamp(input.throttle + scripted.throttle, -1, 1);
+        rover.input.steer = THREE.MathUtils.clamp(input.steer + scripted.steer, -1, 1);
+      }
       rover.update(FIXED_DT);
       followCam.update(FIXED_DT);
       accumulator -= FIXED_DT;
@@ -233,13 +394,14 @@ async function boot(): Promise<void> {
     rocks.update(rover.position.x, rover.position.z);
     pebbles.update(rover.position.x, rover.position.z);
     markers.update(now / 1000, rover.position.x, rover.position.z);
-    dust.update(FIXED_DT, rover.position, rover.heading, rover.speed);
+    dust.update(dustRealTime ? frameDt : FIXED_DT, rover.position, rover.heading, rover.speed);
     tracks?.update(rover.position.x, rover.position.z, rover.heading);
 
     nearby = nearestWaypoint(waypoints, rover.position.x, rover.position.z, PHOTO_RADIUS_M);
     if (nearby && !overlay.isOpen && !pano.isOpen) {
-      const label = nearby.note || `waypoint ${nearby.rmc}`;
-      prompt.innerHTML = `<b>E</b> photos · <b>F</b> panorama — Perseverance's sol ${nearby.sol} stop <span style="opacity:.65">(${label})</span>`;
+      const tpl = nothingToShow(nearby) ? words.t.promptEmpty : noPanorama(nearby) ? words.t.promptPhotosOnly : words.t.prompt;
+      const html = words.stop(tpl, nearby);
+      prompt.innerHTML = html;
       prompt.style.display = 'block';
     } else {
       prompt.style.display = 'none';
@@ -255,14 +417,19 @@ async function boot(): Promise<void> {
       if (res.objective) {
         hud.showToast(`⭐ ${res.objective.name} — +${res.gained} science pts`, res.objective.blurb);
       } else {
-        hud.showToast(`Waypoint sol ${w.sol} — +${res.gained} science pts`, 'press E to see what Perseverance photographed here');
+        hud.showToast(words.stop(words.t.visitToast, w, { pts: res.gained }), words.stop(words.t.visitToastSub, w));
       }
       game.save(rover.position.x, rover.position.z, rover.heading, rover.odometerM);
     }
 
     hud.update(game, rover.position.x, rover.position.z, rover.heading, rover.odometerM,
       nearby?.distTotalM ?? null);
-    minimap.draw(rover.position.x, rover.position.z, rover.heading, game);
+    hud.setAutopilot(
+      autopilot.active ? autopilot.target!.label : null,
+      autopilot.remainingM(rover.position.x, rover.position.z),
+      autopilot.state === 'planning',
+    );
+    minimap.draw(rover.position.x, rover.position.z, rover.heading, game, autopilot.route);
 
     saveTimer += FIXED_DT;
     if (saveTimer > SAVE_INTERVAL_S) {
@@ -284,12 +451,9 @@ async function boot(): Promise<void> {
   document.getElementById('loading')?.classList.add('hidden');
   if (!new URLSearchParams(location.search).has('test')) {
     input.enabled = false;
-    showStartScreen(quality.name, () => (input.enabled = true));
+    showStartScreen(quality.name, mission.start, () => (input.enabled = true), photos.controlsHint, {
+      panorama: words.t.startPanorama,
+      click: words.t.startClick,
+    });
   }
 }
-
-boot().catch((err) => {
-  console.error(err);
-  const el = document.getElementById('loading-status');
-  if (el) el.textContent = `failed to load: ${err.message ?? err}`;
-});

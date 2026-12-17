@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeVertices, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { detailMapUniform } from './detailLayer';
+import type { RockProfile } from '../bodies/types';
 
 // Shared look for the scattered rocks and pebbles (rocks.ts, pebbles.ts).
 //
@@ -128,40 +129,67 @@ export function buildRockGeometry({ detail, seed, cuts = 7, smooth: smoothNormal
   return geo;
 }
 
-/** Bare-rock colours seen around Jezero: dark float basalt, brown weathered blocks, pale dusty slabs. */
-const PALETTE: [THREE.Color, number][] = [
-  [new THREE.Color(0x6e5648), 0.34],
-  [new THREE.Color(0x8a6850), 0.36],
-  [new THREE.Color(0x4f4541), 0.18],
-  [new THREE.Color(0xa98a72), 0.12],
-];
+/** Bare-rock colours with pick weights (the body's RockProfile.palette, as THREE colours). */
+export type RockPalette = [THREE.Color, number][];
+
+export function rockPalette(palette: RockProfile['palette']): RockPalette {
+  return palette.map(({ color, weight }) => [new THREE.Color(color), weight]);
+}
 
 /** Picks a rock colour from the palette (roll in [0,1)) and jitters its brightness. */
-export function rockColor(out: THREE.Color, roll: number, jitter: number): THREE.Color {
+export function rockColor(out: THREE.Color, palette: RockPalette, roll: number, jitter: number): THREE.Color {
   let acc = 0;
-  for (const [c, w] of PALETTE) {
+  for (const [c, w] of palette) {
     acc += w;
     if (roll < acc) return out.copy(c).multiplyScalar(0.88 + 0.24 * jitter);
   }
-  return out.copy(PALETTE[0][0]);
+  return out.copy(palette[0][0]);
 }
 
-export const DUST_COLOR = new THREE.Color(0x966548);
-
 export interface RockMaterialOptions {
+  /** colour of the settled dust (the body's RockProfile.dustColor) */
+  dustColor: number;
   flatShading?: boolean;
   /** triplanar grain + bump from the detail texture (skip for sub-10 cm pebbles) */
   grain?: boolean;
   /** how much dust settles on it, 0..1 */
   dust?: number;
+  /** ground bounce on faces turned from the sun (the body's RockProfile.shadeFill) */
+  shadeFill?: RockProfile['shadeFill'];
 }
 
-export function createRockMaterial({ flatShading = false, grain = true, dust = 1 }: RockMaterialOptions = {}): THREE.MeshStandardMaterial {
+export function createRockMaterial({ dustColor, flatShading = false, grain = true, dust = 1, shadeFill }: RockMaterialOptions): THREE.MeshStandardMaterial {
+  const dustColorValue = new THREE.Color(dustColor);
   const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0, flatShading });
-  material.customProgramCacheKey = () => `rock-v4-${flatShading ? 'f' : 's'}-${grain ? 'g' : 'n'}-${dust}`;
+  // dust colour and the fill's values are uniforms
+  material.customProgramCacheKey = () => `rock-v4-${flatShading ? 'f' : 's'}-${grain ? 'g' : 'n'}-${dust}${shadeFill ? '-fill' : ''}`;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.detailMap = detailMapUniform;
-    shader.uniforms.dustColor = { value: DUST_COLOR };
+    shader.uniforms.dustColor = { value: dustColorValue };
+    if (shadeFill) {
+      // Airless body: the only ambient is the environment map's ground bounce,
+      // and on dark rock (albedo ~0.1) that leaves a face turned from the sun
+      // at a few thousandths of scene radiance, below the grade's black point
+      // (the Moon's curve clips scene-linear < ~0.025 to 0): pure black wedges
+      // on a bright plain. Real shaded rock faces are lit by the sunlit ground
+      // in front of them and print on Apollo film as dark grey with detail,
+      // so faces turned from the sun get the ground's light again, by their
+      // view of the ground plane; faces toward the sun keep their contrast.
+      shader.uniforms.rockFill = { value: shadeFill.radiance };
+      shader.uniforms.rockSunDir = { value: shadeFill.sunDir };
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float rockFill;\nuniform vec3 rockSunDir;')
+        .replace(
+          '#include <lights_fragment_end>',
+          `#include <lights_fragment_end>
+{
+  vec3 fN = normalize( vRockNormal );
+  float fView = 0.6 - 0.4 * fN.y; // down-facing 1, vertical 0.6, up-facing 0.2: how much sunlit ground it sees
+  float fAway = 1.0 - smoothstep( -0.15, 0.3, dot( fN, rockSunDir ) );
+  reflectedLight.indirectDiffuse += material.diffuseColor * rockFill * fView * fAway;
+}`,
+        );
+    }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vRockPos;\nvarying vec3 vRockNormal;\nvarying float vRockLocalY;')
       .replace(

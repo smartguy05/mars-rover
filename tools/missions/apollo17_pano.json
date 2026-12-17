@@ -1,0 +1,90 @@
+{
+ "note": "Which crew panorama is stitched for each Apollo 17 stop (tools/apollo_pano_align.py, apollo_pano_stitch.py), by its title and magazine in tools/apollo17_pano_frames.json. Per panorama overrides: search_m (how far from the stop the photographer's position is searched, default 600 m; smaller where the stop was placed on the feature itself or the hardware fixes it; see tools/missions/apollo17_stops.py), exclude (frame ids left out), grey_frames (colour scans whose tint varies across the frame, shown grey), gain_strength / veil_drop (photometric overrides), eye_offset_m [east, north] from the stop point to where the photographer stood (for the fill render), heading_deg / tilt (replace the skyline fit), skip (with the reason it does not stitch).",
+ "sun": {
+  "model": "landing",
+  "lat_deg": 20.19,
+  "landing_get": "110:21:58",
+  "landing_sun_el_deg": 13.3,
+  "note": "for the sun cross-check in orient: the elevation at touchdown (ALSJ), the hour angle advancing 360 deg per synodic month, subsolar latitude 0"
+ },
+ "panoramas": {
+  "eva1_lm": {
+   "title": "Jack's 4 O'clock EVA-1 LM Pan",
+   "magazine": 147,
+   "search_m": 40,
+   "skip": "the skyline fit is ambiguous (heading cost 1.37 against 1.40 ten degrees away; the LM itself stands against much of the skyline) and the bundle leaves part of the circle on a 38 deg jump; the stitched LM sits where the fitted position cannot have seen it"
+  },
+  "eva1_alsep": {
+   "title": "Jack's Color ALSEP Pan",
+   "magazine": 147,
+   "search_m": 60,
+   "skip": "eight of twenty frames sit 1.6 to 26 deg off the terrain skyline after the joint fit, the match graph splits into two halves joined only by the closing pair, and the sun comes out 57 deg from where it was: the result shows torn, misplaced frames"
+  },
+  "eva1_stn1": {
+   "title": "Gene's Station 1 Color Pan",
+   "magazine": 134,
+   "search_m": 100,
+   "publish": true
+  },
+  "eva2_stn2": {
+   "title": "Gene's Station 2 Pan",
+   "magazine": 137,
+   "search_m": 100,
+   "skip": "withdrawn after review: the pan leaves a 60 deg gap to the west (az 229-290) and the frames on either side of it are much brighter and smoother than the game render that fills it, so the view up the South Massif shows hard-edged pale rectangles on dark gritty ground"
+  },
+  "eva2_stn3": {
+   "title": "Jack's Station 3 Pan",
+   "magazine": 138,
+   "search_m": 100,
+   "skip": "the skyline fit does not converge (median skyline residual 2.7 deg, tilt 10.8 deg, the sun 160 deg from where it was): the frames look along the Lee-Lincoln scarp and up the South Massif with little far skyline"
+  },
+  "eva2_stn4": {
+   "title": "Gene's Station 4 Color Pan from the Southeast rim of Shorty Crater",
+   "magazine": 137,
+   "search_m": 60,
+   "publish": true
+  },
+  "eva2_stn5": {
+   "title": "Gene's Station 5 Pan",
+   "magazine": 145,
+   "search_m": 60,
+   "skip": "the fill is unusable (the game renders the photographer’s spot on Camelot’s rim in the orthophoto’s baked shadow, a dark smooth slope) and one frame is projected smeared; the photos cover only 28 % of the view"
+  },
+  "eva3_stn6": {
+   "title": "Gene's Station 6 Pan",
+   "magazine": 140,
+   "search_m": 60,
+   "publish": true,
+   "grey_frames": [
+    "AS17-140-21508",
+    "AS17-140-21509"
+   ],
+   "veil_drop": 0.6
+  },
+  "eva3_stn7": {
+   "title": "Gene's Station 7 Pan",
+   "magazine": 146,
+   "search_m": 400,
+   "publish": true
+  },
+  "eva3_stn8": {
+   "title": "Gene's Station 8 Pan",
+   "magazine": 146,
+   "search_m": 300,
+   "skip": "the photographer’s position cannot be pinned: the skyline fit runs to the edge of any search radius (390 m from the stop at 300 m, 820 m at 700 m) along the Sculptured Hills’ smooth slopes, so heading and fill are not trustworthy"
+  },
+  "eva3_stn9": {
+   "title": "Gene's Station 9 Color Pan",
+   "magazine": 146,
+   "search_m": 60,
+   "grey_frames": [
+    "AS17-146-22446",
+    "AS17-146-22447",
+    "AS17-146-22448",
+    "AS17-146-22449",
+    "AS17-146-22450"
+   ],
+   "skip": "withdrawn after review: the ~85 deg gap to the west (az 190-265) is game render, and there the South Massif shows as a dark, rectangular-topped patch against the sky with a hard vertical seam to the crater-wall frames"
+  }
+ }
+}

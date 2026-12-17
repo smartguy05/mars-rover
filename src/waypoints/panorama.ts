@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CSS3DRenderer, CSS3DObject } from 'three/examples/jsm/renderers/CSS3DRenderer.js';
 import type { Heightfield } from '../terrain/heightfield';
 import type { Waypoint } from './waypoints';
-import { fetchWaypointPhotos, type PhotoResult, type RawPhoto } from './photosApi';
+import type { PhotoProvider, PhotoResult, RawPhoto } from './photoProvider';
 
 // First-person panorama at a waypoint. Two modes:
 //
@@ -10,7 +10,7 @@ import { fetchWaypointPhotos, type PhotoResult, type RawPhoto } from './photosAp
 //    tiles offline into one equirectangular image, filling everything the
 //    photos don't cover (sky, the ground under the rover, gaps) with a
 //    colour-matched render of the game world from the same spot. The result
-//    is self-hosted under /assets/pano/, so it is an ordinary WebGL texture on
+//    is self-hosted under /missions/<id>/pano/, so it is an ordinary WebGL texture on
 //    a sphere — the CORS restriction on NASA's image host doesn't apply.
 //    Layout: u = compass azimuth / 360 (north at u = 0), v = (90 - el) / 180,
 //    split into an east half (_e, azimuth 0-180) and a west half (_w).
@@ -48,6 +48,8 @@ export interface BakedPanoInfo {
   lookAz: number;
   yaw: number | null; // rover heading at the stop, degrees clockwise from north
   lmst: string;
+  /** Optional line naming the panorama (Apollo: whose pan, how many frames); shown after the stop. */
+  title?: string;
 }
 
 /** Half of the view sphere (180 deg of azimuth starting at az0Deg), mapped to one square texture. */
@@ -136,6 +138,10 @@ function subframeArea(p: RawPhoto): number {
 
 export class Panorama {
   private readonly field: Heightfield;
+  private readonly provider: PhotoProvider;
+  private readonly panoImageUrl: (rmc: string, half: 'e' | 'w') => string;
+  private readonly captionPrefix: (wp: Waypoint) => string;
+  private readonly bakedNote: string;
   readonly camera: THREE.PerspectiveCamera;
 
   // Lazily created on first open(), then cached across opens/closes.
@@ -177,15 +183,32 @@ export class Panorama {
     return this._isOpen;
   }
 
-  constructor(field: Heightfield) {
+  /**
+   * `panoIndexUrl` is the mission's panos.json; `panoImageUrl` gives the URL of
+   * one baked half ('e' or 'w') of a stop's panorama; `captionPrefix` names the
+   * stop in the caption (default "Sol <sol>") and `bakedNote` says what a
+   * baked panorama is made of.
+   */
+  constructor(
+    field: Heightfield,
+    provider: PhotoProvider,
+    panoIndexUrl: string,
+    panoImageUrl: (rmc: string, half: 'e' | 'w') => string,
+    captionPrefix: (wp: Waypoint) => string = (wp) => `Sol ${wp.sol}`,
+    bakedNote = 'real Navcam photos · sky and gaps reconstructed',
+  ) {
+    this.bakedNote = bakedNote;
     this.field = field;
+    this.provider = provider;
+    this.panoImageUrl = panoImageUrl;
+    this.captionPrefix = captionPrefix;
     this.camera = new THREE.PerspectiveCamera(DEFAULT_FOV, window.innerWidth / window.innerHeight, 0.1, 12000);
 
     const style = document.createElement('style');
     style.textContent = CSS;
     document.head.appendChild(style);
 
-    fetch('/data/panos.json')
+    fetch(panoIndexUrl)
       .then((r) => (r.ok ? r.json() : {}))
       .then((j) => (this.bakedIndex = j))
       .catch(() => {});
@@ -206,7 +229,7 @@ export class Panorama {
 
     let result: PhotoResult;
     try {
-      result = await fetchWaypointPhotos(wp);
+      result = await this.provider.photosFor(wp);
     } catch {
       return false;
     }
@@ -264,7 +287,7 @@ export class Panorama {
     let textures: THREE.Texture[];
     try {
       textures = await Promise.all(
-        ['e', 'w'].map((half) => loader.loadAsync(`/assets/pano/${wp.rmc}_${half}.webp`)),
+        (['e', 'w'] as const).map((half) => loader.loadAsync(this.panoImageUrl(wp.rmc, half))),
       );
     } catch {
       return false;
@@ -452,8 +475,8 @@ export class Panorama {
     const caption = document.createElement('div');
     caption.id = 'pano-caption';
     caption.textContent = baked
-      ? `Sol ${wp.sol}${baked.lmst ? ` · ${baked.lmst} local time` : ''} — real Navcam photos · sky and gaps reconstructed · drag to look · scroll to zoom · Esc to exit`
-      : `Sol ${wp.sol} — drag to look · scroll to zoom · Esc to exit`;
+      ? `${this.captionPrefix(wp)}${baked.lmst ? ` · ${baked.lmst} local time` : ''}${baked.title ? ` · ${baked.title}` : ''} — ${this.bakedNote} · drag to look · scroll to zoom · Esc to exit`
+      : `${this.captionPrefix(wp)} — drag to look · scroll to zoom · Esc to exit`;
     document.body.appendChild(caption);
     this.caption = caption;
   }

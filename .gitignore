@@ -5,3 +5,4 @@ work/
 .playwright-mcp/
 .claude/settings.local.json
 /*.jpeg
+__pycache__/

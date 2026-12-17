@@ -19,7 +19,9 @@ npm install
 npm run dev        # http://localhost:5173 (or next free port)
 ```
 
-`?reset` on the URL clears the save; `?test` skips the start screen.
+The root URL shows the mission list; `?mission=jezero` opens Jezero directly.
+`?reset` on the URL clears the save; `?test` skips the start screen (and opens
+Jezero when no mission is given).
 
 ## Controls
 
@@ -31,7 +33,7 @@ npm run dev        # http://localhost:5173 (or next free port)
 | mouse drag / wheel | orbit / zoom camera |
 | Esc | close photo viewer |
 
-## Data pipeline (already run; outputs are committed under `public/`)
+## Data pipeline (already run; outputs are committed under `public/missions/jezero/`)
 
 `tools/preprocess.sh` rebuilds all terrain assets from the primary sources:
 

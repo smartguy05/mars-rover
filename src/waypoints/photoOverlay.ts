@@ -1,5 +1,6 @@
 import type { Waypoint } from './waypoints';
-import { CAMERA_TABS, fetchWaypointPhotos, type RawPhoto } from './photosApi';
+import type { PhotoProvider, RawPhoto } from './photoProvider';
+import { Wording } from '../mission/wording';
 
 // Full-screen DOM photo browser for a waypoint's real rover photos.
 // DOM <img> only — the NASA image host has no CORS headers, so pixels must
@@ -53,17 +54,23 @@ const CSS = `
   color: #d8b894; font: 13px system-ui, sans-serif; padding: 10px; text-align: center;
 }
 #photo-lightbox .caption a { color: #ffc98a; }
+#photo-lightbox .caption .facts { opacity: 0.7; font-size: 12px; }
+#photo-overlay .grid figcaption b { font-weight: 600; opacity: 0.95; }
 `;
 
 export class PhotoOverlay {
   private el: HTMLElement | null = null;
   private onClose: (() => void) | null = null;
+  private readonly provider: PhotoProvider;
+  private readonly wording: Wording;
 
   get isOpen(): boolean {
     return this.el !== null;
   }
 
-  constructor() {
+  constructor(provider: PhotoProvider, wording = new Wording(undefined, 'SOL')) {
+    this.provider = provider;
+    this.wording = wording;
     const style = document.createElement('style');
     style.textContent = CSS;
     document.head.appendChild(style);
@@ -81,18 +88,18 @@ export class PhotoOverlay {
 
     const el = document.createElement('div');
     el.id = 'photo-overlay';
-    const title = wp.note ? wp.note : `Waypoint ${wp.rmc}`;
+    const t = this.wording.t;
     el.innerHTML = `
       <header>
-        <h2>Sol ${wp.sol} — ${escapeHtml(title)}</h2>
-        <span class="sub">Perseverance raw images · site ${wp.site}, drive ${wp.drive} · ${wp.distTotalM.toFixed(0)} m into the mission</span>
+        <h2>${escapeHtml(this.wording.stop(t.photosTitle, wp))}</h2>
+        <span class="sub">${escapeHtml(this.wording.stop(t.photosSub, wp, { source: this.provider.sourceLabel }))}</span>
         <div class="actions">
           ${onPano ? '<button class="pano">View panorama</button>' : ''}
           <button class="close" title="close (Esc)">×</button>
         </div>
       </header>
       <div class="tabs"></div>
-      <div class="grid"><div class="note">contacting Mars…</div></div>
+      <div class="grid"><div class="note">${escapeHtml(this.provider.loadingNote ?? 'contacting Mars…')}</div></div>
     `;
     el.querySelector('.close')!.addEventListener('click', () => this.close());
     if (onPano) {
@@ -106,26 +113,29 @@ export class PhotoOverlay {
 
     let result;
     try {
-      result = await fetchWaypointPhotos(wp);
+      result = await this.provider.photosFor(wp);
     } catch {
       const grid = el.querySelector('.grid')!;
-      grid.innerHTML =
-        '<div class="note">Could not reach the NASA raw-images API — photos need a network connection. The drive itself works fine offline.</div>';
+      grid.innerHTML = `<div class="note">${escapeHtml(
+        this.provider.unreachableNote ??
+          'Could not reach the NASA raw-images API — photos need a network connection. The drive itself works fine offline.',
+      )}</div>`;
       return;
     }
     if (this.el !== el) return; // closed while fetching
 
     const { photos, joined } = result;
     if (photos.length === 0) {
-      el.querySelector('.grid')!.innerHTML =
-        '<div class="note">No raw images published for this sol.</div>';
+      el.querySelector('.grid')!.innerHTML = `<div class="note">${escapeHtml(
+        result.emptyNote ?? this.provider.emptyNote ?? 'No raw images published for this sol.',
+      )}</div>`;
       return;
     }
 
     const tabs = el.querySelector('.tabs') as HTMLElement;
-    const pick = CAMERA_TABS.map((t) => ({
+    const pick = this.provider.tabs.map((t) => ({
       ...t,
-      count: photos.filter((p) => t.match(p.instrument)).length,
+      count: photos.filter((p) => t.match(p)).length,
     }));
     const first = pick.find((t) => t.count > 0) ?? pick[pick.length - 1];
     for (const tab of pick) {
@@ -136,7 +146,7 @@ export class PhotoOverlay {
       btn.addEventListener('click', () => {
         tabs.querySelectorAll('button').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
-        this.renderGrid(photos.filter((p) => tab.match(p.instrument)));
+        this.renderGrid(photos.filter((p) => tab.match(p)));
       });
       tabs.appendChild(btn);
     }
@@ -147,7 +157,7 @@ export class PhotoOverlay {
       hint.textContent = '(all photos from this sol — exact spot not localized)';
       tabs.appendChild(hint);
     }
-    this.renderGrid(photos.filter((p) => first.match(p.instrument)));
+    this.renderGrid(photos.filter((p) => first.match(p)));
   }
 
   private renderGrid(photos: RawPhoto[]): void {
@@ -162,7 +172,15 @@ export class PhotoOverlay {
       img.alt = p.imageid;
       img.addEventListener('click', () => this.openLightbox(p));
       const cap = document.createElement('figcaption');
-      cap.textContent = `${p.instrument} · ${p.dateTakenUtc.slice(0, 16).replace('T', ' ')}`;
+      if (p.caption !== undefined) {
+        // mission photographs: frame id, then the short caption
+        const id = document.createElement('b');
+        id.textContent = p.imageid;
+        cap.append(id, document.createElement('br'), p.caption);
+        img.alt = `${p.imageid}: ${p.caption}`;
+      } else {
+        cap.textContent = `${p.instrument} · ${p.dateTakenUtc.slice(0, 16).replace('T', ' ')}`;
+      }
       fig.append(img, cap);
       grid.appendChild(fig);
     }
@@ -172,12 +190,30 @@ export class PhotoOverlay {
     document.getElementById('photo-lightbox')?.remove();
     const box = document.createElement('div');
     box.id = 'photo-lightbox';
-    box.innerHTML = `
+    if (p.caption !== undefined) {
+      // mission photographs: id and caption, then what is known about the frame
+      const facts = [
+        p.photographer ? `photo: ${p.photographer}` : '',
+        p.film === 'bw' ? 'black-and-white film' : p.film === 'colour' ? 'colour film' : '',
+        p.instrument,
+        p.magazine ? `magazine ${p.magazine}` : '',
+        p.get ? `${p.getApprox ? 'about ' : ''}${p.get} GET` : '',
+      ].filter(Boolean);
+      box.innerHTML = `
+        <img src="${escapeHtml(p.large || p.medium)}" alt="${escapeHtml(p.imageid)}" />
+        <div class="caption"><b>${escapeHtml(p.imageid)}</b> · ${escapeHtml(p.caption)}<br>
+          <span class="facts">${escapeHtml(facts.join(' · '))}</span>
+          ${p.link ? `· <a href="${escapeHtml(p.link)}" target="_blank" rel="noreferrer">journal entry ↗</a>` : ''}
+        </div>
+      `;
+    } else {
+      box.innerHTML = `
       <img src="${p.large || p.medium}" alt="${p.imageid}" />
-      <div class="caption">${p.instrument} · sol ${p.sol} · ${p.imageid}
+      <div class="caption">${this.wording.plain(this.wording.t.photoCaption, { instrument: p.instrument, sol: p.sol, id: p.imageid })}
         ${p.fullRes ? `· <a href="${p.fullRes}" target="_blank" rel="noreferrer">full resolution ↗</a>` : ''}
       </div>
     `;
+    }
     box.addEventListener('click', (e) => {
       if (e.target === box || (e.target as HTMLElement).tagName === 'IMG') box.remove();
     });

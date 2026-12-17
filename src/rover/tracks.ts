@@ -1,19 +1,19 @@
 import * as THREE from 'three';
 import type { Heightfield } from '../terrain/heightfield';
+import { PERSEVERANCE_TRACKS, type TrackParams } from './vehicles';
 
 // Wheel tracks: two ribbons of ground-hugging quads laid down behind the
 // rover's left and right wheel lines, multiply-blended so they darken the
 // real imagery underneath (compressed regolith reads darker than the dusty
-// surface). A ring buffer keeps the most recent ~400 m per side.
+// surface). A ring buffer keeps the most recent ~400 m per side. Gauge,
+// width and the tread imprint are the vehicle's (vehicles.ts TrackParams).
 
-const TRACK_HALF_GAUGE = 1.12; // rover centreline -> wheel centre
-const TREAD_HALF_WIDTH = 0.21;
 const STEP_M = 0.22; // new quad every this much travel
 const MAX_QUADS = 1800;
 const LIFT = 0.035; // above the heightfield, clear of LOD triangulation error
 const TEX_REPEAT_M = 0.9;
 
-function treadTexture(): THREE.Texture {
+function treadTexture(tread: TrackParams['tread']): THREE.Texture {
   const w = 64;
   const h = 128;
   const canvas = document.createElement('canvas');
@@ -30,10 +30,22 @@ function treadTexture(): THREE.Texture {
   band.addColorStop(1, 'rgba(120,105,95,0)');
   ctx.fillStyle = band;
   ctx.fillRect(0, 0, w, h);
+  if (tread === 'chevron') {
+    // the LRV's titanium chevrons: a V across the tread every few centimetres
+    ctx.strokeStyle = 'rgba(70,58,50,0.6)';
+    ctx.lineWidth = 3;
+    for (let y = 0; y < h; y += 12) {
+      ctx.beginPath();
+      ctx.moveTo(8, y + 9);
+      ctx.lineTo(w / 2, y + 2);
+      ctx.lineTo(w - 8, y + 9);
+      ctx.stroke();
+    }
+  }
   // grouser imprints: Perseverance's gently curved cleats
   ctx.strokeStyle = 'rgba(70,58,50,0.55)';
   ctx.lineWidth = 2.2;
-  for (let y = 0; y < h; y += 16) {
+  for (let y = 0; y < h && tread === 'grouser'; y += 16) {
     ctx.beginPath();
     for (let x = 10; x <= w - 10; x += 2) {
       const yy = y + 8 + Math.sin(((x - 10) / (w - 20)) * Math.PI * 2) * 3;
@@ -66,9 +78,13 @@ export class WheelTracks {
   private readonly uvAttr: THREE.BufferAttribute;
   private readonly positions: Float32Array;
   private readonly uvs: Float32Array;
+  private readonly halfGauge: number;
+  private readonly treadHalfWidth: number;
 
-  constructor(field: Heightfield) {
+  constructor(field: Heightfield, params: TrackParams = PERSEVERANCE_TRACKS) {
     this.field = field;
+    this.halfGauge = params.halfGauge;
+    this.treadHalfWidth = params.treadHalfWidth;
     // both ribbons share one geometry: side 0 owns the first half
     this.positions = new Float32Array(2 * MAX_QUADS * 18);
     this.uvs = new Float32Array(2 * MAX_QUADS * 12);
@@ -78,7 +94,7 @@ export class WheelTracks {
     geo.setAttribute('position', this.posAttr);
     geo.setAttribute('uv', this.uvAttr);
     const mat = new THREE.MeshBasicMaterial({
-      map: treadTexture(),
+      map: treadTexture(params.tread),
       blending: THREE.MultiplyBlending,
       transparent: true,
       depthWrite: false,
@@ -107,17 +123,17 @@ export class WheelTracks {
     for (let i = 0; i < 2; i++) {
       const s = this.sides[i];
       const sign = i === 0 ? -1 : 1;
-      const cx = x + rightX * TRACK_HALF_GAUGE * sign;
-      const cz = z + rightZ * TRACK_HALF_GAUGE * sign;
+      const cx = x + rightX * this.halfGauge * sign;
+      const cz = z + rightZ * this.halfGauge * sign;
       if (s.hasLast) {
         const d = Math.hypot(cx - s.lastC.x, cz - s.lastC.y);
         if (d < STEP_M) continue;
         if (d > 3) s.hasLast = false; // moved without driving
       }
-      const lx = cx - rightX * TREAD_HALF_WIDTH;
-      const lz = cz - rightZ * TREAD_HALF_WIDTH;
-      const rx = cx + rightX * TREAD_HALF_WIDTH;
-      const rz = cz + rightZ * TREAD_HALF_WIDTH;
+      const lx = cx - rightX * this.treadHalfWidth;
+      const lz = cz - rightZ * this.treadHalfWidth;
+      const rx = cx + rightX * this.treadHalfWidth;
+      const rz = cz + rightZ * this.treadHalfWidth;
       const L = new THREE.Vector3(lx, this.field.heightAt(lx, lz) + LIFT, lz);
       const R = new THREE.Vector3(rx, this.field.heightAt(rx, rz) + LIFT, rz);
       if (s.hasLast) {
