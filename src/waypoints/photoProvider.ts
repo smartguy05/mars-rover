@@ -56,6 +56,8 @@ export interface PhotoPointing {
 export interface PhotoResult {
   photos: RawPhoto[];
   joined: boolean; // true if filtered to this exact waypoint position
+  /** Optional: why this stop has no photos (overrides the provider's `emptyNote`). */
+  emptyNote?: string;
 }
 
 /** A tab in the photo browser; `match` tests whether a photo belongs in it. */

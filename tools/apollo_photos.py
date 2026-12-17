@@ -227,6 +227,8 @@ def parse_pans(t: str) -> list[dict]:
     if start < 0:
         start = t.find('name="Pans"')
     end = t.find('NAME="Crew"', start)
+    if end < 0:
+        end = t.find('name="Crew"', start)  # Apollo 16's library writes it in lower case
     sec = t[start:end] if start >= 0 else ''
     pans = []
     # Split into entries at each "image" link to an assembled pan.
@@ -478,6 +480,12 @@ def people_in(cap: str, photographer: str | None) -> list[str]:
 def make_caption(f: dict, stop_label: str, pan: dict | None) -> str:
     if f['id'] in CAPTIONS:
         return CAPTIONS[f['id']]
+    # Optional: the mission's own caption rule (Apollo 16's sample-site captions); None
+    # leaves the frame to the generator below.
+    hook = getattr(M, 'caption', None)
+    text = hook(f, pan, BY_NUM) if hook else None
+    if text:
+        return text
     cap = f['caption']
     # "stereo companion to 20394", "Rightward of 20544", "Similar to 20542": the
     # other frame's caption says what is in the picture.
@@ -725,6 +733,10 @@ def stage_build() -> None:
         'tabs': [{'key': k, 'label': l} for k, l in TABS],
         'stops': out,
     }
+    # Optional (EMPTY_NOTES in the mission's tables): why a stop has no photos.
+    notes = {s: n for s, n in getattr(M, 'EMPTY_NOTES', {}).items() if not out.get(s)}
+    if notes:
+        doc['emptyNotes'] = notes
     (MISSION / 'data/photos.json').write_text(json.dumps(doc, ensure_ascii=False, separators=(',', ':')))
     write_manifest(frames, pans)
     n = sum(len(v) for v in out.values())

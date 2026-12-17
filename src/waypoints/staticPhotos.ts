@@ -12,12 +12,15 @@ import type { Waypoint } from './waypoints';
 // the tab it is listed under; an "All" tab (shown first) precedes the file's tabs. Fetched
 // once, when the mission starts (it is small), so the prompt can say whether a
 // stop has any. A missing file or a stop without an entry is not an error: the
-// browser just says there are no photos for it yet.
+// browser just says there are no photos for it yet (or gives the file's `emptyNotes`
+// entry for that stop, e.g. a stop where the crew took none).
 
 interface PhotosFile {
   source?: string;
   tabs?: { key: string; label: string }[];
   stops?: Record<string, RawPhoto[]>;
+  /** Optional, per stop: why it has no photos (shown instead of the default empty note). */
+  emptyNotes?: Record<string, string>;
 }
 
 const ALL: PhotoTab = { label: 'All', match: () => true };
@@ -60,7 +63,7 @@ export function createStaticPhotoProvider(url: string): PhotoProvider {
     },
     async photosFor(wp: Waypoint): Promise<PhotoResult> {
       const f = await load();
-      return { photos: f.stops?.[wp.rmc] ?? [], joined: true };
+      return { photos: f.stops?.[wp.rmc] ?? [], joined: true, emptyNote: f.emptyNotes?.[wp.rmc] };
     },
   };
 }

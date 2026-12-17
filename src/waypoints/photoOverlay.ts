@@ -127,7 +127,7 @@ export class PhotoOverlay {
     const { photos, joined } = result;
     if (photos.length === 0) {
       el.querySelector('.grid')!.innerHTML = `<div class="note">${escapeHtml(
-        this.provider.emptyNote ?? 'No raw images published for this sol.',
+        result.emptyNote ?? this.provider.emptyNote ?? 'No raw images published for this sol.',
       )}</div>`;
       return;
     }
