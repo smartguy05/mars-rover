@@ -1,0 +1,2149 @@
+{
+ "note": "Essentials of work/apollo15/pano_frames.json (written by tools/apollo_photos.py): each Apollo 15 station panorama: its frames on one magazine (first..last; `ranges` are the library's own sequences, two for some entries). HR scans: https://apollojournals.org/alsj/a15/<frame id>HR.jpg.",
+ "pans": [
+  {
+   "stop": "eva1_lm",
+   "title": "Black & White SEVA Pan",
+   "photographer": "David Scott",
+   "get": "106:53:45",
+   "journal": "a15.seva.html",
+   "magazine": 85,
+   "lens_mm": 60,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     85,
+     11353,
+     11382
+    ]
+   ],
+   "first": "AS15-85-11353",
+   "last": "AS15-85-11382",
+   "count": 30,
+   "rejected": [
+    "AS15-85-11353"
+   ]
+  },
+  {
+   "stop": "eva1_lm",
+   "title": "SEVA 500-mm Pan of Hill 305",
+   "photographer": null,
+   "get": "106:56:54",
+   "journal": "a15.seva.html",
+   "magazine": 84,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     84,
+     11239,
+     11241
+    ]
+   ],
+   "first": "AS15-84-11239",
+   "last": "AS15-84-11241",
+   "count": 3,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_lm",
+   "title": "SEVA 500-mm Portrait of Pluton Crater",
+   "photographer": null,
+   "get": "106:56:54",
+   "journal": "a15.seva.html",
+   "magazine": 84,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     84,
+     11242,
+     11243
+    ]
+   ],
+   "first": "AS15-84-11242",
+   "last": "AS15-84-11243",
+   "count": 2,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_lm",
+   "title": "SEVA 500-mm Portrait of Chain Crater",
+   "photographer": null,
+   "get": "106:56:54",
+   "journal": "a15.seva.html",
+   "magazine": 84,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     84,
+     11244,
+     11246
+    ]
+   ],
+   "first": "AS15-84-11244",
+   "last": "AS15-84-11246",
+   "count": 3,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_lm",
+   "title": "SEVA 500-mm Pan of a northern portion of Hill 305",
+   "photographer": null,
+   "get": "106:57:25",
+   "journal": "a15.seva.html",
+   "magazine": 84,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     84,
+     11247,
+     11249
+    ]
+   ],
+   "first": "AS15-84-11247",
+   "last": "AS15-84-11249",
+   "count": 3,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_lm",
+   "title": "SEVA 500-mm Pan of Silver Spur",
+   "photographer": null,
+   "get": "106:58:07",
+   "journal": "a15.seva.html",
+   "magazine": 84,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     84,
+     11250,
+     11253
+    ]
+   ],
+   "first": "AS15-84-11250",
+   "last": "AS15-84-11253",
+   "count": 4,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_lm",
+   "title": "SEVA Color Pan",
+   "photographer": "David Scott",
+   "get": "106:58:27",
+   "journal": "a15.seva.html",
+   "magazine": 87,
+   "lens_mm": 60,
+   "film": "colour",
+   "cabin_window": false,
+   "ranges": [
+    [
+     87,
+     11730,
+     11758
+    ]
+   ],
+   "first": "AS15-87-11730",
+   "last": "AS15-87-11758",
+   "count": 29,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_lm",
+   "title": "Dave's Post-SEVA Window Pan",
+   "photographer": "David Scott",
+   "get": "107:31:57",
+   "journal": "a15.postseva.html",
+   "magazine": 85,
+   "lens_mm": 60,
+   "film": "bw",
+   "cabin_window": true,
+   "ranges": [
+    [
+     85,
+     11383,
+     11393
+    ]
+   ],
+   "first": "AS15-85-11383",
+   "last": "AS15-85-11393",
+   "count": 11,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_lm",
+   "title": "Jim's Post-SEVA Window Pan",
+   "photographer": "James Irwin",
+   "get": "107:31:57",
+   "journal": "a15.postseva.html",
+   "magazine": 85,
+   "lens_mm": 60,
+   "film": "bw",
+   "cabin_window": true,
+   "ranges": [
+    [
+     85,
+     11394,
+     11397
+    ]
+   ],
+   "first": "AS15-85-11394",
+   "last": "AS15-85-11397",
+   "count": 4,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_stn1",
+   "title": "Station 1 Pan",
+   "photographer": "James Irwin",
+   "get": "122:14:35",
+   "journal": "a15.elbow.html",
+   "magazine": 85,
+   "lens_mm": 60,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     85,
+     11398,
+     11415
+    ]
+   ],
+   "first": "AS15-85-11398",
+   "last": "AS15-85-11415",
+   "count": 18,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_stn1",
+   "title": "Station 1 Pan: Stereo assembly from down-Sun clockwise to up-Sun",
+   "photographer": "James Irwin",
+   "get": "122:14:35",
+   "journal": "a15.elbow.html",
+   "magazine": 85,
+   "lens_mm": 60,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     85,
+     11398,
+     11407
+    ]
+   ],
+   "detail_of": "Station 1 Pan",
+   "first": "AS15-85-11398",
+   "last": "AS15-85-11407",
+   "count": 10,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_stn1",
+   "title": "Station 1 Pan: Two-frame down-Sun view",
+   "photographer": "James Irwin",
+   "get": "122:14:35",
+   "journal": "a15.elbow.html",
+   "magazine": 85,
+   "lens_mm": 60,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     85,
+     11398,
+     11399
+    ]
+   ],
+   "detail_of": "Station 1 Pan",
+   "first": "AS15-85-11398",
+   "last": "AS15-85-11399",
+   "count": 2,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_stn1",
+   "title": "Station 1 Pan: Four-frame northern view",
+   "photographer": null,
+   "get": "122:14:35",
+   "journal": "a15.elbow.html",
+   "magazine": 85,
+   "lens_mm": 60,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     85,
+     11400,
+     11404
+    ]
+   ],
+   "detail_of": "Station 1 Pan",
+   "first": "AS15-85-11400",
+   "last": "AS15-85-11404",
+   "count": 5,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_stn2",
+   "title": "First Station 2 Pan",
+   "photographer": "James Irwin",
+   "get": "122:38:47",
+   "journal": "a15.sta2.html",
+   "magazine": 85,
+   "lens_mm": 60,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     85,
+     11422,
+     11438
+    ]
+   ],
+   "first": "AS15-85-11422",
+   "last": "AS15-85-11438",
+   "count": 17,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_stn2",
+   "title": "Second Station 2 Pan",
+   "photographer": "James Irwin",
+   "get": "123:17:15",
+   "journal": "a15.sta2.html",
+   "magazine": 85,
+   "lens_mm": 60,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     85,
+     11446,
+     11465
+    ]
+   ],
+   "first": "AS15-85-11446",
+   "last": "AS15-85-11465",
+   "count": 20,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_stn2",
+   "title": "Station 2 500-mm Pan of Trophy Point, First Strip",
+   "photographer": "David Scott",
+   "get": "123:19:35",
+   "journal": "a15.sta2.html",
+   "magazine": 84,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     84,
+     11254,
+     11268
+    ]
+   ],
+   "first": "AS15-84-11254",
+   "last": "AS15-84-11268",
+   "count": 15,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_stn2",
+   "title": "Station 2 500-mm Pan of Trophy Point, Second Strip",
+   "photographer": null,
+   "get": "123:20:51",
+   "journal": "a15.sta2.html",
+   "magazine": 84,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     84,
+     11269,
+     11275
+    ]
+   ],
+   "first": "AS15-84-11269",
+   "last": "AS15-84-11275",
+   "count": 7,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_stn2",
+   "title": "Station 2 500-mm Pan of Trophy Point, Vertical Strip",
+   "photographer": null,
+   "get": "123:20:51",
+   "journal": "a15.sta2.html",
+   "magazine": 84,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     84,
+     11276,
+     11283
+    ]
+   ],
+   "first": "AS15-84-11276",
+   "last": "AS15-84-11283",
+   "count": 8,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_stn2",
+   "title": "Station 2 500-mm Shots of the Rille Bottom",
+   "photographer": null,
+   "get": "123:21:30",
+   "journal": "a15.sta2.html",
+   "magazine": 84,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     84,
+     11284,
+     11288
+    ]
+   ],
+   "first": "AS15-84-11284",
+   "last": "AS15-84-11288",
+   "count": 5,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_seatbelt",
+   "title": "Seatbelt Basalt Pan",
+   "photographer": "David Scott",
+   "get": "123:45:01",
+   "journal": "a15.trvlm1.html",
+   "magazine": 86,
+   "lens_mm": 60,
+   "film": "colour",
+   "cabin_window": false,
+   "ranges": [
+    [
+     86,
+     11583,
+     11587
+    ]
+   ],
+   "first": "AS15-86-11583",
+   "last": "AS15-86-11587",
+   "count": 5,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_lm",
+   "title": "EVA-1 Closeout",
+   "photographer": null,
+   "get": "125:45:12",
+   "journal": "a15.clsout1.html",
+   "magazine": 86,
+   "lens_mm": 60,
+   "film": "colour",
+   "cabin_window": false,
+   "ranges": [
+    [
+     86,
+     11600,
+     11602
+    ]
+   ],
+   "first": "AS15-86-11600",
+   "last": "AS15-86-11602",
+   "count": 3,
+   "rejected": []
+  },
+  {
+   "stop": "eva2_stn6",
+   "title": "Station 6 Jim's First Pan",
+   "photographer": "James Irwin",
+   "get": "143:55:26",
+   "journal": "a15.sta6abv.html",
+   "magazine": 85,
+   "lens_mm": 60,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     85,
+     11481,
+     11497
+    ]
+   ],
+   "first": "AS15-85-11481",
+   "last": "AS15-85-11497",
+   "count": 17,
+   "rejected": []
+  },
+  {
+   "stop": "eva2_stn6",
+   "title": "Station 6 Jim's Second Pan",
+   "photographer": "James Irwin",
+   "get": "144:14:17",
+   "journal": "a15.sta6abv.html",
+   "magazine": 85,
+   "lens_mm": 60,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     85,
+     11507,
+     11522
+    ]
+   ],
+   "first": "AS15-85-11507",
+   "last": "AS15-85-11522",
+   "count": 16,
+   "rejected": []
+  },
+  {
+   "stop": "eva2_stn6",
+   "title": "Station 6 500-mm Mt. Hadley Summit, First Series",
+   "photographer": null,
+   "get": "144:46:38",
+   "journal": "a15.sta6crtr.html",
+   "magazine": 84,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     84,
+     11292,
+     11301
+    ]
+   ],
+   "detail_of": "Station 6 500-mm Mt. Hadley Composite",
+   "first": "AS15-84-11292",
+   "last": "AS15-84-11301",
+   "count": 10,
+   "rejected": []
+  },
+  {
+   "stop": "eva2_stn6",
+   "title": "Station 6 500-mm Mt. Hadley Summit, Second Series",
+   "photographer": null,
+   "get": "144:47:51",
+   "journal": "a15.sta6crtr.html",
+   "magazine": 84,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     84,
+     11302,
+     11308
+    ]
+   ],
+   "detail_of": "Station 6 500-mm Mt. Hadley Composite",
+   "first": "AS15-84-11302",
+   "last": "AS15-84-11308",
+   "count": 7,
+   "rejected": []
+  },
+  {
+   "stop": "eva2_stn6",
+   "title": "Station 6 500-mm Vertical Sequence of Mt. Hadley",
+   "photographer": null,
+   "get": "144:47:51",
+   "journal": "a15.sta6crtr.html",
+   "magazine": 84,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     84,
+     11309,
+     11315
+    ]
+   ],
+   "detail_of": "Station 6 500-mm Mt. Hadley Composite",
+   "first": "AS15-84-11309",
+   "last": "AS15-84-11315",
+   "count": 7,
+   "rejected": [
+    "AS15-84-11309"
+   ]
+  },
+  {
+   "stop": "eva2_stn6",
+   "title": "Station 6 500-mm Vertical Sequence of Mt. Hadley",
+   "photographer": null,
+   "get": "144:47:51",
+   "journal": "a15.sta6crtr.html",
+   "magazine": 84,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     84,
+     11310,
+     11315
+    ]
+   ],
+   "detail_of": "Station 6 500-mm Vertical Sequence of Mt. Hadley",
+   "first": "AS15-84-11310",
+   "last": "AS15-84-11315",
+   "count": 6,
+   "rejected": []
+  },
+  {
+   "stop": "eva2_stn6",
+   "title": "Station 6 500-mm Leading Edge of 'Swann Mountain'",
+   "photographer": null,
+   "get": "144:50:48",
+   "journal": "a15.sta6crtr.html",
+   "magazine": 84,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     84,
+     11316,
+     11317
+    ]
+   ],
+   "detail_of": "Station 6 500-mm Mt. Hadley Composite",
+   "first": "AS15-84-11316",
+   "last": "AS15-84-11317",
+   "count": 2,
+   "rejected": []
+  },
+  {
+   "stop": "eva2_stn6",
+   "title": "Station 6 500-mm Left Flank of Mt. Hadley",
+   "photographer": null,
+   "get": "144:50:48",
+   "journal": "a15.sta6crtr.html",
+   "magazine": 84,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     84,
+     11318,
+     11322
+    ]
+   ],
+   "detail_of": "Station 6 500-mm Mt. Hadley Composite",
+   "first": "AS15-84-11318",
+   "last": "AS15-84-11322",
+   "count": 5,
+   "rejected": []
+  },
+  {
+   "stop": "eva2_stn6",
+   "title": "Station 6 500-mm Mt. Hadley Composite",
+   "photographer": null,
+   "get": "144:50:48",
+   "journal": "a15.sta6crtr.html",
+   "magazine": 84,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     84,
+     11292,
+     11322
+    ]
+   ],
+   "detail_of": "High Resolution Mt. Hadley Composite",
+   "first": "AS15-84-11292",
+   "last": "AS15-84-11322",
+   "count": 31,
+   "rejected": [
+    "AS15-84-11309"
+   ]
+  },
+  {
+   "stop": "eva2_stn6",
+   "title": "High Resolution Mt. Hadley Composite",
+   "photographer": null,
+   "get": "144:50:48",
+   "journal": "a15.sta6crtr.html",
+   "magazine": 84,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     84,
+     11292,
+     11330
+    ]
+   ],
+   "first": "AS15-84-11292",
+   "last": "AS15-84-11330",
+   "count": 39,
+   "rejected": [
+    "AS15-84-11309"
+   ]
+  },
+  {
+   "stop": "eva2_stn6",
+   "title": "Station 6 500-mm LM and Pluton Crater",
+   "photographer": null,
+   "get": "144:50:48",
+   "journal": "a15.sta6crtr.html",
+   "magazine": 84,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     84,
+     11324,
+     11325
+    ]
+   ],
+   "detail_of": "High Resolution Mt. Hadley Composite",
+   "first": "AS15-84-11324",
+   "last": "AS15-84-11325",
+   "count": 2,
+   "rejected": []
+  },
+  {
+   "stop": "eva2_stn6",
+   "title": "Station 6 500-mm Lineations on the side of Mt. Hadley",
+   "photographer": null,
+   "get": "144:50:48",
+   "journal": "a15.sta6crtr.html",
+   "magazine": 84,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     84,
+     11326,
+     11327
+    ]
+   ],
+   "detail_of": "High Resolution Mt. Hadley Composite",
+   "first": "AS15-84-11326",
+   "last": "AS15-84-11327",
+   "count": 2,
+   "rejected": []
+  },
+  {
+   "stop": "eva2_stn6",
+   "title": "Station 6 500-mm Lower Portions of the Left Flank of Mt. Hadley",
+   "photographer": null,
+   "get": "144:50:48",
+   "journal": "a15.sta6crtr.html",
+   "magazine": 84,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     84,
+     11328,
+     11330
+    ]
+   ],
+   "detail_of": "High Resolution Mt. Hadley Composite",
+   "first": "AS15-84-11328",
+   "last": "AS15-84-11330",
+   "count": 3,
+   "rejected": []
+  },
+  {
+   "stop": "eva2_stn6",
+   "title": "Station 6 500-mm Hill 305",
+   "photographer": null,
+   "get": "144:50:48",
+   "journal": "a15.sta6crtr.html",
+   "magazine": 84,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     84,
+     11331,
+     11332
+    ]
+   ],
+   "first": "AS15-84-11331",
+   "last": "AS15-84-11332",
+   "count": 2,
+   "rejected": []
+  },
+  {
+   "stop": "eva2_stn6",
+   "title": "Station 6 500-mm Hadley Rille",
+   "photographer": null,
+   "get": "144:50:48",
+   "journal": "a15.sta6crtr.html",
+   "magazine": 84,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     84,
+     11333,
+     11335
+    ]
+   ],
+   "first": "AS15-84-11333",
+   "last": "AS15-84-11335",
+   "count": 3,
+   "rejected": []
+  },
+  {
+   "stop": "eva2_stn6",
+   "title": "Station 6 500-mm Hadley Delta Summit Outcrops",
+   "photographer": null,
+   "get": "144:50:48",
+   "journal": "a15.sta6crtr.html",
+   "magazine": 84,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     84,
+     11336,
+     11346
+    ]
+   ],
+   "first": "AS15-84-11336",
+   "last": "AS15-84-11346",
+   "count": 11,
+   "rejected": []
+  },
+  {
+   "stop": "eva2_stn6",
+   "title": "Station 6 500-mm View to the East",
+   "photographer": null,
+   "get": "144:50:48",
+   "journal": "a15.sta6crtr.html",
+   "magazine": 84,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     84,
+     11347,
+     11349
+    ]
+   ],
+   "first": "AS15-84-11347",
+   "last": "AS15-84-11349",
+   "count": 3,
+   "rejected": []
+  },
+  {
+   "stop": "eva2_stn6a",
+   "title": "Station 6a Pan",
+   "photographer": "James Irwin",
+   "get": "145:07:26",
+   "journal": "a15.sta6a.html",
+   "magazine": 90,
+   "lens_mm": 60,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     90,
+     12179,
+     12193
+    ],
+    [
+     90,
+     12194,
+     12198
+    ]
+   ],
+   "first": "AS15-90-12179",
+   "last": "AS15-90-12198",
+   "count": 20,
+   "rejected": [
+    "AS15-90-12196"
+   ]
+  },
+  {
+   "stop": "eva2_stn7",
+   "title": "Station 7 Pan",
+   "photographer": "James Irwin",
+   "get": "145:28:12",
+   "journal": "a15.spur.html",
+   "magazine": 90,
+   "lens_mm": 60,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     90,
+     12201,
+     12222
+    ]
+   ],
+   "first": "AS15-90-12201",
+   "last": "AS15-90-12222",
+   "count": 22,
+   "rejected": []
+  },
+  {
+   "stop": "eva2_stn7",
+   "title": "Eastern Horizon from Station 7",
+   "photographer": null,
+   "get": "145:28:12",
+   "journal": "a15.spur.html",
+   "magazine": 90,
+   "lens_mm": 60,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     90,
+     12208,
+     12212
+    ]
+   ],
+   "detail_of": "Station 7 Pan",
+   "first": "AS15-90-12208",
+   "last": "AS15-90-12212",
+   "count": 5,
+   "rejected": []
+  },
+  {
+   "stop": "eva2_stn4",
+   "title": "Station 4 Pan",
+   "photographer": "James Irwin",
+   "get": "146:30:33",
+   "journal": "a15.trvsta4.html",
+   "magazine": 90,
+   "lens_mm": 60,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     90,
+     12237,
+     12248
+    ]
+   ],
+   "first": "AS15-90-12237",
+   "last": "AS15-90-12248",
+   "count": 12,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_lm",
+   "title": "12 O'Clock LM Pan at the end of EVA-2",
+   "photographer": "James Irwin",
+   "get": "147:27:12",
+   "journal": "a15.heatflow2.html",
+   "magazine": 87,
+   "lens_mm": 60,
+   "film": "colour",
+   "cabin_window": false,
+   "ranges": [
+    [
+     87,
+     11785,
+     11804
+    ]
+   ],
+   "first": "AS15-87-11785",
+   "last": "AS15-87-11804",
+   "count": 20,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_lm",
+   "title": "4 O'Clock LM Pan at the end of EVA-2",
+   "photographer": "James Irwin",
+   "get": "147:27:12",
+   "journal": "a15.heatflow2.html",
+   "magazine": 87,
+   "lens_mm": 60,
+   "film": "colour",
+   "cabin_window": false,
+   "ranges": [
+    [
+     87,
+     11805,
+     11821
+    ]
+   ],
+   "first": "AS15-87-11805",
+   "last": "AS15-87-11821",
+   "count": 17,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_lm",
+   "title": "B&W of LM from the Northeast",
+   "photographer": null,
+   "get": "147:27:12",
+   "journal": "a15.heatflow2.html",
+   "magazine": 87,
+   "lens_mm": 60,
+   "film": "colour",
+   "cabin_window": false,
+   "ranges": [
+    [
+     87,
+     11816,
+     11820
+    ]
+   ],
+   "detail_of": "4 O'Clock LM Pan at the end of EVA-2",
+   "first": "AS15-87-11816",
+   "last": "AS15-87-11820",
+   "count": 5,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_lm",
+   "title": "8 O'Clock LM Pan at the end of EVA-2",
+   "photographer": "James Irwin",
+   "get": "147:27:12",
+   "journal": "a15.heatflow2.html",
+   "magazine": 87,
+   "lens_mm": 60,
+   "film": "colour",
+   "cabin_window": false,
+   "ranges": [
+    [
+     87,
+     11822,
+     11840
+    ]
+   ],
+   "first": "AS15-87-11822",
+   "last": "AS15-87-11840",
+   "count": 19,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_alsep",
+   "title": "Jim's ALSEP Pan at the end of EVA-2",
+   "photographer": "James Irwin",
+   "get": "147:38:40",
+   "journal": "a15.heatflow2.html",
+   "magazine": 87,
+   "lens_mm": 60,
+   "film": "colour",
+   "cabin_window": false,
+   "ranges": [
+    [
+     87,
+     11843,
+     11858
+    ]
+   ],
+   "first": "AS15-87-11843",
+   "last": "AS15-87-11858",
+   "count": 16,
+   "rejected": []
+  },
+  {
+   "stop": "eva2_stn8",
+   "title": "Dave's Station 8 Pan",
+   "photographer": "David Scott",
+   "get": "148:02:20",
+   "journal": "a15.sta8.html",
+   "magazine": 92,
+   "lens_mm": 60,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     92,
+     12420,
+     12438
+    ]
+   ],
+   "first": "AS15-92-12420",
+   "last": "AS15-92-12438",
+   "count": 19,
+   "rejected": []
+  },
+  {
+   "stop": "eva2_stn8",
+   "title": "EVA-3 ALSEP Pan No. 1",
+   "photographer": "James Irwin",
+   "get": "164:23:13",
+   "journal": "a15.coreextract.html",
+   "magazine": 88,
+   "lens_mm": 60,
+   "film": "colour",
+   "cabin_window": false,
+   "ranges": [
+    [
+     88,
+     11878,
+     11881
+    ]
+   ],
+   "first": "AS15-88-11878",
+   "last": "AS15-88-11881",
+   "count": 4,
+   "rejected": []
+  },
+  {
+   "stop": "eva2_stn8",
+   "title": "EVA-3 ALSEP Pan #2",
+   "photographer": "James Irwin",
+   "get": "164:26:56",
+   "journal": "a15.coreextract.html",
+   "magazine": 82,
+   "lens_mm": 60,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     82,
+     11047,
+     11064
+    ]
+   ],
+   "first": "AS15-82-11047",
+   "last": "AS15-82-11064",
+   "count": 18,
+   "rejected": []
+  },
+  {
+   "stop": "eva3_stn9",
+   "title": "Station 9 Pan",
+   "photographer": "David Scott",
+   "get": "165:05:09",
+   "journal": "a15.sta9.html",
+   "magazine": 82,
+   "lens_mm": 60,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     82,
+     11066,
+     11092
+    ]
+   ],
+   "first": "AS15-82-11066",
+   "last": "AS15-82-11092",
+   "count": 27,
+   "rejected": []
+  },
+  {
+   "stop": "eva3_stn9a",
+   "title": "Station 9a Pan",
+   "photographer": "James Irwin",
+   "get": "165:21:14",
+   "journal": "a15.rille.html",
+   "magazine": 82,
+   "lens_mm": 60,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     82,
+     11110,
+     11127
+    ],
+    [
+     82,
+     11120,
+     11126
+    ],
+    [
+     82,
+     11110,
+     11116
+    ]
+   ],
+   "first": "AS15-82-11110",
+   "last": "AS15-82-11127",
+   "count": 18,
+   "rejected": []
+  },
+  {
+   "stop": "eva3_stn9a",
+   "title": "Station 9a 500-mm Horizontal Strip along West Wall Outcrops",
+   "photographer": null,
+   "get": "165:26:44",
+   "journal": "a15.rille.html",
+   "magazine": 89,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     89,
+     12015,
+     12027
+    ]
+   ],
+   "detail_of": "Station 9a 500-mm West Wall Outcrops, Combined",
+   "first": "AS15-89-12015",
+   "last": "AS15-89-12027",
+   "count": 13,
+   "rejected": [
+    "AS15-89-12015"
+   ]
+  },
+  {
+   "stop": "eva3_stn9a",
+   "title": "Station 9a 500-mm Talus Slope below West Wall Outcrops",
+   "photographer": null,
+   "get": "165:27:24",
+   "journal": "a15.rille.html",
+   "magazine": 89,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     89,
+     12028,
+     12044
+    ]
+   ],
+   "detail_of": "Station 9a 500-mm West Wall Outcrops, Combined",
+   "first": "AS15-89-12028",
+   "last": "AS15-89-12044",
+   "count": 17,
+   "rejected": []
+  },
+  {
+   "stop": "eva3_stn9a",
+   "title": "Station 9a 500-mm West Wall Outcrops, Combined",
+   "photographer": null,
+   "get": "165:26:44",
+   "journal": "a15.rille.html",
+   "magazine": 89,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     89,
+     12015,
+     12044
+    ]
+   ],
+   "first": "AS15-89-12015",
+   "last": "AS15-89-12044",
+   "count": 30,
+   "rejected": [
+    "AS15-89-12015"
+   ]
+  },
+  {
+   "stop": "eva3_stn9a",
+   "title": "Station 9a 500-mm West Wall Outcrops, First Vertical Strip",
+   "photographer": null,
+   "get": "165:28:46",
+   "journal": "a15.rille.html",
+   "magazine": 89,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     89,
+     12045,
+     12048
+    ]
+   ],
+   "first": "AS15-89-12045",
+   "last": "AS15-89-12048",
+   "count": 4,
+   "rejected": []
+  },
+  {
+   "stop": "eva3_stn9a",
+   "title": "Station 9a 500-mm West Wall Outcrops, Second Vertical Strip",
+   "photographer": null,
+   "get": "165:28:46",
+   "journal": "a15.rille.html",
+   "magazine": 89,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     89,
+     12049,
+     12052
+    ]
+   ],
+   "first": "AS15-89-12049",
+   "last": "AS15-89-12052",
+   "count": 4,
+   "rejected": []
+  },
+  {
+   "stop": "eva3_stn9a",
+   "title": "Station 9a 500-mm West Wall Outcrops, Third Vertical Strip",
+   "photographer": null,
+   "get": "165:28:46",
+   "journal": "a15.rille.html",
+   "magazine": 89,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     89,
+     12053,
+     12056
+    ]
+   ],
+   "first": "AS15-89-12053",
+   "last": "AS15-89-12056",
+   "count": 4,
+   "rejected": []
+  },
+  {
+   "stop": "eva3_stn9a",
+   "title": "Station 9a 500-mm West Wall Crater",
+   "photographer": null,
+   "get": "165:29:16",
+   "journal": "a15.rille.html",
+   "magazine": 89,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     89,
+     12057,
+     12062
+    ]
+   ],
+   "detail_of": "Station 9a 500-mm, Debris-Filled Crater Composite",
+   "first": "AS15-89-12057",
+   "last": "AS15-89-12062",
+   "count": 6,
+   "rejected": []
+  },
+  {
+   "stop": "eva3_stn9a",
+   "title": "Station 9a 500-mm Mare Surface west of Hadley Rille",
+   "photographer": null,
+   "get": "165:29:51",
+   "journal": "a15.rille.html",
+   "magazine": 89,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     89,
+     12063,
+     12068
+    ]
+   ],
+   "detail_of": "Station 9a 500-mm, Debris-Filled Crater Composite",
+   "first": "AS15-89-12063",
+   "last": "AS15-89-12068",
+   "count": 6,
+   "rejected": []
+  },
+  {
+   "stop": "eva3_stn9a",
+   "title": "Station 9a 500-mm Vertical Sequence of Debris-Filled Crater",
+   "photographer": null,
+   "get": "165:29:51",
+   "journal": "a15.rille.html",
+   "magazine": 89,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     89,
+     12069,
+     12073
+    ]
+   ],
+   "detail_of": "Station 9a 500-mm, Debris-Filled Crater Composite",
+   "first": "AS15-89-12069",
+   "last": "AS15-89-12073",
+   "count": 5,
+   "rejected": []
+  },
+  {
+   "stop": "eva3_stn9a",
+   "title": "Station 9a 500-mm, West Wall Boulders",
+   "photographer": null,
+   "get": "165:31:38",
+   "journal": "a15.rille.html",
+   "magazine": 89,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     89,
+     12075,
+     12078
+    ]
+   ],
+   "first": "AS15-89-12075",
+   "last": "AS15-89-12078",
+   "count": 4,
+   "rejected": []
+  },
+  {
+   "stop": "eva3_stn9a",
+   "title": "Station 9a 500-mm, Debris-Filled Crater to Trophy Point",
+   "photographer": null,
+   "get": "165:31:38",
+   "journal": "a15.rille.html",
+   "magazine": 89,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     89,
+     12079,
+     12082
+    ]
+   ],
+   "first": "AS15-89-12079",
+   "last": "AS15-89-12082",
+   "count": 4,
+   "rejected": []
+  },
+  {
+   "stop": "eva3_stn9a",
+   "title": "Station 9a 500-mm, Debris-Filled Crater and Slope Below",
+   "photographer": null,
+   "get": "165:31:38",
+   "journal": "a15.rille.html",
+   "magazine": 89,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     89,
+     12083,
+     12086
+    ]
+   ],
+   "detail_of": "Station 9a 500-mm, Debris-Filled Crater Composite",
+   "first": "AS15-89-12083",
+   "last": "AS15-89-12086",
+   "count": 4,
+   "rejected": []
+  },
+  {
+   "stop": "eva3_stn9a",
+   "title": "Station 9a 500-mm, Debris-Filled Crater Composite",
+   "photographer": null,
+   "get": "165:31:38",
+   "journal": "a15.rille.html",
+   "magazine": 89,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     89,
+     12057,
+     12073
+    ],
+    [
+     89,
+     12083,
+     12086
+    ]
+   ],
+   "first": "AS15-89-12057",
+   "last": "AS15-89-12086",
+   "count": 21,
+   "rejected": []
+  },
+  {
+   "stop": "eva3_stn9a",
+   "title": "Station 9a East Wall of Hadley Rille",
+   "photographer": null,
+   "get": "165:35:02",
+   "journal": "a15.rille.html",
+   "magazine": 89,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     89,
+     12087,
+     12094
+    ]
+   ],
+   "first": "AS15-89-12087",
+   "last": "AS15-89-12094",
+   "count": 8,
+   "rejected": []
+  },
+  {
+   "stop": "eva3_stn10",
+   "title": "Station 10 Jim's Pan",
+   "photographer": "James Irwin",
+   "get": "166:18:56",
+   "journal": "a15.sta10.html",
+   "magazine": 82,
+   "lens_mm": 60,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     82,
+     11165,
+     11184
+    ]
+   ],
+   "first": "AS15-82-11165",
+   "last": "AS15-82-11184",
+   "count": 20,
+   "rejected": []
+  },
+  {
+   "stop": "eva3_stn10",
+   "title": "View to the South Along the Rille",
+   "photographer": null,
+   "get": "166:18:56",
+   "journal": "a15.sta10.html",
+   "magazine": 82,
+   "lens_mm": 60,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     82,
+     11174,
+     11180
+    ]
+   ],
+   "detail_of": "Station 10 Jim's Pan",
+   "first": "AS15-82-11174",
+   "last": "AS15-82-11180",
+   "count": 7,
+   "rejected": []
+  },
+  {
+   "stop": "eva3_stn10",
+   "title": "Dave Station 10 500-mm Top of the West Wall Outcrops",
+   "photographer": null,
+   "get": "166:20:51",
+   "journal": "a15.sta10.html",
+   "magazine": 89,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     89,
+     12097,
+     12116
+    ]
+   ],
+   "detail_of": "Station 10 500-mm West Wall Outcrops Composite",
+   "first": "AS15-89-12097",
+   "last": "AS15-89-12116",
+   "count": 20,
+   "rejected": []
+  },
+  {
+   "stop": "eva3_stn10",
+   "title": "Dave Station 10 500-mm West Wall Continuation",
+   "photographer": null,
+   "get": "166:20:51",
+   "journal": "a15.sta10.html",
+   "magazine": 89,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     89,
+     12117,
+     12121
+    ]
+   ],
+   "first": "AS15-89-12117",
+   "last": "AS15-89-12121",
+   "count": 5,
+   "rejected": []
+  },
+  {
+   "stop": "eva3_stn10",
+   "title": "Station 10 500-mm Sequence of the West Wall Crater",
+   "photographer": null,
+   "get": "166:20:51",
+   "journal": "a15.sta10.html",
+   "magazine": 89,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     89,
+     12122,
+     12126
+    ]
+   ],
+   "detail_of": "Station 10 500-mm West Wall Crater, Composite of Horizontal Strips",
+   "first": "AS15-89-12122",
+   "last": "AS15-89-12126",
+   "count": 5,
+   "rejected": []
+  },
+  {
+   "stop": "eva3_stn10",
+   "title": "Station 10 500-mm Sequence of the Mare Surface beyond the West Wall Crater",
+   "photographer": null,
+   "get": "166:20:51",
+   "journal": "a15.sta10.html",
+   "magazine": 89,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     89,
+     12127,
+     12131
+    ]
+   ],
+   "detail_of": "Station 10 500-mm West Wall Crater, Composite of Horizontal Strips",
+   "first": "AS15-89-12127",
+   "last": "AS15-89-12131",
+   "count": 5,
+   "rejected": []
+  },
+  {
+   "stop": "eva3_stn10",
+   "title": "Station 10 500-mm Sequence below the West Wall Crater",
+   "photographer": null,
+   "get": "166:20:51",
+   "journal": "a15.sta10.html",
+   "magazine": 89,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     89,
+     12132,
+     12136
+    ]
+   ],
+   "detail_of": "Station 10 500-mm West Wall Crater, Composite of Horizontal Strips",
+   "first": "AS15-89-12132",
+   "last": "AS15-89-12136",
+   "count": 4,
+   "rejected": []
+  },
+  {
+   "stop": "eva3_stn10",
+   "title": "Station 10 500-mm West Wall Crater, Composite of Horizontal Strips",
+   "photographer": null,
+   "get": "166:20:51",
+   "journal": "a15.sta10.html",
+   "magazine": 89,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     89,
+     12122,
+     12136
+    ]
+   ],
+   "detail_of": "Station 10 500-mm West Wall Crater Composite",
+   "first": "AS15-89-12122",
+   "last": "AS15-89-12136",
+   "count": 14,
+   "rejected": []
+  },
+  {
+   "stop": "eva3_stn10",
+   "title": "Station 10 500-mm Vertical Strip Through the West Wall Crater",
+   "photographer": null,
+   "get": "166:20:51",
+   "journal": "a15.sta10.html",
+   "magazine": 89,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     89,
+     12137,
+     12142
+    ]
+   ],
+   "detail_of": "Station 10 500-mm West Wall Crater Composite",
+   "first": "AS15-89-12137",
+   "last": "AS15-89-12142",
+   "count": 6,
+   "rejected": []
+  },
+  {
+   "stop": "eva3_stn10",
+   "title": "Station 10 500-mm Top of the Talus Slope",
+   "photographer": null,
+   "get": "166:20:51",
+   "journal": "a15.sta10.html",
+   "magazine": 89,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     89,
+     12143,
+     12144
+    ]
+   ],
+   "detail_of": "Station 10 500-mm West Wall Crater Composite",
+   "first": "AS15-89-12143",
+   "last": "AS15-89-12144",
+   "count": 2,
+   "rejected": []
+  },
+  {
+   "stop": "eva3_stn10",
+   "title": "Station 10 500-mm Trophy Point",
+   "photographer": null,
+   "get": "166:20:51",
+   "journal": "a15.sta10.html",
+   "magazine": 89,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     89,
+     12145,
+     12148
+    ]
+   ],
+   "detail_of": "Station 10 500-mm West Wall Crater Composite",
+   "first": "AS15-89-12145",
+   "last": "AS15-89-12148",
+   "count": 4,
+   "rejected": []
+  },
+  {
+   "stop": "eva3_stn10",
+   "title": "Station 10 500-mm West Wall Crater Composite",
+   "photographer": null,
+   "get": "166:20:51",
+   "journal": "a15.sta10.html",
+   "magazine": 89,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     89,
+     12122,
+     12148
+    ]
+   ],
+   "first": "AS15-89-12122",
+   "last": "AS15-89-12148",
+   "count": 26,
+   "rejected": []
+  },
+  {
+   "stop": "eva3_stn10",
+   "title": "Station 10 500-mm Vertical Sequence of West Wall",
+   "photographer": null,
+   "get": "166:20:51",
+   "journal": "a15.sta10.html",
+   "magazine": 89,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     89,
+     12152,
+     12156
+    ]
+   ],
+   "detail_of": "Station 10 500-mm West Wall Outcrops Composite",
+   "first": "AS15-89-12152",
+   "last": "AS15-89-12156",
+   "count": 5,
+   "rejected": []
+  },
+  {
+   "stop": "eva3_stn10",
+   "title": "Station 10 500-mm Additional Vertical Sequence of West Wall",
+   "photographer": null,
+   "get": "166:20:51",
+   "journal": "a15.sta10.html",
+   "magazine": 89,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     89,
+     12157,
+     12159
+    ]
+   ],
+   "detail_of": "Station 10 500-mm West Wall Outcrops Composite",
+   "first": "AS15-89-12157",
+   "last": "AS15-89-12159",
+   "count": 3,
+   "rejected": []
+  },
+  {
+   "stop": "eva3_stn10",
+   "title": "Station 10 500-mm West Wall Outcrops Composite",
+   "photographer": null,
+   "get": "166:20:51",
+   "journal": "a15.sta10.html",
+   "magazine": 89,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     89,
+     12097,
+     12116
+    ],
+    [
+     89,
+     12151,
+     12159
+    ]
+   ],
+   "first": "AS15-89-12097",
+   "last": "AS15-89-12159",
+   "count": 29,
+   "rejected": []
+  },
+  {
+   "stop": "eva3_stn10",
+   "title": "Station 10 500-mm Slope into Hadley Rille from the East Rim",
+   "photographer": null,
+   "get": "166:20:51",
+   "journal": "a15.sta10.html",
+   "magazine": 89,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     89,
+     12160,
+     12162
+    ]
+   ],
+   "first": "AS15-89-12160",
+   "last": "AS15-89-12162",
+   "count": 3,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_lm",
+   "title": "EVA-3 Closeout, 500mm, Big Rock Mountain and foreground hill in the Swann Range",
+   "photographer": null,
+   "get": "167:10:16",
+   "journal": "a15.clsout3.html",
+   "magazine": 89,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     89,
+     12165,
+     12171
+    ]
+   ],
+   "first": "AS15-89-12165",
+   "last": "AS15-89-12171",
+   "count": 7,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_lm",
+   "title": "EVA-3 Closeout, 500-mm, Mt Hadley Delta Summit",
+   "photographer": null,
+   "get": "167:10:16",
+   "journal": "a15.clsout3.html",
+   "magazine": 89,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     89,
+     12173,
+     12174
+    ]
+   ],
+   "detail_of": "EVA-3 Closeout, 500-mm, Left flank of 'leading edge' hill",
+   "first": "AS15-89-12173",
+   "last": "AS15-89-12174",
+   "count": 2,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_lm",
+   "title": "EVA-3 Closeout, 500-mm, Left flank of 'leading edge' hill",
+   "photographer": null,
+   "get": "167:10:16",
+   "journal": "a15.clsout3.html",
+   "magazine": 89,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     89,
+     12172,
+     12177
+    ]
+   ],
+   "first": "AS15-89-12172",
+   "last": "AS15-89-12177",
+   "count": 6,
+   "rejected": []
+  },
+  {
+   "stop": "eva3_vip",
+   "title": "VIP Site Pan",
+   "photographer": "David Scott",
+   "get": "167:48:59",
+   "journal": "a15.clsout3.html",
+   "magazine": 88,
+   "lens_mm": 60,
+   "film": "colour",
+   "cabin_window": false,
+   "ranges": [
+    [
+     88,
+     11895,
+     11925
+    ]
+   ],
+   "first": "AS15-88-11895",
+   "last": "AS15-88-11925",
+   "count": 31,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_lm",
+   "title": "Post-EVA-3 CDR Window Pan",
+   "photographer": null,
+   "get": "169:37:47",
+   "journal": "a15.eva3post.html",
+   "magazine": 88,
+   "lens_mm": 60,
+   "film": "colour",
+   "cabin_window": true,
+   "ranges": [
+    [
+     88,
+     11931,
+     11946
+    ]
+   ],
+   "detail_of": "Post-EVA-3 Composite Window Pan",
+   "first": "AS15-88-11931",
+   "last": "AS15-88-11946",
+   "count": 16,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_lm",
+   "title": "Post-EVA-3 LMP Window Pan",
+   "photographer": null,
+   "get": "169:37:47",
+   "journal": "a15.eva3post.html",
+   "magazine": 88,
+   "lens_mm": 60,
+   "film": "colour",
+   "cabin_window": true,
+   "ranges": [
+    [
+     88,
+     11947,
+     11954
+    ]
+   ],
+   "detail_of": "Post-EVA-3 Composite Window Pan",
+   "first": "AS15-88-11947",
+   "last": "AS15-88-11954",
+   "count": 8,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_lm",
+   "title": "Post-EVA-3 Composite Window Pan",
+   "photographer": null,
+   "get": "169:37:47",
+   "journal": "a15.eva3post.html",
+   "magazine": 88,
+   "lens_mm": 60,
+   "film": "colour",
+   "cabin_window": true,
+   "ranges": [
+    [
+     88,
+     11931,
+     11954
+    ]
+   ],
+   "first": "AS15-88-11931",
+   "last": "AS15-88-11954",
+   "count": 24,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_lm",
+   "title": "First Post-EVA-3 500-mm Pan of the North Complex)",
+   "photographer": null,
+   "get": "169:37:47",
+   "journal": "a15.eva3post.html",
+   "magazine": 82,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     82,
+     11204,
+     11217
+    ]
+   ],
+   "first": "AS15-82-11204",
+   "last": "AS15-82-11217",
+   "count": 14,
+   "rejected": [
+    "AS15-82-11216"
+   ]
+  },
+  {
+   "stop": "eva1_lm",
+   "title": "Second Post-EVA-3 500-mm Pan of the North Complex",
+   "photographer": null,
+   "get": "169:37:47",
+   "journal": "a15.eva3post.html",
+   "magazine": 90,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     90,
+     12249,
+     12256
+    ]
+   ],
+   "first": "AS15-90-12249",
+   "last": "AS15-90-12256",
+   "count": 8,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_lm",
+   "title": "Post-EVA-3 500-mm",
+   "photographer": null,
+   "get": "169:37:47",
+   "journal": "a15.eva3post.html",
+   "magazine": 90,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     90,
+     12257,
+     12258
+    ]
+   ],
+   "first": "AS15-90-12257",
+   "last": "AS15-90-12258",
+   "count": 2,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_lm",
+   "title": "Post-EVA-3 500-mm Hill 305",
+   "photographer": null,
+   "get": "169:37:47",
+   "journal": "a15.eva3post.html",
+   "magazine": 90,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     90,
+     12259,
+     12261
+    ]
+   ],
+   "first": "AS15-90-12259",
+   "last": "AS15-90-12261",
+   "count": 3,
+   "rejected": []
+  },
+  {
+   "stop": "eva1_lm",
+   "title": "Post-EVA-3 500-mm Mt. Hadley Delta",
+   "photographer": null,
+   "get": "169:37:47",
+   "journal": "a15.eva3post.html",
+   "magazine": 90,
+   "lens_mm": 500,
+   "film": "bw",
+   "cabin_window": false,
+   "ranges": [
+    [
+     90,
+     12262,
+     12265
+    ]
+   ],
+   "first": "AS15-90-12262",
+   "last": "AS15-90-12265",
+   "count": 4,
+   "rejected": []
+  }
+ ]
+}

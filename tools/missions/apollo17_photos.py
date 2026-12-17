@@ -157,6 +157,7 @@ PLACES = [
     (r'\bLara\b', 'Lara'), (r'\bVictory\b', 'Victory'), (r'\bPoppie\b', 'Poppie'), (r'\bHole-in-the-Wall\b', 'Hole-in-the-Wall'),
     (r'\bTurning Point Rock\b', 'Turning Point Rock'),
 ]
+KINDS_EXTRA: list[tuple[str, str]] = []  # (pattern, kind) tried before the tool's KINDS
 CASE_SENSITIVE = {'the rover', 'the LM', 'the RTG', 'LEAM', 'LACE', 'Earth', 'the gravimeter'}
 
 # Hand-written captions for frames whose generated caption would miss the point.

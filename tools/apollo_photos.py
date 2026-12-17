@@ -1,39 +1,60 @@
 #!/usr/bin/env python3
-"""Apollo 17 stop photographs from the Apollo Lunar Surface Journal's image library.
+"""An Apollo mission's stop photographs from the Apollo Lunar Surface Journal's image library.
 
-Builds public/missions/apollo17/data/photos.json (read by src/waypoints/staticPhotos.ts)
-and self-hosted downsized copies under public/missions/apollo17/photos/, plus a manifest
-of every station panorama's frames (work/apollo17/pano_frames.json, essentials copied to
-tools/apollo17_pano_frames.json) for the panorama stitcher. Run with `python3 -I`.
+Usage: python3 -I tools/apollo_photos.py [<mission>] [catalog|fetch|build|all|plan|timeline]
+(no mission: apollo17). The mission's tables are tools/missions/<mission>_photos.py.
 
-Source: https://apollojournals.org/alsj/a17/images17.html ("Mission Images by Magazine
-Number"). Every frame entry there reads
+Builds public/missions/<mission>/data/photos.json (read by src/waypoints/staticPhotos.ts)
+and self-hosted downsized copies under public/missions/<mission>/photos/, plus a manifest
+of every station panorama's frames (work/<mission>/pano_frames.json, essentials copied to
+tools/<mission>_pano_frames.json) for the panorama stitcher.
+
+Source: the library page ("Mission Images by Magazine Number", e.g.
+https://apollojournals.org/alsj/a17/images17.html), fetched once into work/alsj/lib/.
+Every frame entry there reads
 
     AS17-137-20990 (OF300) ( <a name="20990"> <a href="…jpg">…</a> or <a href="…HR.jpg">…</a> )
     <blockquote><a href="a17.sta4.html#1453220">145:32:20</a> caption…</blockquote>
 
-so each frame has a magazine, a frame number, a low- and a high-resolution scan, a
-caption and usually a link into the journal at the ground elapsed time (GET) it was
-taken. The Hasselblad magazines used on the surface are 133–147 (139 and 144 are the
-500 mm lens). A frame without a time takes the time of its nearest timed neighbours on
-the same magazine (frames on one magazine were exposed in order).
+(Apollo 15's writes the anchor and the first link as one tag) so each frame has a
+magazine, a frame number, a low- and a high-resolution scan, a caption and usually a
+link into the journal at the ground elapsed time (GET) it was taken. Frames on one
+magazine were exposed in order: times that run backwards are library typos (the longest
+non-decreasing run is kept), and an untimed frame takes its timed neighbours' stop when
+both are at the same one.
 
-Stops: each stop in waypoints.json gets a window of GET (STOP_WINDOWS below, read off
-the journal pages' timestamps: arrival and departure as the transcript gives them). A
-frame belongs to a stop when its time falls in the window, or, for an untimed frame,
-when both timed neighbours do. Frames shot while driving (the journal's traverse
-pages between windows) belong to no stop and are left out, as are frames the library
-calls blank, sunstruck or fogged.
+The mission module gives (see tools/missions/apollo17_photos.py for every name):
+  NUMBER, LIBRARY, BASE, LAUNCH_UTC, SOURCE, FRAME_NUMBERS   the library and the clock
+  SURFACE_MAGS, TELEPHOTO_MAGS, TELEPHOTO_FRAMES, COLOUR_MAGS, EXCLUDE_FRAMES
+                      magazines used on the surface, the 500 mm lens (whole magazines or
+                      frame ranges), colour film, frame ranges shot in orbit
+  STOP_WINDOWS        per stop, GET windows read off the journal pages (with sources in
+                      the comments), optionally limited to some magazines (those win)
+  CAPTION_STATION     a caption whose opening names one station overrides the windows
+  FRAME_STOP          frames placed by hand (wins over everything)
+  REJECT, REJECT_FRAMES, DRIVING, DRIVING_KEEP
+                      frames left out: blank, sun-struck, blurred …; shot from the
+                      moving rover (except DRIVING_KEEP)
+  CREW, PAN_WHO, PAN_WHO_BY_FIRST, PAN_SKIP, PAN_SKIP_FIRST, PAN_STOP, PAN_TITLE_FROM_LINK
+                      the assembled-panorama list: photographer, which are station pans
+  SHOT_BY             caption patterns naming the photographer
+  SAMPLE_WORDS, CREW_WORDS, SCORE_WORDS, SCORE_SAMPLE, SAMPLE_RE, sample_number()
+                      tabs, selection score, sample numbers
+  THINGS, PLACES, CASE_SENSITIVE, KINDS_EXTRA, CAPTIONS
+                      our own short captions: what is in view, where, the kind of shot;
+                      hand-written ones for frames that need them
+  BUDGET              photos per stop
 
 Pan sequences: the library's "Assembled panoramas" section lists every station pan with
 its frame range ("AS17-142-21836 to 21858"); the frame captions mark pan frames too
 ("pan" in the caption). Both are recorded per stop in the manifest.
 
 Stages, each cached:
-  python3 -I tools/apollo_photos.py catalog   parse the library → work/apollo17/photos/catalog.json
-  python3 -I tools/apollo_photos.py fetch     download HR scans (selected + all pan frames) → work/alsj/hr/
-  python3 -I tools/apollo_photos.py build     WebPs + data/photos.json + pano manifest
-  python3 -I tools/apollo_photos.py all       the three in order
+  catalog   parse the library → work/<mission>/photos/catalog.json
+  fetch     download HR scans (selected + all pan frames) → work/alsj/hr/
+  build     WebPs + data/photos.json + pano manifest
+  all       the three in order
+  plan, timeline   print the selection, and every frame's stop assignment
 Downloads: one at a time, a pause between requests, back off on 429/5xx; generic
 User-Agent. Downloaded HTML and JPEGs are untrusted data and only parsed/decoded.
 """
@@ -464,14 +485,16 @@ def make_caption(f: dict, stop_label: str, pan: dict | None) -> str:
             kind, _, rest = base.partition(':')
             return f"{kind.replace(' view', '')} stereo pair{':' + rest if rest else ''}"
         if prefix and not base.startswith(('Stereo', 'Flight-line')):
-            base = f'{prefix}: {base[0].lower() + base[1:]}' if not re.match(r'(View|Close-up|Cross|Down|Up|Locator|Sample)', base) else f'{prefix} — {base}'
+            # lower-case the first word unless it is a crew member's name
+            low = base if base.split()[0].strip(',') in {n.split()[-1] for n in CREW.values()} else base[0].lower() + base[1:]
+            base = f'{prefix}: {low}' if not re.match(r'(View|Close-up|Cross|Down|Up|Locator|Sample)', base) else f'{prefix} — {base}'
         return base
     places = found(PLACES, cap)
     if pan:
         i = pan['frames'].index(f['id']) + 1
         text = f"{pan['title']}, frame {i} of {len(pan['frames'])}"
         return text + (f" — {join(places[:3])}" if places else '')
-    kind = next((k for rx, k in KINDS if re.search(rx, cap, re.I)), None)
+    kind = next((k for rx, k in M.KINDS_EXTRA + KINDS if re.search(rx, cap, re.I)), None)
     if is_tele(f):
         kind = '500 mm telephoto view'
     things = found(THINGS, cap)
@@ -481,7 +504,7 @@ def make_caption(f: dict, stop_label: str, pan: dict | None) -> str:
         things = [t for t in things if t not in ('boulder', 'boulders')] if 'the Station 6 boulder' in things else things
     if 'the Station 6 boulder' in things:
         things = [t for t in things if t not in ('boulder', 'boulders')]
-    if kind == 'From the LM window':
+    if kind in ('From the LM window', 'From the LM’s top hatch'):
         things = [t for t in things if t != 'the LM']
     samples = sorted({M.sample_number(n) for n in M.SAMPLE_RE.findall(cap)})
     if samples:
