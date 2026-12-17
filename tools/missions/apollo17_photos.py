@@ -89,7 +89,16 @@ CAPTION_STATION = [
 REJECT = re.compile(r'^\W*(blank|fogged|out[- ]of[- ]focus)\b|\b(sunstruck|sun-struck|lightstruck|light-struck|badly blurred|'
                     r'overexposed|over-exposed|underexposed|LRV (floor|seats?)\b|from orbit|lunar orbit|CSM|Rev\.? ?\d)', re.I)
 REJECT_FRAMES: set[str] = set()
-FRAME_STOP: dict[str, str | None] = {}  # frame id -> stop (or None), checked by hand; wins over everything above
+FRAME_STOP: dict[str, str | None] = {  # frame id -> stop (or None), checked by hand; wins over everything above
+    # Gene's locator of Seismic Charge 3, 35 m west of the SEP transmitter (its caption
+    # names the charge and the transmitter, not "the SEP site"); the LM closeout window
+    # it falls in had filed it at the LM. Its two companions (21935, 21937) are at the SEP.
+    'AS17-143-21936': 'eva1_sep',
+}
+# frame id -> 'Gene' / 'Jack', checked by hand, counted like a caption's attribution.
+# 21939 and 21940 lie between the first (21938) and the "final shot in Gene's coverage"
+# (21941) of the thrown hammer, whose captions name him; their own captions do not.
+FRAME_PHOTOGRAPHER: dict[str, str] = {'AS17-143-21939': 'Gene', 'AS17-143-21940': 'Gene'}
 DRIVING = re.compile(r'\b(LRV traverse|traverse from|traverse to|traverse photo|while driving|during the drive|drive (to|back)|on the way (to|back))\b', re.I)
 # Frames shot from the rover that are kept anyway: (caption pattern, GET from, GET to,
 # stop). Rover views of Turning Point Rock while the crew were stopped beside it or

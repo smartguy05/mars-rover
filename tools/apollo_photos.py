@@ -38,6 +38,7 @@ The mission module gives (see tools/missions/apollo17_photos.py for every name):
   CREW, PAN_WHO, PAN_WHO_BY_FIRST, PAN_SKIP, PAN_SKIP_FIRST, PAN_STOP, PAN_TITLE_FROM_LINK
                       the assembled-panorama list: photographer, which are station pans
   SHOT_BY             caption patterns naming the photographer
+  FRAME_PHOTOGRAPHER  optional: frame id -> crew key, hand-checked, counted as a caption's
   SAMPLE_WORDS, CREW_WORDS, SCORE_WORDS, SCORE_SAMPLE, SAMPLE_RE, sample_number()
                       tabs, selection score, sample numbers
   THINGS, PLACES, CASE_SENSITIVE, KINDS_EXTRA, CAPTIONS
@@ -387,6 +388,10 @@ def photographers(frames: list[dict], pans: list[dict]) -> None:
         hits = {m.group(1) for rx in SHOT_BY for m in rx.finditer(f['caption'])}
         if len(hits) == 1:
             f['photographer'], f['photographer_basis'] = CREW[hits.pop()], 'caption'
+        # hand-checked attributions (optional FRAME_PHOTOGRAPHER table), as good as a caption's
+        who = getattr(M, 'FRAME_PHOTOGRAPHER', {}).get(f['id'])
+        if who:
+            f['photographer'], f['photographer_basis'] = CREW[who], 'caption'
     by_id = {f['id']: f for f in frames}
     for p in pans:
         if p['photographer'] and not p.get('detail_of'):

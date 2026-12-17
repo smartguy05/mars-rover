@@ -58,8 +58,8 @@ const UP = new THREE.Vector3(0, 1, 0);
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const DEG = Math.PI / 180;
 
-/** How far each prop type reaches from its point, metres (the LM's footpads; the ALSEP central station). */
-const KEEP_OUT_M: Record<PropSpec['type'], number> = { lm: 4.8, flag: 0, alsep: 0.5 };
+/** How far each prop type reaches from its point, metres (the LM's footpads; the ALSEP central station). Also read by tools/sim_legs.ts. */
+export const KEEP_OUT_M: Record<PropSpec['type'], number> = { lm: 4.8, flag: 0, alsep: 0.5 };
 
 export interface LoadedProps {
   group: THREE.Group;
@@ -201,6 +201,10 @@ function materials() {
     skinDark: std(0x5c5d60, 0.65, 0.15),
     faceDark: std(0x2c2c2e, 0.7, 0.2), // the ascent stage's dark front around the windows
     silver: std(0xc9cacb, 0.35, 0.7, { bumpMap: bump, bumpScale: 1.0 }),
+    // the ALSEP's sunshields, thermal curtains and shrouds (aluminised mylar and
+    // painted plate): the LM's silver mirrored the sun into a blooming white glare,
+    // flat on the ground or face-up under a high sun; rougher and less metallic
+    shield: std(0xaeafb0, 0.62, 0.35, { bumpMap: bump, bumpScale: 1.0 }),
     strut: std(0xa8a9a8, 0.45, 0.6),
     nozzle: std(0x2b2a2a, 0.5, 0.6, { side: THREE.DoubleSide }),
     glass: std(0x0b0d10, 0.08, 0.9, { side: THREE.DoubleSide }),
@@ -543,8 +547,8 @@ function buildAlsep(
       b.add(m.strut, tube(v3(x, 0.39, z), v3(x, 0.78, z), 0.008, 4));
       b.add(m.strut, tube(v3(x, 0.0, z), v3(x, 0.06, z), 0.02, 4));
     }
-    b.add(m.silver, box(0.72, 0.012, 0.58, v3(0, 0.79, 0)));
-    for (const s of [-1, 1]) b.add(m.silver, box(0.6, 0.02, 0.3, v3(0, 0.12, s * 0.34), new THREE.Euler(s * 0.6, 0, 0)));
+    b.add(m.shield, box(0.72, 0.012, 0.58, v3(0, 0.79, 0)));
+    for (const s of [-1, 1]) b.add(m.shield, box(0.6, 0.02, 0.3, v3(0, 0.12, s * 0.34), new THREE.Euler(s * 0.6, 0, 0)));
     // antenna aimed at the Earth: a helix on an aiming mechanism above the sunshield
     const az = earth.azimuthDeg * DEG;
     const el = earth.elevationDeg * DEG;
@@ -589,7 +593,7 @@ function buildAlsep(
     const b = new Batch();
     b.add(mat, box(w, h, d, v3(0, h / 2 + 0.03, 0)));
     if (shade) {
-      b.add(m.silver, box(w * 1.2, 0.01, d * 1.2, v3(0, h + 0.18, 0)));
+      b.add(m.shield, box(w * 1.2, 0.01, d * 1.2, v3(0, h + 0.18, 0)));
       for (const [x, z] of [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]]) {
         b.add(m.strut, tube(v3(x, h, z), v3(x, h + 0.18, z), 0.006, 4));
       }
@@ -673,8 +677,8 @@ function buildExperiment(b: Batch, m: Mats, kind: AlsepExperiment['kind'], earth
   switch (kind) {
     case 'pse': {
       // seismometer under its aluminised-mylar thermal shroud, spread flat on the ground
-      b.add(m.silver, at(new THREE.CylinderGeometry(0.9, 0.95, 0.03, 24), v3(0, 0.015, 0)));
-      b.add(m.silver, tube(v3(0, 0.03, 0), v3(0, 0.33, 0), 0.12, 12, 0.14));
+      b.add(m.shield, at(new THREE.CylinderGeometry(0.9, 0.95, 0.03, 24), v3(0, 0.015, 0)));
+      b.add(m.shield, tube(v3(0, 0.03, 0), v3(0, 0.33, 0), 0.12, 12, 0.14));
       b.add(m.goldSmooth, at(new THREE.CylinderGeometry(0.06, 0.06, 0.06, 10), v3(0, 0.36, 0)));
       break;
     }
@@ -696,7 +700,7 @@ function buildExperiment(b: Batch, m: Mats, kind: AlsepExperiment['kind'], earth
       for (const [x, z] of [[-0.16, -0.16], [0.16, -0.16], [0.16, 0.16], [-0.16, 0.16]]) {
         b.add(m.strut, tube(v3(x * 1.5, 0, z * 1.5), v3(x, 0.3, z), 0.012, 4));
       }
-      b.add(m.silver, box(0.36, 0.3, 0.36, v3(0, 0.45, 0)));
+      b.add(m.shield, box(0.36, 0.3, 0.36, v3(0, 0.45, 0)));
       b.add(m.white, box(0.34, 0.02, 0.3, v3(0, 0.62, 0.02), new THREE.Euler(-0.35, 0, 0)));
       break;
     }
@@ -705,7 +709,7 @@ function buildExperiment(b: Batch, m: Mats, kind: AlsepExperiment['kind'], earth
       b.add(m.cable, at(new THREE.CylinderGeometry(0.65, 0.65, 0.01, 16), v3(0, 0.005, 0)));
       for (const [x, z] of [[-0.12, -0.1], [0.12, -0.1], [0.12, 0.1], [-0.12, 0.1]]) b.add(m.strut, tube(v3(x * 1.6, 0, z * 1.6), v3(x, 0.12, z), 0.01, 4));
       b.add(m.goldSmooth, box(0.28, 0.4, 0.22, v3(0, 0.32, 0), new THREE.Euler(0, 0, 0.15)));
-      b.add(m.silver, box(0.26, 0.02, 0.2, v3(0.03, 0.53, 0), new THREE.Euler(0, 0, 0.15)));
+      b.add(m.shield, box(0.26, 0.02, 0.2, v3(0.03, 0.53, 0), new THREE.Euler(0, 0, 0.15)));
       break;
     }
     case 'ccig': {
@@ -718,7 +722,7 @@ function buildExperiment(b: Batch, m: Mats, kind: AlsepExperiment['kind'], earth
       const az = earth.azimuthDeg * DEG;
       const el = earth.elevationDeg * DEG;
       const dir = v3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
-      b.add(m.silver, box(1.1, 0.06, 0.7, v3(0, 0.05, 0)));
+      b.add(m.shield, box(1.1, 0.06, 0.7, v3(0, 0.05, 0)));
       b.add(m.rtg, at(new THREE.BoxGeometry(1.05, 0.06, 0.64), v3(0, 0.25, 0), toward(dir)));
       b.add(m.strut, tube(v3(-0.4, 0.06, 0.2), v3(-0.4, 0.25, 0.1), 0.015, 4));
       b.add(m.strut, tube(v3(0.4, 0.06, 0.2), v3(0.4, 0.25, 0.1), 0.015, 4));
