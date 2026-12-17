@@ -22,7 +22,17 @@ import type { Waypoint } from '../waypoints/waypoints';
 // spectrometer), side (ion detector on its ground screen), ccig (cold cathode
 // gauge), hfe (heat-flow electronics), probe (heat-flow probe hole), lrrr (laser
 // retroreflector, tilted toward the Earth; no cable), and Apollo 17's lsg, leam,
-// lace, lspe.
+// lace, lspe; Apollo 16's mortar (the active seismic experiment's mortar
+// package, its launch tubes tilted away from the station) and geophone (a
+// geophone with its marker flag). Optional per experiment: "chain": true runs
+// its cable from the previous cabled part instead of the station (a geophone
+// line), "cable": "broken" leaves its cable lying loose ~1 m short of the
+// station (Apollo 16's heat-flow electronics).
+//
+//   { "type": "fuv", "stop": "eva1_lm", "offset": {...}, "aim": { "azimuthDeg": 134, "elevationDeg": 39 } }
+//   { "type": "crd", "stop": "eva1_lm", "offset": {...}, "headingDeg": 180 }
+// fuv: Apollo 16's far-ultraviolet camera on its tripod, aimed at `aim`, with its
+// battery box; crd: the cosmic ray detector panel, propped up facing `headingDeg`.
 //
 // headingDeg / bearingDeg / flyDeg are compass azimuths (clockwise from north).
 // Everything is built from primitives at true size and merged into one mesh per
@@ -31,7 +41,7 @@ import type { Waypoint } from '../waypoints/waypoints';
 // and are decoration only: nothing collides with them.
 
 export interface PropSpec {
-  type: 'lm' | 'flag' | 'alsep';
+  type: 'lm' | 'flag' | 'alsep' | 'fuv' | 'crd';
   stop?: string;
   lon?: number;
   lat?: number;
@@ -42,12 +52,15 @@ export interface PropSpec {
   earth?: { azimuthDeg: number; elevationDeg: number };
   rtg?: { bearingDeg: number; distanceM: number };
   experiments?: AlsepExperiment[];
+  aim?: { azimuthDeg: number; elevationDeg: number };
 }
 
 export interface AlsepExperiment {
-  kind: 'pse' | 'lsm' | 'sws' | 'side' | 'ccig' | 'hfe' | 'probe' | 'lrrr' | 'lsg' | 'leam' | 'lace' | 'lspe';
+  kind: 'pse' | 'lsm' | 'sws' | 'side' | 'ccig' | 'hfe' | 'probe' | 'lrrr' | 'lsg' | 'leam' | 'lace' | 'lspe' | 'mortar' | 'geophone';
   bearingDeg: number;
   distanceM: number;
+  chain?: boolean;
+  cable?: 'broken';
 }
 
 interface PropsFile {
@@ -59,7 +72,7 @@ const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const DEG = Math.PI / 180;
 
 /** How far each prop type reaches from its point, metres (the LM's footpads; the ALSEP central station). Also read by tools/sim_legs.ts. */
-export const KEEP_OUT_M: Record<PropSpec['type'], number> = { lm: 4.8, flag: 0, alsep: 0.5 };
+export const KEEP_OUT_M: Record<PropSpec['type'], number> = { lm: 4.8, flag: 0, alsep: 0.5, fuv: 0, crd: 0 };
 
 export interface LoadedProps {
   group: THREE.Group;
@@ -106,9 +119,13 @@ export async function loadProps(
           ? buildFlag(m, (spec.flyDeg ?? 90) * DEG)
           : spec.type === 'alsep'
             ? buildAlsep(m, field, p, spec.earth ?? { azimuthDeg: 240, elevationDeg: 54 }, spec)
-            : null;
+            : spec.type === 'fuv'
+              ? buildFuv(m, spec.aim ?? { azimuthDeg: 180, elevationDeg: 45 })
+              : spec.type === 'crd'
+                ? buildCrd(m, (spec.headingDeg ?? 180) * DEG)
+                : null;
     if (!obj) continue;
-    if (spec.type === 'flag') obj.position.set(p.x, field.heightAt(p.x, p.z), p.z);
+    if (spec.type === 'flag' || spec.type === 'fuv' || spec.type === 'crd') obj.position.set(p.x, field.heightAt(p.x, p.z), p.z);
     group.add(obj);
     if (spec.stop && !spec.offset && KEEP_OUT_M[spec.type] > 0) {
       keepOutM.set(spec.stop, Math.max(keepOutM.get(spec.stop) ?? 0, KEEP_OUT_M[spec.type]));
@@ -572,7 +589,8 @@ function buildAlsep(
   }
 
   // RTG: finned cylinder on its stand, 3 m east-south-east (toward the LM)
-  const parts: [string, number, number][] = [];
+  // [name, dx, dz, cable from (dx, dz) or null = the station, broken]
+  const parts: [string, number, number, [number, number] | null, boolean][] = [];
   {
     const b = new Batch();
     b.add(m.strut, tube(v3(0, 0, 0), v3(0, 0.12, 0), 0.06, 6));
@@ -585,10 +603,16 @@ function buildAlsep(
     b.build(g);
     const [rx, rz] = layout.rtg ? offsetXZ(layout.rtg.bearingDeg, layout.rtg.distanceM) : [2.8, 1.0];
     place(g, rx, rz);
-    parts.push(['rtg', rx, rz]);
+    parts.push(['rtg', rx, rz, null, false]);
   }
 
   // experiments: small boxes in their blankets with sunshades
+  let cur: AlsepExperiment | null = null; // the listed experiment being built (cable options)
+  const cabled = (name: string, dx: number, dz: number) => {
+    const prev = parts[parts.length - 1];
+    const from: [number, number] | null = cur?.chain && prev ? [prev[1], prev[2]] : null;
+    parts.push([name, dx, dz, from, cur?.cable === 'broken']);
+  };
   const experiment = (w: number, h: number, d: number, shade: boolean, mat: THREE.Material, dx: number, dz: number, name: string) => {
     const b = new Batch();
     b.add(mat, box(w, h, d, v3(0, h / 2 + 0.03, 0)));
@@ -602,7 +626,7 @@ function buildAlsep(
     g.name = name;
     b.build(g);
     place(g, dx, dz);
-    parts.push([name, dx, dz]);
+    cabled(name, dx, dz);
   };
   const probe = (dx: number, dz: number) => {
     const b = new Batch();
@@ -622,6 +646,7 @@ function buildAlsep(
     for (const [dx, dz] of [[-9.0, 9.5], [1.0, 9.5]]) probe(dx, dz);
   } else {
     for (const e of layout.experiments) {
+      cur = e;
       const [dx, dz] = offsetXZ(e.bearingDeg, e.distanceM);
       switch (e.kind) {
         case 'lsg': experiment(0.35, 0.4, 0.35, true, m.white, dx, dz, e.kind); break;
@@ -634,10 +659,10 @@ function buildAlsep(
           const g = new THREE.Group();
           g.name = e.kind;
           const b = new Batch();
-          buildExperiment(b, m, e.kind, earth);
+          buildExperiment(b, m, e.kind, earth, Math.atan2(dx, -dz));
           b.build(g);
           place(g, dx, dz);
-          if (e.kind !== 'lrrr' && e.kind !== 'ccig') parts.push([e.kind, dx, dz]);
+          if (e.kind !== 'lrrr' && e.kind !== 'ccig') cabled(e.kind, dx, dz);
         }
       }
     }
@@ -647,16 +672,21 @@ function buildAlsep(
   {
     const b = new Batch();
     const y0 = ground(0, 0);
-    for (const [, dx, dz] of parts) {
+    for (const [, dx, dz, from, broken] of parts) {
       const pts: THREE.Vector3[] = [];
-      const n = Math.max(4, Math.ceil(Math.hypot(dx, dz) / 0.5));
-      for (let i = 0; i <= n; i++) {
+      const [fx, fz] = from ?? [0, 0];
+      const len = Math.hypot(dx - fx, dz - fz);
+      const n = Math.max(4, Math.ceil(len / 0.5));
+      // a broken cable: torn off at the station, its free end ~1 m short of it, curled
+      const i0 = broken ? Math.min(n - 2, Math.ceil(n * Math.min(0.5, 1.1 / len))) : 0;
+      for (let i = i0; i <= n; i++) {
         const t = i / n;
-        const x = dx * t + Math.sin(t * 7 + dx) * 0.12 * Math.sin(Math.PI * t);
-        const z = dz * t + Math.cos(t * 5 + dz) * 0.12 * Math.sin(Math.PI * t);
+        const curl = broken && i === i0 ? 0.25 : 0;
+        const x = fx + (dx - fx) * t + Math.sin(t * 7 + dx) * 0.12 * Math.sin(Math.PI * t) + curl;
+        const z = fz + (dz - fz) * t + Math.cos(t * 5 + dz) * 0.12 * Math.sin(Math.PI * t) - curl;
         pts.push(v3(x, ground(x, z) - y0 + 0.012, z));
       }
-      b.add(m.cable, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n * 2, 0.006, 3, false));
+      b.add(m.cable, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), (n - i0) * 2, 0.006, 3, false));
     }
     const g = new THREE.Group();
     b.build(g);
@@ -673,8 +703,33 @@ function offsetXZ(bearingDeg: number, distanceM: number): [number, number] {
 }
 
 /** The Apollo 15-style experiments, around their own origin on the ground, at true size (approximate shapes). */
-function buildExperiment(b: Batch, m: Mats, kind: AlsepExperiment['kind'], earth: { azimuthDeg: number; elevationDeg: number }): void {
+function buildExperiment(
+  b: Batch,
+  m: Mats,
+  kind: AlsepExperiment['kind'],
+  earth: { azimuthDeg: number; elevationDeg: number },
+  awayRad = 0,
+): void {
   switch (kind) {
+    case 'mortar': {
+      // mortar package: a box on its pallet, the launch tubes tilted 45 deg away from the station
+      b.add(m.strut, box(0.6, 0.04, 0.4, v3(0, 0.02, 0)));
+      b.add(m.goldSmooth, box(0.4, 0.22, 0.3, v3(0, 0.15, 0)));
+      const dir = v3(Math.sin(awayRad) * Math.SQRT1_2, Math.SQRT1_2, -Math.cos(awayRad) * Math.SQRT1_2);
+      const side = v3(Math.cos(awayRad), 0, Math.sin(awayRad));
+      for (const s of [-1.5, -0.5, 0.5, 1.5]) {
+        const a = v3(0, 0.28, 0).add(side.clone().multiplyScalar(s * 0.07));
+        b.add(m.white, tube(a, a.clone().add(dir.clone().multiplyScalar(0.35)), 0.03, 8));
+      }
+      break;
+    }
+    case 'geophone': {
+      // a geophone pushed into the ground, with its marker flag on a staff
+      b.add(m.goldSmooth, at(new THREE.CylinderGeometry(0.04, 0.04, 0.08, 8), v3(0, 0.03, 0)));
+      b.add(m.strut, tube(v3(0.05, 0, 0), v3(0.05, 0.9, 0), 0.006, 4));
+      b.add(m.white, box(0.002, 0.1, 0.16, v3(0.05, 0.84, 0.08)));
+      break;
+    }
     case 'pse': {
       // seismometer under its aluminised-mylar thermal shroud, spread flat on the ground
       b.add(m.shield, at(new THREE.CylinderGeometry(0.9, 0.95, 0.03, 24), v3(0, 0.015, 0)));
@@ -731,4 +786,40 @@ function buildExperiment(b: Batch, m: Mats, kind: AlsepExperiment['kind'], earth
     default:
       break;
   }
+}
+
+/** Apollo 16's far-UV camera: a gold-wrapped barrel on a tripod aimed at `aim`, with its battery box and cable. */
+function buildFuv(m: Mats, aim: { azimuthDeg: number; elevationDeg: number }): THREE.Group {
+  const b = new Batch();
+  const top = v3(0, 0.85, 0);
+  for (let k = 0; k < 3; k++) {
+    const a = (k / 3) * Math.PI * 2;
+    b.add(m.strut, tube(v3(Math.cos(a) * 0.4, 0, Math.sin(a) * 0.4), top, 0.012, 4));
+  }
+  const az = aim.azimuthDeg * DEG;
+  const el = aim.elevationDeg * DEG;
+  const dir = v3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
+  const c = top.clone().add(v3(0, 0.12, 0));
+  b.add(m.goldSmooth, tube(c.clone().addScaledVector(dir, -0.25), c.clone().addScaledVector(dir, 0.3), 0.13, 14));
+  b.add(m.nozzle, tube(c.clone().addScaledVector(dir, 0.3), c.clone().addScaledVector(dir, 0.36), 0.1, 14));
+  b.add(m.white, box(0.3, 0.25, 0.25, v3(0.9, 0.125, 0.3)));
+  const pts = [v3(0.8, 0.2, 0.3), v3(0.5, 0.25, 0.25), v3(0.2, 0.6, 0.1), v3(0, 0.85, 0)];
+  b.add(m.cable, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 12, 0.008, 3, false));
+  const g = new THREE.Group();
+  g.name = 'fuv';
+  b.build(g);
+  return g;
+}
+
+/** The cosmic ray detector: a panel in its frame propped on a strut, its face toward `heading`. */
+function buildCrd(m: Mats, heading: number): THREE.Group {
+  const b = new Batch();
+  b.add(m.shield, box(0.55, 0.32, 0.05, v3(0, 0.3, 0), new THREE.Euler(-0.35, 0, 0)));
+  b.add(m.goldSmooth, box(0.45, 0.24, 0.01, v3(0, 0.31, -0.03), new THREE.Euler(-0.35, 0, 0)));
+  b.add(m.strut, tube(v3(0, 0, 0.25), v3(0, 0.35, 0.05), 0.01, 4));
+  const g = new THREE.Group();
+  g.name = 'crd';
+  b.build(g);
+  g.rotation.y = -heading; // the panel's face (-Z) toward the heading
+  return g;
 }
