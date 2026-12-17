@@ -26,6 +26,12 @@ const CSS = `
 #landing .blurb { font-size: 13.5px; line-height: 1.55; opacity: .75; flex: 1; }
 #landing .meta { font-size: 12px; opacity: .5; }
 #landing .note { font-size: 14px; opacity: .7; }
+#landing .about { margin-top: 52px; padding-top: 30px; border-top: 1px solid #ffc98a22; }
+#landing .about h2 { font-size: 15px; letter-spacing: 3px; text-transform: uppercase; }
+#landing .about .intro { margin: 10px 0 24px; max-width: 700px; font-size: 14px; line-height: 1.65; opacity: .75; }
+#landing .facts { display: grid; gap: 20px 28px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+#landing .facts h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: #ffc98a; letter-spacing: .5px; }
+#landing .facts p { margin: 0; font-size: 13px; line-height: 1.6; opacity: .7; }
 #landing footer { margin-top: 44px; font-size: 11px; opacity: .4; line-height: 1.6; }
 `;
 
@@ -46,6 +52,40 @@ export async function showLanding(parent: HTMLElement): Promise<void> {
         and visit the stops the crews and rovers actually made. Pick a mission; only that
         mission's terrain is downloaded.</div>
       <div class="grid"><div class="note">loading missions…</div></div>
+      <section class="about">
+        <h2>Built from real mission data</h2>
+        <div class="intro">Nothing about these places is invented. Each site is rebuilt from what
+          spacecraft measured and what the rovers and crews recorded there, as faithfully as
+          the data allows.</div>
+        <div class="facts">
+          <div><h3>The ground</h3><p>The shape of the terrain is an elevation model measured from
+            orbit by stereo imaging: Mars Reconnaissance Orbiter's HiRISE camera at Jezero (1 m
+            posts) and the Lunar Reconnaissance Orbiter Camera at the Apollo sites (2 m). Every
+            hill, crater and rille is where it really is, at true scale.</p></div>
+          <div><h3>The surface</h3><p>The ground is painted with the orbiters' own photographs
+            of it, at 25 cm per pixel on Mars and 50 cm on the Moon. On the Moon you can find
+            the lunar modules' descent stages and the crews' tracks in them.</p></div>
+          <div><h3>The light</h3><p>The sun stands where it stood when the orbital images were
+            taken, so the game's shadows fall the same way as the ones in the imagery. The Earth
+            hangs in the lunar sky at its true position for each landing site.</p></div>
+          <div><h3>The stops</h3><p>Perseverance's waypoints come from NASA's own traverse
+            data. The Apollo stations were located from the Lunar Reconnaissance Orbiter's
+            images, the crews' rover navigation readouts and the traverse maps of the Apollo
+            Lunar Surface Journal. Where a position is uncertain, the stop says so.</p></div>
+          <div><h3>The photographs</h3><p>At each stop you can browse the pictures actually
+            taken there: Perseverance's raw images from NASA, and the Apollo crews' Hasselblad
+            frames. The panoramas are stitched from the crews' and the rover's own frames and
+            aligned to the terrain's skyline.</p></div>
+          <div><h3>The hardware</h3><p>The Lunar Roving Vehicle, lunar modules, flags and
+            surface experiments are modelled at their real dimensions and stand where the
+            orbiter photographed them. Perseverance is NASA's own 3D model.</p></div>
+          <div><h3>What is reconstructed</h3><p>Orbital data stops at about half a metre, so
+            what is finer than that — loose rocks, pebbles and the grain of the soil underfoot —
+            is generated to match each site's character. Parts of a panorama the cameras did
+            not cover are filled in from the game's own view. The rovers drive faster than the
+            real ones did.</p></div>
+        </div>
+      </section>
       <footer>Not affiliated with NASA. Data credits are listed on each mission's start screen.</footer>
     </div>`;
   parent.appendChild(el);
