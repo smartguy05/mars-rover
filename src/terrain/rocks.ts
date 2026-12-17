@@ -123,7 +123,7 @@ export class RockField {
     this.maxDensity = profile.rockDensity;
     this.palette = rockPalette(profile.palette);
     [this.fadeStartM, this.radiusM] = profile.rockFadeM;
-    const material = createRockMaterial({ dustColor: profile.dustColor });
+    const material = createRockMaterial({ dustColor: profile.dustColor, shadeFill: profile.shadeFill });
     // meshes[v * 2 + lod]
     this.meshes = geometries.flatMap((lods) =>
       lods.map((geo, lod) => {

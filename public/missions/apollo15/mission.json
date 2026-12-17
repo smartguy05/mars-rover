@@ -4,6 +4,7 @@
   "body": "moon",
   "spawn": { "lon": 3.634095, "lat": 26.132802, "headingDeg": 200 },
   "sun": { "azimuthDeg": 133, "elevationDeg": 52 },
+  "exposure": 0.7,
   "vehicle": "lrv",
   "vehicleOptions": { "omit": ["sep", "gravimeter"] },
   "time": { "unit": "EVA", "start": 1 },

@@ -50,6 +50,7 @@ const surface: SurfaceProfile = {
     farM: 12000,
     minimapFilter: 'sepia(1) saturate(1.6) brightness(.75)',
   },
+  exposure: 1,
   // a colour grade toward how Mastcam-Z actually renders Jezero (less
   // saturated, ochre rather than orange)
   gradeGlsl: /* glsl */ `

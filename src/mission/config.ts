@@ -24,6 +24,13 @@ export interface MissionConfig {
    * elevation above the horizon, degrees). The engine's sun must agree with it.
    */
   sun: { azimuthDeg: number; elevationDeg: number };
+  /**
+   * Camera exposure, a factor on scene light before the tone curve (default 1).
+   * Moon only (SurfaceProfile.exposure): a site under a high sun renders hotter
+   * than one under a low sun, since the orthophoto stretch maps both to the
+   * same grey range and the engine's sun lights it again.
+   */
+  exposure?: number;
   /** Vehicle id, a key of src/rover/vehicles.ts (`perseverance`, `lrv`). */
   vehicle: string;
   /** Per-mission variations of the vehicle (src/rover/vehicles.ts `VehicleOptions`), e.g. LRV equipment left off. */

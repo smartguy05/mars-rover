@@ -18,6 +18,14 @@ const SUN_INTENSITY = 4.6; // unfiltered sunlight: brighter than Mars's 3.2
 /** Linear radiance of the sunlit ground the environment map stands for (albedo ~0.12 under the sun). */
 const BOUNCE_RADIANCE = 0.2;
 const ENV_INTENSITY = 0.6;
+/**
+ * Extra linear radiance on rock faces turned from the sun (RockProfile.shadeFill),
+ * times sqrt(sin(sun elevation)): the sunlit ground that lights them is brighter
+ * under a higher sun; the square root (rather than the physical sin) is tuned by
+ * eye so shaded faces sit at about 0.4 of the ground's grey on both Apollo
+ * missions (Apollo 17's 26° sun: 1.0; Apollo 15's 52°: 1.33).
+ */
+const ROCK_SHADE_FILL = 1.5;
 
 const EARTH_RADIUS_DEG = 0.95; // 12,742 km seen from 384,400 km: 1.9° across
 const SUN_RADIUS_DEG = 0.267;
@@ -52,8 +60,9 @@ const surfaces = new Map<string, SurfaceProfile>();
 function surfaceFor(mission: Mission): SurfaceProfile {
   let s = surfaces.get(mission.id);
   if (s) return s;
+  const sunDir = azElToDir(mission.sun.azimuthDeg, mission.sun.elevationDeg);
   s = {
-    sunDir: azElToDir(mission.sun.azimuthDeg, mission.sun.elevationDeg),
+    sunDir,
     terrain: {
       placeholderColor: 0x8a8a88,
       // the orthophoto mosaic is contrast-stretched: the dark-mantle valley
@@ -89,6 +98,10 @@ function surfaceFor(mission: Mission): SurfaceProfile {
       // no fog: rocks thin out over a long band instead of at a visible ring
       rockFadeM: [60, 192],
       pebbleFadeM: [12, 40],
+      // faces turned from the sun: the sunlit regolith's bounce, raised to
+      // what Apollo film shows (dark grey with detail; the grade below clips
+      // the physical ~5 % of the ground's light to black)
+      shadeFill: { radiance: ROCK_SHADE_FILL * Math.sqrt(Math.max(0.05, sunDir.y)), sunDir },
     },
     // grains thrown in parabolas under lunar gravity; the points are unlit, so
     // this is the grey sunlit regolith reads as after the grade
@@ -106,6 +119,8 @@ function surfaceFor(mission: Mission): SurfaceProfile {
     // neutral: no colour cast; a slightly steeper curve than Mars's for the
     // hard, high-contrast light on grey regolith, with the toe kept open so
     // shadows hold a little detail as they do on Apollo film
+    // camera exposure: per mission (mission.json `exposure`), for the sun's height
+    exposure: mission.exposure ?? 1,
     gradeGlsl: /* glsl */ `
 vec3 surfaceGrade( vec3 c ) {
   c = ACESFilmicToneMapping( c * 1.45 );

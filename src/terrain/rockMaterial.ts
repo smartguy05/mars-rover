@@ -154,15 +154,42 @@ export interface RockMaterialOptions {
   grain?: boolean;
   /** how much dust settles on it, 0..1 */
   dust?: number;
+  /** ground bounce on faces turned from the sun (the body's RockProfile.shadeFill) */
+  shadeFill?: RockProfile['shadeFill'];
 }
 
-export function createRockMaterial({ dustColor, flatShading = false, grain = true, dust = 1 }: RockMaterialOptions): THREE.MeshStandardMaterial {
+export function createRockMaterial({ dustColor, flatShading = false, grain = true, dust = 1, shadeFill }: RockMaterialOptions): THREE.MeshStandardMaterial {
   const dustColorValue = new THREE.Color(dustColor);
   const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0, flatShading });
-  material.customProgramCacheKey = () => `rock-v4-${flatShading ? 'f' : 's'}-${grain ? 'g' : 'n'}-${dust}`; // dust colour is a uniform
+  // dust colour and the fill's values are uniforms
+  material.customProgramCacheKey = () => `rock-v4-${flatShading ? 'f' : 's'}-${grain ? 'g' : 'n'}-${dust}${shadeFill ? '-fill' : ''}`;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.detailMap = detailMapUniform;
     shader.uniforms.dustColor = { value: dustColorValue };
+    if (shadeFill) {
+      // Airless body: the only ambient is the environment map's ground bounce,
+      // and on dark rock (albedo ~0.1) that leaves a face turned from the sun
+      // at a few thousandths of scene radiance, below the grade's black point
+      // (the Moon's curve clips scene-linear < ~0.025 to 0): pure black wedges
+      // on a bright plain. Real shaded rock faces are lit by the sunlit ground
+      // in front of them and print on Apollo film as dark grey with detail,
+      // so faces turned from the sun get the ground's light again, by their
+      // view of the ground plane; faces toward the sun keep their contrast.
+      shader.uniforms.rockFill = { value: shadeFill.radiance };
+      shader.uniforms.rockSunDir = { value: shadeFill.sunDir };
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float rockFill;\nuniform vec3 rockSunDir;')
+        .replace(
+          '#include <lights_fragment_end>',
+          `#include <lights_fragment_end>
+{
+  vec3 fN = normalize( vRockNormal );
+  float fView = 0.6 - 0.4 * fN.y; // down-facing 1, vertical 0.6, up-facing 0.2: how much sunlit ground it sees
+  float fAway = 1.0 - smoothstep( -0.15, 0.3, dot( fN, rockSunDir ) );
+  reflectedLight.indirectDiffuse += material.diffuseColor * rockFill * fView * fAway;
+}`,
+        );
+    }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vRockPos;\nvarying vec3 vRockNormal;\nvarying float vRockLocalY;')
       .replace(

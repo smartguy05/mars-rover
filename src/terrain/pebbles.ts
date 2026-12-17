@@ -111,7 +111,7 @@ export class PebbleField {
     this.maxDensity = profile.pebbleDensity;
     this.palette = rockPalette(profile.palette);
     [this.fadeStartM, this.radiusM] = profile.pebbleFadeM;
-    const material = createRockMaterial({ dustColor: profile.dustColor, grain: false, dust: 0.45 });
+    const material = createRockMaterial({ dustColor: profile.dustColor, grain: false, dust: 0.45, shadeFill: profile.shadeFill });
     this.meshes = geometries.map((geo) => {
       const mesh = new THREE.InstancedMesh(geo, material, POOL_CAPACITY);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

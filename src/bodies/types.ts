@@ -40,6 +40,14 @@ export interface RockProfile {
   rockFadeM: [number, number];
   /** The same for pebbles. */
   pebbleFadeM: [number, number];
+  /**
+   * Light the sunlit ground throws onto rock faces turned away from the sun,
+   * added to the environment light (absent = none: Mars, whose sky ambient
+   * already lights them). `radiance` is linear, scaled by the face's view of
+   * the ground plane ((1 − n.y) / 2) and faded out on faces toward `sunDir`
+   * (world, unit, toward the sun).
+   */
+  shadeFill?: { radiance: number; sunDir: THREE.Vector3 };
 }
 
 /** Dust kicked up by the wheels (rover/dust.ts). */
@@ -91,6 +99,8 @@ export interface SurfaceProfile {
    * and the panorama fill baker, so baked fills carry exactly the in-game look.
    */
   gradeGlsl: string;
+  /** Camera exposure before the grade (the final pass's and the pano baker's toneMappingExposure). */
+  exposure: number;
 }
 
 export interface Environment {

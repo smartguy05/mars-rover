@@ -98,7 +98,7 @@ export async function boot(mission: Mission): Promise<void> {
     followCam.camera.updateProjectionMatrix();
   }
   const { lighting } = body.createEnvironment(scene, renderer, followCam.camera, quality, mission);
-  const pipeline = new RenderPipeline(renderer, scene, followCam.camera, quality, surface.gradeGlsl);
+  const pipeline = new RenderPipeline(renderer, scene, followCam.camera, quality, surface.gradeGlsl, surface.exposure);
   const tracks = quality.tracks ? new WheelTracks(field, vehicle.tracks) : null;
   if (tracks) scene.add(tracks.mesh);
   const input = new Input();
@@ -323,6 +323,7 @@ export async function boot(mission: Mission): Promise<void> {
       bakeEye: vehicle.bakeEye,
       skyAlpha: lighting.skyAlpha,
       gradeGlsl: surface.gradeGlsl,
+      exposure: surface.exposure,
       farM: surface.view.farM,
     }),
     dust: () => ({ live: dust.live, maxHeightM: dust.maxHeight() }),

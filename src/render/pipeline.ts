@@ -92,6 +92,7 @@ export class RenderPipeline {
     camera: THREE.PerspectiveCamera,
     q: Quality,
     gradeGlsl: string,
+    exposure = EXPOSURE,
   ) {
     this.renderer = renderer;
     // tone mapping happens in the final pass, never per-material
@@ -132,6 +133,7 @@ export class RenderPipeline {
         fragmentShader: FinalShader.fragmentShader,
       }),
     );
+    this.final.uniforms.toneMappingExposure.value = exposure;
     this.composer.addPass(this.final);
     this.setSize(innerWidth, innerHeight);
   }

@@ -47,6 +47,8 @@ export interface BakeViewDeps {
   skyAlpha: { value: number };
   /** The body's colour grade (SurfaceProfile.gradeGlsl), so fills match the in-game look. */
   gradeGlsl: string;
+  /** Camera exposure before the grade (SurfaceProfile.exposure). */
+  exposure: number;
   /** Far plane, metres (SurfaceProfile.view.farM). */
   farM: number;
 }
@@ -116,7 +118,7 @@ export function createPanoBaker(deps: BakeViewDeps) {
   let cubeRT: THREE.WebGLCubeRenderTarget | null = null;
   let cubeCam: THREE.CubeCamera | null = null;
   const material = new THREE.RawShaderMaterial({
-    uniforms: { tCube: { value: null }, mode: { value: 0 }, toneMappingExposure: { value: 1 } },
+    uniforms: { tCube: { value: null }, mode: { value: 0 }, toneMappingExposure: { value: deps.exposure } },
     vertexShader: EQUIRECT_VERT,
     fragmentShader: equirectFrag(deps.gradeGlsl),
     depthTest: false,
