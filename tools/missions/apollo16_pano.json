@@ -1,0 +1,128 @@
+{
+  "note": "Which crew panorama is stitched for each Apollo 16 stop (tools/apollo_pano_align.py apollo16, tools/apollo_pano_stitch.py apollo16), by its title and magazine in tools/apollo16_pano_frames.json. Overrides as in tools/missions/apollo17_pano.json and apollo15_pano.json. search_m follows how the stop was placed (tools/missions/apollo16_stops.py): 60 m where the LROC table or a registered McInall map puts the parked LRV (the pans were mostly shot beside it), 100 m for a probable station. Heading cross-check used here besides the sun disc and the photographer's shadow: the opposition surge, the brightest ground in the photos, centred on the anti-sun azimuth (checked on the published Apollo 17 and 15 pans: within 1-9 deg). resid_max / resid_fade_deg (here 0.3 and 15 on the published pans; default 0.12 and 5): how far the photos' brighter down-sun ground is carried into the render below them (apollo_pano_stitch.py match_fill_ground), so the surge fades out instead of ending at a hard edge where the frames end.",
+  "sun": {
+    "model": "ephemeris",
+    "launch_utc": "1972-04-16T17:54:00Z",
+    "lat_deg": -8.9734,
+    "lon_deg": 15.5011,
+    "note": "for the sun cross-check in orient: time = launch (1972-04-16 17:54:00 UTC) + GET; site = LM Orion (LROC table); it gives 14.8 deg at touchdown (GET 104:29:35) and az 82-84 deg (just north of east) through EVA 1 and 2, 78 deg in EVA 3"
+  },
+  "min_inliers": 15,
+  "component_heading": true,
+  "move_relative_to_part": true,
+  "not_stitched": {
+    "eva1_grandprix": "no photographs (Charlie filmed the Grand Prix with the 16 mm camera)",
+    "eva3_houserock": "no station pan: House Rock was photographed in close-ups and partial views",
+    "eva3_vip": "no station pan: eleven frames of the portable magnetometer and the parked rover"
+  },
+  "panoramas": {
+    "eva1_lm": {
+      "title": "Charlie's Plus-Z Pan at the Start of EVA-3",
+      "magazine": 116,
+      "search_m": 60,
+      "skip": "the Plus-Z pan covers 214 deg from in front of the LM; the rest (~145 deg) would be game render, and the joint fit moved two frames 52 deg (rejected); the other LM pans are the window pan from the cabin and the 4 o'clock pans, which stand against the LM"
+    },
+    "eva1_alsep": {
+      "title": "ALSEP Pan",
+      "magazine": 113,
+      "search_m": 60,
+      "heading_prior_deg": 268,
+      "heading_window_deg": 6,
+      "resid_max": 0.3,
+      "resid_fade_deg": 15,
+      "publish": true,
+      "heading_prior_note": "the photographer's shadow in the north-west frames (bundle az -4, i.e. 264 at the GET's anti-sun 264.3); the free fit had run to the edge of the search (75 m from the stop) at heading 234",
+      "check_note": "fitted heading 262.0, 31 m W 8 m S of the stop; the sun disc in one frame 0.8 deg from the computed azimuth (12 deg low, the glare below the disc, as on Apollo 17); the LM at 46 deg against 52 deg from the fitted position (136 m away)"
+    },
+    "eva1_stn1": {
+      "title": "John's Station 1 Pan",
+      "magazine": 114,
+      "search_m": 60,
+      "heading_deg": 264.0,
+      "resid_max": 0.3,
+      "resid_fade_deg": 15,
+      "skip": "withdrawn after review: the heading is not settled: the skyline gives 254 deg, the photographer's shadow 264 deg (used, refined skyline median 0.18 deg), and Plum crater in the photos sits ~40 deg from the nearest crater in the render; the photographer's shadow ends in a straight frame edge"
+    },
+    "eva1_stn2": {
+      "title": "First Station 2 Pan",
+      "magazine": 109,
+      "search_m": 60,
+      "skip": "withdrawn after review: the photographer's shadow appears twice, 37 deg apart, in two parts joined only by nominal steps (four fallbacks in the chain), so part of the pan is misplaced"
+    },
+    "eva2_stn4": {
+      "title": "John's Station 4 Pan",
+      "magazine": 107,
+      "search_m": 60,
+      "skip": "withdrawn after review: hard-edged bright rectangles where the up-sun frames meet the rest, and the brightest ground lies 70 deg from the anti-sun azimuth (heading doubtful); one frame dropped for glare, three rejected"
+    },
+    "eva2_stn5": {
+      "title": "Station 5 Pan",
+      "magazine": 110,
+      "search_m": 60,
+      "resid_max": 0.3,
+      "resid_fade_deg": 15,
+      "publish": true,
+      "check_note": "no prior: the opposition surge is centred 1.3 deg from the anti-sun azimuth and the sun disc lies 0.9-2.4 deg from the computed azimuth"
+    },
+    "eva2_stn6": {
+      "title": "Charlie's Station 6 Pan",
+      "magazine": 108,
+      "search_m": 60,
+      "resid_max": 0.3,
+      "resid_fade_deg": 15,
+      "skip": "withdrawn after review: the black sky cuts a notch into John's helmet, blotchy dark render patches beside the rover, and the fitted position is 77 m from the parked LRV"
+    },
+    "eva2_stn8": {
+      "title": "Charlie's Station 8 pan",
+      "magazine": 108,
+      "search_m": 100,
+      "heading_prior_deg": 267,
+      "heading_window_deg": 6,
+      "skip": "the photographer's position is not pinned: the fit ran to the 60 m limit (65 m S) and, with 100 m, to 107 m from the stop; the opposition surge lies 12 deg from the anti-sun azimuth"
+    },
+    "eva2_stn9": {
+      "title": "Charlie's Station 9 Pan",
+      "magazine": 108,
+      "search_m": 60,
+      "heading_prior_deg": 240,
+      "heading_window_deg": 6,
+      "skip": "withdrawn after review: the opposition surge lies 15 deg from the anti-sun azimuth (a heading prior from it moved the fit to the edge of the search), and rows of dark blotches mark the render below the photos"
+    },
+    "eva2_stn10": {
+      "title": "John's ALSEP pan",
+      "magazine": 114,
+      "search_m": 60,
+      "skip": "John's ALSEP pan covers 109 deg; the rest would be game render"
+    },
+    "eva3_stn11": {
+      "title": "John's Station 11 Pan",
+      "magazine": 116,
+      "search_m": 100,
+      "skip": "the pan covers 199 deg; the result shows hard-edged rectangles between frames of different brightness, and the opposition surge lies 50 deg from the anti-sun azimuth"
+    },
+    "eva3_stn13": {
+      "title": "Station 13 Pan",
+      "magazine": 106,
+      "search_m": 60,
+      "resid_max": 0.3,
+      "resid_fade_deg": 15,
+      "publish": true,
+      "check_note": "no prior: the opposition surge is centred 6 deg from the anti-sun azimuth; Shadow Rock's shadow falls west (sun from the east)"
+    },
+    "eva3_stn10p": {
+      "title": "Station 10-Prime Pan",
+      "magazine": 117,
+      "search_m": 15,
+      "heading_prior_deg": 259,
+      "heading_window_deg": 8,
+      "position_m": [
+        -10,
+        3
+      ],
+      "heading_deg": 259.5,
+      "resid_max": 0.3,
+      "resid_fade_deg": 15,
+      "skip": "withdrawn after review: a missing frame beside the rover leaves a strip of render with dark blotches; the heading had to be set by hand (259.5, from the photographer's shadow, 8 deg from the skyline's 252) and the LM still sits 9 deg from its bearing from the fitted position"
+    }
+  }
+}

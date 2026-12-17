@@ -942,13 +942,16 @@ RESID_MAX = 0.12  # largest local brightness correction carried from the photos 
 RESID_FADE_DEG = 5.0  # it fades out this far from the photos
 
 
-def match_fill_ground(fill, ground, photo, cover):
+def match_fill_ground(fill, ground, photo, cover, resid_max=RESID_MAX, resid_fade_deg=RESID_FADE_DEG):
     """The render matched to the photos (the ground part of tools/pano_stitch.py match_fill; the sky is black).
 
     A global mean/contrast match over the ground both show, then the remaining low-frequency
     difference carried a little way into the gaps. Unlike the Mars version the carried
     difference is smoothed wide, clamped and faded out with distance from the photos: next to a
     long shadowed rim in the photos it otherwise drew dark streaks across the whole gap.
+    resid_max / resid_fade_deg (per pan, default RESID_MAX / RESID_FADE_DEG): a larger clamp on
+    brightening and a longer fade carry the photos' bright down-sun ground (the opposition surge, which the render
+    does not have) further into the render below them instead of ending it at a hard edge.
     """
     Hh, Ww = cover.shape
     el = (0.5 - (np.arange(Hh) + 0.5) / Hh) * 180.0
@@ -969,9 +972,9 @@ def match_fill_ground(fill, ground, photo, cover):
     wlo = (wlo > 0.25).astype(np.float32)
     if wlo.sum() > 0:
         f = ps.box_blur(ps.push_pull(vlo * wlo[..., None], wlo), 4)
-        f = np.clip(f, -RESID_MAX, RESID_MAX)
+        f = np.clip(f, -RESID_MAX, resid_max)  # a larger clamp only brightens: dark rover shadows must not spread
         d = cv2.distanceTransform((wlo < 0.5).astype(np.uint8), cv2.DIST_L2, 5)  # blocks from the photos
-        f = f * np.exp(-d / (RESID_FADE_DEG * hs / 180.0))[..., None]
+        f = f * np.exp(-d / (resid_fade_deg * hs / 180.0))[..., None]
         g_fill = g_fill + np.asarray(
             [np.asarray(Image.fromarray(f[..., k].astype(np.float32)).resize((Ww, Hh), Image.BICUBIC)) for k in range(3)]
         ).transpose(1, 2, 0)
@@ -1299,7 +1302,8 @@ def stitch(stop, c, preview=None):
     gmask = (ground > 0.5).astype(np.float32)
     # where the photos put the skyline below the game's, the render's ground above it is sky too
     gmask *= 1.0 - ps.smoothstep(0.1, 0.6, above).astype(np.float32) * found_sky[None, :]
-    fill_m = match_fill_ground(fill, gmask, photo, np.clip(cover * (above < 0.6), 0, 1))
+    fill_m = match_fill_ground(fill, gmask, photo, np.clip(cover * (above < 0.6), 0, 1),
+                               float(c.get('resid_max', RESID_MAX)), float(c.get('resid_fade_deg', RESID_FADE_DEG)))
     fill_m = fill_m * gmask[..., None]  # sky: black
     if os.environ.get("PANO_DEBUG"):
         Image.fromarray((np.clip(fill_m, 0, 1) * 255).astype(np.uint8)).save(os.path.join(WORK, stop, "debug", "fill_m.jpg"), quality=90)
