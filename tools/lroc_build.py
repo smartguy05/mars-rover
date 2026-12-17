@@ -40,6 +40,8 @@ Steps, each cached under work/<id>/ (delete a file to redo that step):
 import json
 import math
 import os
+import posixpath
+import re
 import subprocess
 import sys
 import time
@@ -98,11 +100,17 @@ def http(url: str, rng: tuple[int, int] | None = None) -> bytes:
     raise SystemExit(f'{url}: giving up')
 
 
+def pds_url(rel: str) -> str:
+    """URL of a product path relative to PDS_BASE ('..' allowed: other directories of the volume)."""
+    base, path = E['PDS_BASE'].split('/data/store/', 1)
+    return f'{base}/data/store/{posixpath.normpath(f"{path}/{rel}")}'
+
+
 def fetch_file(rel: str) -> str:
     """Whole product file, cached in CACHE."""
     fn = f'{CACHE}/{os.path.basename(rel)}'
     if not os.path.exists(fn):
-        url = f'{E["PDS_BASE"]}/{rel}'
+        url = pds_url(rel)
         log(f'  download {url}')
         tmp = fn + '.part'
         subprocess.run(['curl', '-sS', '-f', '-L', '-C', '-', '-A', UA['User-Agent'], '-o', tmp, url], check=True)
@@ -124,7 +132,7 @@ def img_layout(rel: str) -> dict:
     ns = {'p': 'http://pds.nasa.gov/pds4/pds/v1'}
     arr = ET.parse(xml).getroot().find('.//p:Array_2D_Image', ns)
     off = int(arr.find('p:offset', ns).text)
-    dtype = {'IEEE754LSBSingle': '<f4', 'SignedLSB2': '<i2', 'UnsignedByte': 'u1'}[
+    dtype = {'IEEE754LSBSingle': '<f4', 'SignedLSB2': '<i2', 'UnsignedLSB2': '<u2', 'UnsignedByte': 'u1'}[
         arr.find('p:Element_Array/p:data_type', ns).text]
     n = {a.find('p:axis_name', ns).text: int(a.find('p:elements', ns).text) for a in arr.findall('p:Axis_Array', ns)}
     # GDAL reads the attached PDS3 header for the geotransform (the PDS4 labels of
@@ -132,7 +140,7 @@ def img_layout(rel: str) -> dict:
     head = f'{CACHE}/{os.path.basename(rel)[:-4]}.head.IMG'
     if not os.path.exists(head):
         # header + one image row is enough for the PDS driver to read the label
-        open(head, 'wb').write(http(f'{E["PDS_BASE"]}/{rel}', (0, off + n['Sample'] * np.dtype(dtype).itemsize)))
+        open(head, 'wb').write(http(pds_url(rel), (0, off + n['Sample'] * np.dtype(dtype).itemsize)))
     g = subprocess.run(['gdalinfo', '-json', head], capture_output=True, text=True)
     j = json.loads(g.stdout)
     gt = j['geoTransform']
@@ -158,15 +166,15 @@ def fetch_img_window(rel: str, x0: float, y0: float, x1: float, y1: float, part_
             b = min(r1, a + part_rows)
             pf = f'{base}.{a}.part'
             if not os.path.exists(pf):
-                data = http(f'{E["PDS_BASE"]}/{rel}', (L['offset'] + a * row, L['offset'] + b * row))
+                data = http(pds_url(rel), (L['offset'] + a * row, L['offset'] + b * row))
                 blk = np.frombuffer(data, L['dtype']).reshape(b - a, L['w'])[:, c0:c1]
                 blk.tofile(pf)
             out.write(open(pf, 'rb').read())
             os.remove(pf)
             log(f'  {os.path.basename(rel)}: rows {b - r0}/{r1 - r0}')
     os.replace(base + '.raw.part', base + '.raw')
-    gdt = {'<f4': 'Float32', '<i2': 'Int16', 'u1': 'Byte'}[L['dtype']]
-    nod = {'<f4': '-3.4028226550889045e+38', '<i2': '-32768', 'u1': '0'}[L['dtype']]
+    gdt = {'<f4': 'Float32', '<i2': 'Int16', '<u2': 'UInt16', 'u1': 'Byte'}[L['dtype']]
+    nod = {'<f4': '-3.4028226550889045e+38', '<i2': '-32768', '<u2': '0', 'u1': '0'}[L['dtype']]
     open(vrt, 'w').write(f'''<VRTDataset rasterXSize="{c1 - c0}" rasterYSize="{r1 - r0}">
   <GeoTransform>{L["x0"] + c0 * L["dx"]!r}, {L["dx"]!r}, 0, {L["y0"] + r0 * L["dy"]!r}, 0, {L["dy"]!r}</GeoTransform>
   <VRTRasterBand dataType="{gdt}" band="1" subClass="VRTRawRasterBand">
@@ -180,18 +188,51 @@ def fetch_img_window(rel: str, x0: float, y0: float, x1: float, y1: float, part_
     return vrt
 
 
-def warp(src: str, x0: float, y0: float, x1: float, y1: float, res: float, rs: str) -> np.ndarray:
+def fetch_global_window(rel: str, x0: float, y0: float, x1: float, y1: float) -> str:
+    """Window of a global LROC tile (another CRS: WAC GLD100) over product-CRS box (x0, y0)-(x1, y1).
+
+    The tile's own CRS and its scale/offset come from GDAL's reading of the attached
+    PDS3 header; the VRT carries them, so warp(..., t_srs=...) reprojects it.
+    """
+    head = f'{CACHE}/{os.path.basename(rel)[:-4]}.head.IMG'
+    L = img_layout(rel)
+    j = json.loads(subprocess.run(['gdalinfo', '-json', head], check=True, capture_output=True, text=True).stdout)
+    r_tile = float(re.search(r'ELLIPSOID\["[^"]*",([0-9.]+)', j['coordinateSystem']['wkt']).group(1))
+    lat_ts_t = float(re.search(r'standard parallel",([-0-9.]+)', j['coordinateSystem']['wkt']).group(1))
+    lon0_t = float(re.search(r'(?:natural origin|Central_Meridian)",([-0-9.]+)', j['coordinateSystem']['wkt']).group(1))
+    # product-CRS box -> lon/lat -> the tile's CRS (both equirectangular)
+    lon = lambda x: math.degrees((x + X_SHIFT) / (R * KX))  # noqa: E731
+    lat = lambda y: math.degrees(y / R)  # noqa: E731
+    tx = lambda lo: math.radians(lo - lon0_t) * r_tile * math.cos(math.radians(lat_ts_t))  # noqa: E731
+    ty = lambda la: math.radians(la) * r_tile  # noqa: E731
+    vrt = fetch_img_window(rel, tx(lon(x0)), ty(lat(y0)), tx(lon(x1)), ty(lat(y1)))
+    b = j['bands'][0]
+    txt = open(vrt).read()
+    if '<SRS>' not in txt:
+        from xml.sax.saxutils import escape
+        txt = txt.replace('<GeoTransform>', f'<SRS>{escape(j["coordinateSystem"]["wkt"])}</SRS>\n  <GeoTransform>', 1)
+        txt = txt.replace('<ByteOrder>LSB</ByteOrder>', '<ByteOrder>LSB</ByteOrder>'
+                          f'<Offset>{b.get("offset", 0.0)!r}</Offset><Scale>{b.get("scale", 1.0)!r}</Scale>', 1)
+        open(vrt, 'w').write(txt)
+    return vrt
+
+
+def warp(src: str, x0: float, y0: float, x1: float, y1: float, res: float, rs: str,
+         t_srs: str | None = None) -> np.ndarray:
     """src resampled onto the product-CRS grid with corners (x0, y0) top-left, (x1, y1) bottom-right.
 
     Neither side carries an SRS here (all products share one), so gdalwarp only
-    resamples. Returns float32 with NaN for nodata.
+    resamples — unless t_srs (a raster in the product CRS) is given, for a source in
+    another CRS. Returns float32 with NaN for nodata.
     """
     out = f'{WORK}/_warp.bin'
     for f in (out, out[:-4] + '.hdr', out + '.aux.xml'):
         if os.path.exists(f):
             os.remove(f)
     nx, ny = int(round((x1 - x0) / res)), int(round((y0 - y1) / res))
-    subprocess.run(['gdalwarp', '-q', '-overwrite', '-of', 'ENVI', '-ot', 'Float32', '-r', rs,
+    srs = ['-t_srs', subprocess.run(['gdalsrsinfo', '-o', 'wkt', t_srs], check=True, capture_output=True,
+                                    text=True).stdout.strip()] if t_srs else []
+    subprocess.run(['gdalwarp', '-q', '-overwrite', '-of', 'ENVI', '-ot', 'Float32', '-r', rs, *srs,
                     '-te', repr(x0), repr(y1), repr(x1), repr(y0), '-ts', str(nx), str(ny),
                     '-dstnodata', 'nan', '-wm', '2048', '-multi', '-wo', 'NUM_THREADS=ALL_CPUS',
                     src, out], check=True)
@@ -351,6 +392,74 @@ def shadow_holes(nod: np.ndarray, nq: np.ndarray, q: int, v: np.ndarray, fo: np.
             f' fill median {np.median(g):.1f} -> I/F {dark:.1f}')
 
 
+SEAM_SEARCH_M = 50.0  # the seam is looked for this far either side of its guide line
+SEAM_BAND_M = 4.0  # brightness compared over this width on each side of it
+SEAM_FADE_M = 150.0  # the correction fades out over this distance from the seam
+SEAM_ALONG_M = 64.0  # the step is smoothed over this length along the seam
+
+
+def level_seams(img: np.ndarray, seams: str) -> None:
+    """Levels the brightness step at the seams of a two-image orthophoto, in place.
+
+    Each image of the Apollo 15 2 m DTM is a mosaic of the left and right NAC
+    images; where they meet, the two (taken at different emission angles) differ in
+    brightness by up to ~8 % on the Apennine Front's slopes. `seams` holds guide
+    lines "x0,z0,x1,z1;..." (world m, the play area's grid) roughly along each seam.
+    The seam is traced as the path of the largest left/right step within
+    SEAM_SEARCH_M of its guide (dynamic programming, at most one texel sideways per
+    texel down), the step along it is measured (median over SEAM_ALONG_M, then
+    smoothed), and half of it is taken off each side, fading out over SEAM_FADE_M.
+    """
+    H, Wd = img.shape
+    k = max(2, int(round(SEAM_BAND_M / TEX)))
+    srch = int(SEAM_SEARCH_M / TEX)
+    fade = SEAM_FADE_M / TEX
+    for spec in seams.split(';'):
+        x0, z0, x1, z1 = (float(v) / TEX for v in spec.split(','))
+        r0, r1 = max(0, int(z0)), min(H, int(z1))
+        rows = np.arange(r0, r1)
+        guide = x0 + (x1 - x0) * (rows - z0) / (z1 - z0)
+        cols = np.round(guide[:, None] + np.arange(-srch, srch + 1)[None, :]).astype(int)
+        cols = np.clip(cols, k, Wd - k - 1)
+        cs = np.cumsum(np.pad(img[r0:r1], ((0, 0), (1, 0))), axis=1)
+        rr = np.arange(r1 - r0)[:, None]
+        step = (cs[rr, cols + k + 1] - cs[rr, cols + 1]) / k - (cs[rr, cols] - cs[rr, cols - k]) / k
+        # path of the largest |step|, smoothed along the seam so terrain edges do not win
+        sc = ndi.uniform_filter1d(np.abs(step), 32, axis=0)
+        acc = sc.copy()
+        back = np.zeros(acc.shape, np.int8)
+        for i in range(1, len(rows)):
+            prev = np.stack([np.r_[-np.inf, acc[i - 1, :-1]], acc[i - 1], np.r_[acc[i - 1, 1:], -np.inf]])
+            j = np.argmax(prev, axis=0)
+            back[i] = j - 1
+            acc[i] += prev[j, np.arange(prev.shape[1])]
+        path = np.zeros(len(rows), int)
+        path[-1] = int(np.argmax(acc[-1]))
+        for i in range(len(rows) - 1, 0, -1):
+            path[i - 1] = path[i] + back[i, path[i]]
+        sv = step[np.arange(len(rows)), path]
+        n = int(SEAM_ALONG_M / TEX)
+        med = np.array([np.median(sv[max(0, i - n // 2):i + n // 2 + 1]) for i in range(0, len(sv), 8)])
+        med = np.interp(np.arange(len(sv)), np.arange(0, len(sv), 8), med)
+        s = ndi.gaussian_filter1d(med, n / 2, mode='nearest')
+        # the correction tapers in over SEAM_FADE_M at the guide's ends inside the image
+        taper = np.ones(len(rows))
+        for end, inside in ((0, r0 > 0), (len(rows) - 1, r1 < H)):
+            if inside:
+                taper = np.minimum(taper, np.clip(np.abs(np.arange(len(rows)) - end) / fade, 0, 1))
+        s *= taper
+        seam_c = cols[np.arange(len(rows)), path].astype(np.float64)
+        cc = np.arange(Wd)[None, :]
+        for a in range(0, len(rows), 1024):
+            b = min(len(rows), a + 1024)
+            d = cc - seam_c[a:b, None] - 0.5  # > 0: right of the seam
+            f = np.clip(1 - np.abs(d) / fade, 0, 1)
+            img[r0 + a:r0 + b] -= (np.sign(d) * f * (s[a:b, None] / 2)).astype(img.dtype)
+        log(f'  seam {spec}: step along it median {np.median(s):+.3f}, p5..p95'
+            f' {np.percentile(s, 5):+.3f}..{np.percentile(s, 95):+.3f}; path x {seam_c.min() * TEX:.0f}..'
+            f'{seam_c.max() * TEX:.0f} m')
+
+
 def ortho() -> tuple[np.ndarray, tuple[float, float]]:
     """8-bit texture on the play-area grid, and the linear map (I/F lo, hi) -> 0..255 it used."""
     out = f'{WORK}/ortho_tex.png'
@@ -398,6 +507,8 @@ def ortho() -> tuple[np.ndarray, tuple[float, float]]:
         img[sl] = wm * img[sl] + (1 - wm) * fo[sl]
     del fo
     img = img[mt:-mt, mt:-mt]
+    if E.get('ORTHO_SEAMS'):
+        level_seams(img, E['ORTHO_SEAMS'])
     old = f'{WORK}/ortho_stretch.json'
     if os.path.exists(old):
         # a rebuild keeps the stretch, so tiles away from a change come out byte-identical
@@ -462,6 +573,56 @@ def fill_nan(a: np.ndarray) -> np.ndarray:
     return z[tuple(idx)]
 
 
+def merge_extra(a: np.ndarray, b: np.ndarray, what: str, ratio: bool = False, blend: int = 12):
+    """a's gaps from b (offset, or scaled when ratio, to agree over the overlap), blended over `blend` samples."""
+    both = np.isfinite(a) & np.isfinite(b)
+    if both.sum() < 50:
+        # (Mons Hadley's DTM and the 5 m DTM barely touch) both are tied to LOLA: no offset
+        log(f'  backdrop {what}: only {int(both.sum())} samples overlap; taken as is')
+        out = np.where(np.isfinite(a), a, b)
+        return out.astype(np.float32), 1.0 if ratio else 0.0
+    if ratio:
+        k = float(np.median(a[both] / b[both]))
+        b = b * k
+        log(f'  backdrop {what}: fill = {k:.4f} * extra ({int(both.sum())} samples)')
+    else:
+        d = a[both] - b[both]
+        k = float(np.median(d))
+        b = b + k
+        log(f'  backdrop {what}: fill - extra median {k:+.2f} m, MAD {float(np.median(np.abs(d - k))):.2f} m'
+            f' ({int(both.sum())} samples)')
+    w = np.clip(ndi.distance_transform_edt(np.isfinite(a)) / blend, 0, 1)
+    out = np.where(np.isfinite(a), a, b)
+    out = np.where(both, w * a + (1 - w) * b, out)
+    return out.astype(np.float32), k
+
+
+def relight(img: np.ndarray, hz: np.ndarray, res: float, sun_src: str, sun_dst: str, what: str) -> np.ndarray:
+    """img with the shading of sun_src on heights hz swapped for sun_dst's (NaN where sun_src left it dark).
+
+    Both shadings are taken relative to flat ground, so the overall level stays and
+    the clip bounds the per-texel change."""
+    def rel(sun):
+        el = math.radians(float(sun.split()[1]))
+        return lunar_shade(hz, res, sun) / (math.sin(el) / (math.sin(el) + 1))
+    r_src, r_dst = rel(sun_src), rel(sun_dst)
+    dark = r_src < 0.3
+    log(f'  {what} relit from sun {sun_src} to {sun_dst} ({float(np.mean(dark & np.isfinite(img))):.3f} of it'
+        ' too dark under its own sun: filled from around)')
+    return np.where(dark, np.nan, img * np.clip(r_dst / np.maximum(r_src, 1e-3), 0.4, 2.5)).astype(np.float32)
+
+
+def lunar_shade(h: np.ndarray, res: float, sun: str) -> np.ndarray:
+    """Lunar-Lambert-like brightness cos i / (cos i + 1) of heightfield h (rows north to south) for sun 'az el'."""
+    az, el = (math.radians(float(v)) for v in sun.split())
+    gy, gx = np.gradient(h, res)  # gy: change per row = toward the south
+    n = np.stack([-gx, gy, np.ones_like(h)])  # east, north, up
+    n /= np.linalg.norm(n, axis=0)
+    s = np.array([math.sin(az) * math.cos(el), math.cos(az) * math.cos(el), math.sin(el)])
+    ci = np.clip(np.tensordot(s, n, 1), 0, 1)
+    return ci / (ci + 1)
+
+
 def backdrop(stretch):
     """Coarse heightmap + texture of the surroundings, for the backdrop mesh of the distant mountains."""
     res = float(E['BACKDROP_RES'])
@@ -469,8 +630,17 @@ def backdrop(stretch):
     pad = float(E['BACKDROP_PAD_M'])
     fd_fn = fetch_file(E['FILL_DTM'])
     F = gdal_geo(fd_fn)
+    # optional extra DTM + orthophoto for the backdrop only, beyond the fill DTM
+    # (Apollo 15: Mons Hadley's own DTM; same CRS as the others)
+    xd_fn = fetch_file(E['BACKDROP_EXTRA_DTM']) if E.get('BACKDROP_EXTRA_DTM') else None
+    if xd_fn:
+        X = gdal_geo(xd_fn)
+        x0u, y0u = min(F['x0'], X['x0']), max(F['y0'], X['y0'])
+        x1u = max(F['x0'] + F['w'] * F['dx'], X['x0'] + X['w'] * X['dx'])
+        y1u = min(F['y0'] + F['h'] * F['dy'], X['y0'] + X['h'] * X['dy'])
+        F = {**F, 'x0': x0u, 'y0': y0u, 'w': (x1u - x0u) / F['dx'], 'h': (y1u - y0u) / F['dy']}
     # backdrop rectangle (edges) in product CRS: the play area's texel edges + pad,
-    # clipped to the fill DTM and snapped to whole backdrop samples
+    # clipped to the fill DTM (and the extra one) and snapped to whole backdrop samples
     ex0, ey0 = OX_P - pad, OY_P + pad
     ex1, ey1 = OX_P + bbox['width_m'] + pad, OY_P - bbox['height_m'] - pad
     fx1, fy1 = F['x0'] + F['w'] * F['dx'], F['y0'] + F['h'] * F['dy']
@@ -478,6 +648,9 @@ def backdrop(stretch):
     nt = max(0, math.ceil((ey0 - F['y0']) / res))
     nr = max(0, math.ceil((ex1 - fx1) / res))
     nb = max(0, math.ceil((fy1 - ey1) / res))
+    gl_rel = E.get('BACKDROP_GLOBAL_DTM')
+    if gl_rel:  # a global DTM covers the whole rectangle: no clipping
+        nl = nt = nr = nb = 0
     ex0 += nl * res
     ey0 -= nt * res
     ex1 -= nr * res
@@ -489,6 +662,20 @@ def backdrop(stretch):
     # outside the DTM (the notches between its strips): filled smoothly from around;
     # the sample next to the edge averages few pixels, so it goes too
     hb[ndi.binary_dilation(~np.isfinite(hb))] = np.nan
+    if xd_fn:
+        he = warp(xd_fn, ex0, ey0, ex1, ey1, res, 'average')
+        he[ndi.binary_dilation(~np.isfinite(he))] = np.nan
+        hb[ndi.binary_dilation(~np.isfinite(hb), iterations=2)] = np.nan  # SOCET edge samples
+        he[ndi.binary_dilation(~np.isfinite(he), iterations=2)] = np.nan
+        hb, st = merge_extra(hb, he, 'heights')
+        cover = float(np.isfinite(hb).mean())
+    nac = np.isfinite(hb)  # where NAC heights (and so NAC imagery) exist
+    if gl_rel:
+        # beyond the NAC DTMs: the 100 m WAC GLD100 (reprojected), offset to meet them
+        pad_g = 2000.0
+        gv = fetch_global_window(gl_rel, ex0 - pad_g, ey0 + pad_g, ex1 + pad_g, ey1 - pad_g)
+        hg = warp(gv, ex0, ey0, ex1, ey1, res, 'cubic', t_srs=fd_fn)
+        hb, _ = merge_extra(hb, hg, 'heights (global DTM)', blend=25)
     hb = fill_nan(hb)
     bzmin, bzmax = float(hb.min()), float(hb.max())
     q = np.round((hb - bzmin) / (bzmax - bzmin) * 65535).astype(np.uint16)
@@ -497,6 +684,17 @@ def backdrop(stretch):
     # own I/F stretch through their overlap
     bo_fn = fetch_file(E['BACKDROP_ORTHO'])
     tb = warp(bo_fn, ex0, ey0, ex1, ey1, tres, 'average')
+    if xd_fn:
+        te = warp(fetch_file(E['BACKDROP_EXTRA_ORTHO']), ex0, ey0, ex1, ey1, tres, 'average')
+        te[(te <= 0) | ndi.binary_dilation(~np.isfinite(te))] = np.nan
+        tb[ndi.binary_dilation(~np.isfinite(tb))] = np.nan
+        if E.get('BACKDROP_EXTRA_SUN'):
+            # the extra orthophoto was taken under another sun: its baked shading is
+            # swapped for the play-area orthophoto's (SUN), on the backdrop's heights
+            hz = ndi.zoom(hb, res / tres, order=1)[:te.shape[0], :te.shape[1]]
+            hz = np.pad(hz, ((0, te.shape[0] - hz.shape[0]), (0, te.shape[1] - hz.shape[1])), mode='edge')
+            te = relight(te, hz, tres, E['BACKDROP_EXTRA_SUN'], E['SUN'], 'extra orthophoto')
+        tb, _ = merge_extra(tb, te, 'texture', ratio=True)
     x0, y0, x1, y1, mt = ortho_window()
     main = warp(fetch_img_window(E['ORTHO'], x0 - 8, y0 + 8, x1 + 8, y1 - 8), ex0, ey0, ex1, ey1, tres, 'average')
     both = np.isfinite(tb) & np.isfinite(main)
@@ -506,17 +704,65 @@ def backdrop(stretch):
     hole = ndi.binary_dilation(~np.isfinite(tb))
     tb[hole] = np.nan
     lo, hi = stretch
-    t = (fill_nan(p1 * tb) - lo) / (hi - lo) * 255
-    # a filled patch gets the grain of real ground (high-pass, from a random offset),
-    # so it does not read as a smooth smear
-    tv = np.where(hole, np.nan, t)
-    grain = np.nan_to_num(tv - ndi.gaussian_filter(np.nan_to_num(tv, nan=float(np.nanmedian(tv))), 6))
-    rng = np.random.default_rng(17)
-    oy, ox = rng.integers(0, t.shape[0] // 2), rng.integers(0, t.shape[1] // 2)
-    grain = np.where(np.roll(hole, (oy, ox), axis=(0, 1)), 0, np.roll(grain, (oy, ox), axis=(0, 1)))
-    t = np.clip(t + grain * ndi.gaussian_filter(hole.astype(float), 1.5), 0, 255)
+    if E.get('BACKDROP_GLOBAL_ORTHO'):
+        # outside the NAC imagery: the 100 m WAC global mosaic, matched to the NAC
+        # imagery over their overlap, with SUN's shading (as the photographed ground has)
+        gw = fetch_global_window(E['BACKDROP_GLOBAL_ORTHO'], ex0 - 2000, ey0 + 2000, ex1 + 2000, ey1 - 2000)
+        w = warp(gw, ex0, ey0, ex1, ey1, tres, 'cubic', t_srs=fd_fn)
+        w = fill_nan(w)
+        ok = np.isfinite(tb) & (w > 0)
+        kw = float(np.median(tb[ok] / w[ok]))
+        log(f'  backdrop texture (global mosaic): NAC = {kw:.4f} * WAC ({int(ok.sum())} texels)')
+        w *= kw
+        hz = ndi.zoom(hb, res / tres, order=1)[:w.shape[0], :w.shape[1]]
+        hz = np.pad(hz, ((0, w.shape[0] - hz.shape[0]), (0, w.shape[1] - hz.shape[1])), mode='edge')
+        # the mosaic's own sun, fitted to the backdrop heights (grid search for the best
+        # correlation of brightness with shading)
+        sub = (slice(None, None, 4), slice(None, None, 4))
+        best = (-2.0, None)
+        for az in range(0, 360, 5):
+            for el in range(10, 80, 5):
+                sh = lunar_shade(hz[sub], tres * 4, f'{az} {el}')
+                c = float(np.corrcoef(sh.ravel(), w[sub].ravel())[0, 1])
+                if c > best[0]:
+                    best = (c, f'{az} {el}')
+        # its sun is low (a relit texel would be mostly guesswork), so: its shadows are
+        # filled from around, its detail under 1 km kept as is, and its broad brightness
+        # (albedo) given SUN's shading on the backdrop heights
+        el_s = math.radians(float(best[1].split()[1]))
+        dark = lunar_shade(hz, tres, best[1]) / (math.sin(el_s) / (math.sin(el_s) + 1)) < 0.3
+        log(f'  global mosaic sun fitted: {best[1]} (correlation {best[0]:.2f}); {dark.mean():.3f} of it in'
+            ' its own shadow, filled from around')
+        w = fill_nan(np.where(ndi.binary_dilation(dark, iterations=2), np.nan, w))
+        el = math.radians(float(E['SUN'].split()[1]))
+        rel = lunar_shade(hz, tres, E['SUN']) / (math.sin(el) / (math.sin(el) + 1))
+        lp = ndi.gaussian_filter(w, 1000 / tres)
+        g = lp * rel + (w - lp)
+        # NAC imagery where it exists, the WAC-based texture elsewhere, feathered over 400 m
+        tn = np.where(hole, np.nan, tb)
+        both = np.isfinite(tn)
+        # the broad difference to the NAC imagery, carried outward from its edge and faded out
+        den = ndi.gaussian_filter(both * 1.0, 25)
+        num = ndi.gaussian_filter(np.where(both, tn - g, 0), 25)
+        g = g + num / np.maximum(den, 1e-3) * np.clip(den * 5, 0, 1)
+        wf = np.clip(ndi.distance_transform_edt(both) / (400 / tres), 0, 1)
+        t = (np.where(both, wf * np.nan_to_num(tn) + (1 - wf) * g, g) * p1 - lo) / (hi - lo) * 255
+        t = np.clip(t, 0, 255)
+    else:
+        t = (fill_nan(p1 * tb) - lo) / (hi - lo) * 255
+        # a filled patch gets the grain of real ground (high-pass, from a random offset),
+        # so it does not read as a smooth smear
+        tv = np.where(hole, np.nan, t)
+        grain = np.nan_to_num(tv - ndi.gaussian_filter(np.nan_to_num(tv, nan=float(np.nanmedian(tv))), 6))
+        rng = np.random.default_rng(17)
+        oy, ox = rng.integers(0, t.shape[0] // 2), rng.integers(0, t.shape[1] // 2)
+        grain = np.where(np.roll(hole, (oy, ox), axis=(0, 1)), 0, np.roll(grain, (oy, ox), axis=(0, 1)))
+        t = np.clip(t + grain * ndi.gaussian_filter(hole.astype(float), 1.5), 0, 255)
     Image.fromarray(tint(t, np.random.default_rng(7))).save(f'{TERRAIN}/backdrop_tex.webp', quality=80, method=6)
+    extra = {'extra_dtm': os.path.basename(E['BACKDROP_EXTRA_DTM']),
+             'extra_ortho': os.path.basename(E['BACKDROP_EXTRA_ORTHO'])} if xd_fn else {}
     return {
+        **extra,
         'height': 'backdrop_height.png',
         'texture': 'backdrop_tex.webp',
         'note': 'coarse surroundings for a backdrop mesh, from the 5 m DTM (area-averaged) and the 5 m '
@@ -537,7 +783,29 @@ def backdrop(stretch):
     }
 
 
+def dry_run():
+    """Print the box, grid and CRS this build would write and diff them against the committed meta.json."""
+    meta = {'crs': E['CRS_LABEL'], 'origin_x': origin_x, 'origin_y': origin_y, 'width_m': bbox['width_m'],
+            'height_m': bbox['height_m'], 'chunk_m': bbox['chunk_m'], 'chunks_x': bbox['chunks_x'],
+            'chunks_y': bbox['chunks_y'], 'height_res_m': DTM_RES, 'tex_tile_px': int(E['TEX_TILE_PX']),
+            'tex_m_per_px': TEX, 'source': E['SOURCE_LABEL'],
+            'sol_range': [int(v) for v in E['TIME_RANGE'].split()], 'radius_m': R, 'lat_ts_deg': LAT_TS,
+            'anchor': {'lon': float(E['ANCHOR_LON']), 'lat': float(E['ANCHOR_LAT']), 'note': E['ANCHOR_NOTE']},
+            'sources': {k: os.path.basename(E[k]) for k in ('DTM', 'FILL_DTM', 'ORTHO', 'FILL_ORTHO', 'BACKDROP_ORTHO')}}
+    print(json.dumps(meta, indent=1))
+    fn = f'{TERRAIN}/meta.json'
+    if not os.path.exists(fn):
+        print(f'no committed {fn} to compare with')
+        return
+    old = json.load(open(fn))
+    diff = {k: (old.get(k), v) for k, v in meta.items() if old.get(k) != v}
+    print('differences from the committed meta.json (elevation range, backdrop and far tiles not compared):')
+    print(json.dumps(diff, indent=1) if diff else 'none: same box, grid, resolution and CRS')
+
+
 def main():
+    if E.get('DRY_RUN') == '1':
+        return dry_run()
     json.dump({'ix0': ix0, 'iy0': iy0, 'W': W, 'H': H, 'dtm_res': DTM_RES, 'tex_m_per_px': TEX,
                'origin_x': origin_x, 'origin_y': origin_y, 'x_shift': X_SHIFT},
               open(f'{WORK}/geometry.json', 'w'), indent=1)

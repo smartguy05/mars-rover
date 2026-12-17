@@ -1,0 +1,6 @@
+{
+  "note": "Hardware at the Apollo 15 site, drawn by src/world/props.ts. The LM Falcon stands at the eva1_lm stop (the table point, which agrees with the descent stage in the LROC orthophoto) with both stages, as it stood during the three EVAs; its front (ladder, hatch) is taken to face west, along the landing approach, by assumption. No flag or ALSEP yet: their Apollo 15 layouts (the flag's place, the ALSEP's own experiments, which differ from Apollo 17's) are still to be read off the journal and the orthophoto.",
+  "props": [
+    { "type": "lm", "stop": "eva1_lm", "headingDeg": 270, "stages": "full" }
+  ]
+}

@@ -8,7 +8,8 @@
 #               and output folder; see jezero.sh and apollo17.sh.
 #   --ctx       Jezero only: small CTX products (fast, coarse) to validate the pipeline
 #   --dry-run   compute the play-area box and print the meta.json the run would write
-#               (elevation range excepted, which needs the DTM), changing nothing in public/
+#               (elevation range excepted, which needs the DTM) and how it differs from the
+#               committed one, changing nothing in public/
 #
 # Source kinds:
 #   usgs-geotiff   GDAL remote-crops the GeoTIFFs over HTTP (/vsicurl, no full download);
@@ -62,7 +63,11 @@ diff = {k: (old.get(k), new.get(k)) for k in set(new) | set(old)
 print(json.dumps(diff, indent=1) if diff else 'none: same box, grid, resolution and CRS')
 PY
   else
-    echo "(lroc-geotiff: tools/lroc_build.py snaps this box to the DTM's pixel centres; box above)"
+    # lroc-geotiff: lroc_build.py snaps the box to the DTM's pixel centres (reads only the
+    # DTM's header; downloads it first if it is not cached) and diffs against meta.json
+    export SOURCE_LABEL TIME_RANGE ANCHOR_LON ANCHOR_LAT ANCHOR_NOTE CENTER_LON_DEG PDS_BASE
+    export DTM FILL_DTM ORTHO FILL_ORTHO BACKDROP_ORTHO ORTHO_MPP TEX_TILE_PX
+    DRY_RUN=1 python3 -I tools/lroc_build.py
   fi
   exit 0
 fi
@@ -104,6 +109,11 @@ lroc-geotiff)
   export SOURCE_LABEL TIME_RANGE ANCHOR_LON ANCHOR_LAT ANCHOR_NOTE CENTER_LON_DEG PDS_BASE
   export DTM FILL_DTM ORTHO FILL_ORTHO BACKDROP_ORTHO ORTHO_MPP TEX_TILE_PX
   export BACKDROP_RES BACKDROP_TEX_RES BACKDROP_PAD_M
+  # optional: a backdrop-only DTM + orthophoto beyond FILL_DTM, relit from its own sun to SUN
+  export BACKDROP_EXTRA_DTM="${BACKDROP_EXTRA_DTM:-}" BACKDROP_EXTRA_ORTHO="${BACKDROP_EXTRA_ORTHO:-}"
+  export BACKDROP_EXTRA_SUN="${BACKDROP_EXTRA_SUN:-}" SUN="${SUN:-}"
+  # optional: guide lines along seams inside ORTHO to level (lroc_build.py level_seams)
+  export ORTHO_SEAMS="${ORTHO_SEAMS:-}" BACKDROP_GLOBAL_DTM="${BACKDROP_GLOBAL_DTM:-}" BACKDROP_GLOBAL_ORTHO="${BACKDROP_GLOBAL_ORTHO:-}"
   # downloaded products are untrusted data: -I keeps the working directory off sys.path
   python3 -I tools/lroc_build.py
   ;;

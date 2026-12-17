@@ -1,0 +1,41 @@
+{
+  "type": "FeatureCollection",
+  "name": "apollo15_stops",
+  "note": "Provisional: only the hardware positions from LROC's anthropogenic-objects table (Wagner et al. 2017), as published (the LM's descent stage and shadow in the LROC orthophoto agree with the table point within ~1 m, so no shift is applied). The crew's geology stations are still to be placed. sol = EVA number. Lon/lat on the IAU Moon sphere, equirectangular, standard parallel 26 deg as in terrain/meta.json.",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "RMC": "eva1_lm",
+        "sol": 1,
+        "eva": 1,
+        "label": "Lunar module Falcon",
+        "timeLabel": "EVA 1",
+        "Note": "Falcon, where Scott and Irwin landed on 30 July 1971 at the edge of Hadley Rille; its descent stage still stands there.",
+        "lon": 3.6333,
+        "lat": 26.13239,
+        "dist_total_m": 0,
+        "position": "table point (agrees with the descent stage and its shadow in the orthophoto within ~1 m)",
+        "sources": ["LROC anthropogenic objects, Wagner et al. 2017 (doi:10.1016/j.icarus.2016.05.011)"]
+      },
+      "geometry": { "type": "Point", "coordinates": [3.6333, 26.13239] }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "RMC": "eva1_alsep",
+        "sol": 1,
+        "eva": 1,
+        "label": "ALSEP",
+        "timeLabel": "EVA 1",
+        "Note": "The surface experiments package, set up north-west of the LM at the end of the first moonwalk; the laser reflector still answers ranging from Earth.",
+        "lon": 3.62991,
+        "lat": 26.13406,
+        "dist_total_m": 0,
+        "position": "table point (central station)",
+        "sources": ["LROC anthropogenic objects, Wagner et al. 2017 (doi:10.1016/j.icarus.2016.05.011)"]
+      },
+      "geometry": { "type": "Point", "coordinates": [3.62991, 26.13406] }
+    }
+  ]
+}

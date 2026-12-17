@@ -1,0 +1,76 @@
+{
+  "crs": "Equirectangular Moon sphere (R=1737400m, std parallel 26)",
+  "origin_x": 95439.42851099838,
+  "origin_y": 793957.0000002368,
+  "width_m": 6144,
+  "height_m": 7680,
+  "chunk_m": 256,
+  "chunks_x": 24,
+  "chunks_y": 30,
+  "z_min": -2242.03076171875,
+  "z_max": -1176.943359375,
+  "height_res_m": 2.0000000000006,
+  "tex_tile_px": 512,
+  "tex_m_per_px": 0.5,
+  "source": "lroc-nac-dtm-2m",
+  "sol_range": [
+    1,
+    3
+  ],
+  "radius_m": 1737400.0,
+  "lat_ts_deg": 26.0,
+  "anchor": {
+    "lon": 3.6333,
+    "lat": 26.13239,
+    "note": "LM Falcon descent stage, LROC anthropogenic-objects table (Wagner et al. 2017): elevation -1931.3 m, +-1 m"
+  },
+  "sources": {
+    "DTM": "NAC_DTM_APOLLO15.TIF",
+    "FILL_DTM": "NAC_DTM_APOLLO15_2.TIF",
+    "ORTHO": "NAC_DTM_APOLLO15_M111578606_50CM.IMG",
+    "FILL_ORTHO": "NAC_DTM_APOLLO15_2_M1121224102_120CM.IMG",
+    "BACKDROP_ORTHO": "NAC_DTM_APOLLO15_2_M1121224102_5M.IMG"
+  },
+  "backdrop": {
+    "extra_dtm": "NAC_DTM_MONSHADLEY1.TIF",
+    "extra_ortho": "NAC_DTM_MONSHADLEY1_M1471437226_3M.IMG",
+    "height": "backdrop_height.png",
+    "texture": "backdrop_tex.webp",
+    "note": "coarse surroundings for a backdrop mesh, from the 5 m DTM (area-averaged) and the 5 m orthophoto mosaic. Sample (i, j) sits at world x = world_x0 + (i + 0.5) * res_m, z = world_z0 + (j + 0.5) * res_m, y = z_min + v * (z_max - z_min) - meta.z_min; the texture spans the same rectangle.",
+    "world_x0": -15000.0,
+    "world_z0": -15000.0,
+    "width_m": 36160.0,
+    "height_m": 37680.0,
+    "res_m": 40.0,
+    "samples": [
+      904,
+      942
+    ],
+    "z_min": -2239.435546875,
+    "z_max": 2121.627685546875,
+    "tex_m_per_px": 20.0,
+    "tex_px": [
+      1808,
+      1884
+    ],
+    "coverage": 0.483802820209308,
+    "matched": {
+      "fit": [
+        -7.987,
+        1.0842
+      ],
+      "residual_sigma_m": 300,
+      "fade_m": 1500
+    }
+  },
+  "far_tiles": {
+    "dir": "far",
+    "group": 4,
+    "px_per_chunk": 256,
+    "groups": [
+      6,
+      8
+    ],
+    "note": "merged far-terrain textures (tools/far_tiles.py): far/<gx>_<gy>.webp covers chunks gx*group .. +group-1 by gy*group .. +group-1, clipped at the east/south edges"
+  }
+}
