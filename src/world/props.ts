@@ -13,6 +13,17 @@ import type { Waypoint } from '../waypoints/waypoints';
 //   { "type": "flag",  "stop": "eva1_lm", "offset": { "bearingDeg": 330, "distanceM": 10 }, "flyDeg": 90 }
 //   { "type": "alsep", "stop": "eva1_alsep", "earth": { "azimuthDeg": 240, "elevationDeg": 54 } }
 //
+// An ALSEP without `experiments` is Apollo 17's array (RTG and experiments at
+// fixed offsets in buildAlsep). With them, the RTG goes at `rtg` and each listed
+// experiment at its bearing and distance from the central station:
+//   "rtg": { "bearingDeg": 95, "distanceM": 3.4 },
+//   "experiments": [ { "kind": "pse", "bearingDeg": 297, "distanceM": 3.4 }, ... ]
+// kinds: pse (passive seismometer), lsm (magnetometer), sws (solar wind
+// spectrometer), side (ion detector on its ground screen), ccig (cold cathode
+// gauge), hfe (heat-flow electronics), probe (heat-flow probe hole), lrrr (laser
+// retroreflector, tilted toward the Earth; no cable), and Apollo 17's lsg, leam,
+// lace, lspe.
+//
 // headingDeg / bearingDeg / flyDeg are compass azimuths (clockwise from north).
 // Everything is built from primitives at true size and merged into one mesh per
 // material; materials are MeshStandardMaterial so main.ts's traversal hands them
@@ -29,6 +40,14 @@ export interface PropSpec {
   stages?: 'full' | 'descent';
   flyDeg?: number;
   earth?: { azimuthDeg: number; elevationDeg: number };
+  rtg?: { bearingDeg: number; distanceM: number };
+  experiments?: AlsepExperiment[];
+}
+
+export interface AlsepExperiment {
+  kind: 'pse' | 'lsm' | 'sws' | 'side' | 'ccig' | 'hfe' | 'probe' | 'lrrr' | 'lsg' | 'leam' | 'lace' | 'lspe';
+  bearingDeg: number;
+  distanceM: number;
 }
 
 interface PropsFile {
@@ -86,7 +105,7 @@ export async function loadProps(
         : spec.type === 'flag'
           ? buildFlag(m, (spec.flyDeg ?? 90) * DEG)
           : spec.type === 'alsep'
-            ? buildAlsep(m, field, p, spec.earth ?? { azimuthDeg: 240, elevationDeg: 54 })
+            ? buildAlsep(m, field, p, spec.earth ?? { azimuthDeg: 240, elevationDeg: 54 }, spec)
             : null;
     if (!obj) continue;
     if (spec.type === 'flag') obj.position.set(p.x, field.heightAt(p.x, p.z), p.z);
@@ -500,7 +519,13 @@ function buildFlag(m: Mats, fly: number): THREE.Group {
  * the experiments around it, each joined to the station by a flat cable. The
  * layout follows the plan's arrangement only roughly (positions approximate).
  */
-function buildAlsep(m: Mats, field: Heightfield, p: { x: number; z: number }, earth: { azimuthDeg: number; elevationDeg: number }): THREE.Group {
+function buildAlsep(
+  m: Mats,
+  field: Heightfield,
+  p: { x: number; z: number },
+  earth: { azimuthDeg: number; elevationDeg: number },
+  layout: Pick<PropSpec, 'rtg' | 'experiments'> = {},
+): THREE.Group {
   const root = new THREE.Group();
   root.name = 'alsep';
   const ground = (dx: number, dz: number) => field.heightAt(p.x + dx, p.z + dz);
@@ -554,8 +579,9 @@ function buildAlsep(m: Mats, field: Heightfield, p: { x: number; z: number }, ea
     }
     const g = new THREE.Group();
     b.build(g);
-    place(g, 2.8, 1.0);
-    parts.push(['rtg', 2.8, 1.0]);
+    const [rx, rz] = layout.rtg ? offsetXZ(layout.rtg.bearingDeg, layout.rtg.distanceM) : [2.8, 1.0];
+    place(g, rx, rz);
+    parts.push(['rtg', rx, rz]);
   }
 
   // experiments: small boxes in their blankets with sunshades
@@ -574,18 +600,43 @@ function buildAlsep(m: Mats, field: Heightfield, p: { x: number; z: number }, ea
     place(g, dx, dz);
     parts.push([name, dx, dz]);
   };
-  experiment(0.35, 0.4, 0.35, true, m.white, -1.5, -7.5, 'lsg'); // lunar surface gravimeter
-  experiment(0.35, 0.25, 0.3, true, m.goldSmooth, -8.5, 1.5, 'leam'); // ejecta and meteorites
-  experiment(0.3, 0.3, 0.3, false, m.white, 1.5, -9.5, 'lace'); // atmospheric composition
-  experiment(0.4, 0.18, 0.3, true, m.white, -4.0, 8.5, 'hfe'); // heat-flow electronics
-  experiment(0.5, 0.3, 0.4, false, m.goldSmooth, 6.5, -5.5, 'lspe'); // seismic profiling electronics
-  // heat-flow probe holes: two emplacement markers 10 m apart beside the HFE
-  for (const [dx, dz] of [[-9.0, 9.5], [1.0, 9.5]]) {
+  const probe = (dx: number, dz: number) => {
     const b = new Batch();
     b.add(m.white, tube(v3(0, -0.05, 0), v3(0, 0.08, 0), 0.03, 8));
     const g = new THREE.Group();
     b.build(g);
     place(g, dx, dz);
+  };
+  if (!layout.experiments) {
+    // Apollo 17's array
+    experiment(0.35, 0.4, 0.35, true, m.white, -1.5, -7.5, 'lsg'); // lunar surface gravimeter
+    experiment(0.35, 0.25, 0.3, true, m.goldSmooth, -8.5, 1.5, 'leam'); // ejecta and meteorites
+    experiment(0.3, 0.3, 0.3, false, m.white, 1.5, -9.5, 'lace'); // atmospheric composition
+    experiment(0.4, 0.18, 0.3, true, m.white, -4.0, 8.5, 'hfe'); // heat-flow electronics
+    experiment(0.5, 0.3, 0.4, false, m.goldSmooth, 6.5, -5.5, 'lspe'); // seismic profiling electronics
+    // heat-flow probe holes: two emplacement markers 10 m apart beside the HFE
+    for (const [dx, dz] of [[-9.0, 9.5], [1.0, 9.5]]) probe(dx, dz);
+  } else {
+    for (const e of layout.experiments) {
+      const [dx, dz] = offsetXZ(e.bearingDeg, e.distanceM);
+      switch (e.kind) {
+        case 'lsg': experiment(0.35, 0.4, 0.35, true, m.white, dx, dz, e.kind); break;
+        case 'leam': experiment(0.35, 0.25, 0.3, true, m.goldSmooth, dx, dz, e.kind); break;
+        case 'lace': experiment(0.3, 0.3, 0.3, false, m.white, dx, dz, e.kind); break;
+        case 'hfe': experiment(0.4, 0.18, 0.3, true, m.white, dx, dz, e.kind); break;
+        case 'lspe': experiment(0.5, 0.3, 0.4, false, m.goldSmooth, dx, dz, e.kind); break;
+        case 'probe': probe(dx, dz); break;
+        default: {
+          const g = new THREE.Group();
+          g.name = e.kind;
+          const b = new Batch();
+          buildExperiment(b, m, e.kind, earth);
+          b.build(g);
+          place(g, dx, dz);
+          if (e.kind !== 'lrrr' && e.kind !== 'ccig') parts.push([e.kind, dx, dz]);
+        }
+      }
+    }
   }
 
   // flat cables from the station to each part, lying on the ground
@@ -609,4 +660,71 @@ function buildAlsep(m: Mats, field: Heightfield, p: { x: number; z: number }, ea
     root.add(g);
   }
   return root;
+}
+
+/** Ground offset (x east, z south) of a compass bearing and distance. */
+function offsetXZ(bearingDeg: number, distanceM: number): [number, number] {
+  const b = bearingDeg * DEG;
+  return [Math.sin(b) * distanceM, -Math.cos(b) * distanceM];
+}
+
+/** The Apollo 15-style experiments, around their own origin on the ground, at true size (approximate shapes). */
+function buildExperiment(b: Batch, m: Mats, kind: AlsepExperiment['kind'], earth: { azimuthDeg: number; elevationDeg: number }): void {
+  switch (kind) {
+    case 'pse': {
+      // seismometer under its aluminised-mylar thermal shroud, spread flat on the ground
+      b.add(m.silver, at(new THREE.CylinderGeometry(0.9, 0.95, 0.03, 24), v3(0, 0.015, 0)));
+      b.add(m.silver, tube(v3(0, 0.03, 0), v3(0, 0.33, 0), 0.12, 12, 0.14));
+      b.add(m.goldSmooth, at(new THREE.CylinderGeometry(0.06, 0.06, 0.06, 10), v3(0, 0.36, 0)));
+      break;
+    }
+    case 'lsm': {
+      // magnetometer: three sensor arms on a tripod, ~0.75 m up
+      b.add(m.white, box(0.25, 0.22, 0.25, v3(0, 0.6, 0)));
+      for (let k = 0; k < 3; k++) {
+        const a = (k / 3) * Math.PI * 2 + 0.3;
+        const end = v3(Math.cos(a) * 0.95, 0.78, Math.sin(a) * 0.95);
+        b.add(m.strut, tube(v3(0, 0.7, 0), end, 0.015, 5));
+        b.add(m.white, at(new THREE.CylinderGeometry(0.06, 0.06, 0.16, 10), end));
+        const foot = v3(Math.cos(a + Math.PI / 3) * 0.45, 0, Math.sin(a + Math.PI / 3) * 0.45);
+        b.add(m.strut, tube(v3(0, 0.5, 0), foot, 0.012, 4));
+      }
+      break;
+    }
+    case 'sws': {
+      // solar wind spectrometer: a box on four legs, its sensor face tilted up
+      for (const [x, z] of [[-0.16, -0.16], [0.16, -0.16], [0.16, 0.16], [-0.16, 0.16]]) {
+        b.add(m.strut, tube(v3(x * 1.5, 0, z * 1.5), v3(x, 0.3, z), 0.012, 4));
+      }
+      b.add(m.silver, box(0.36, 0.3, 0.36, v3(0, 0.45, 0)));
+      b.add(m.white, box(0.34, 0.02, 0.3, v3(0, 0.62, 0.02), new THREE.Euler(-0.35, 0, 0)));
+      break;
+    }
+    case 'side': {
+      // ion detector on its wire ground screen
+      b.add(m.cable, at(new THREE.CylinderGeometry(0.65, 0.65, 0.01, 16), v3(0, 0.005, 0)));
+      for (const [x, z] of [[-0.12, -0.1], [0.12, -0.1], [0.12, 0.1], [-0.12, 0.1]]) b.add(m.strut, tube(v3(x * 1.6, 0, z * 1.6), v3(x, 0.12, z), 0.01, 4));
+      b.add(m.goldSmooth, box(0.28, 0.4, 0.22, v3(0, 0.32, 0), new THREE.Euler(0, 0, 0.15)));
+      b.add(m.silver, box(0.26, 0.02, 0.2, v3(0.03, 0.53, 0), new THREE.Euler(0, 0, 0.15)));
+      break;
+    }
+    case 'ccig': {
+      b.add(m.goldSmooth, at(new THREE.CylinderGeometry(0.07, 0.07, 0.2, 10), v3(0, 0.12, 0), new THREE.Euler(Math.PI / 2, 0, 0)));
+      b.add(m.strut, tube(v3(0, 0, 0), v3(0, 0.06, 0), 0.03, 6));
+      break;
+    }
+    case 'lrrr': {
+      // retroreflector: a base plate and the 300-reflector array tilted toward the Earth
+      const az = earth.azimuthDeg * DEG;
+      const el = earth.elevationDeg * DEG;
+      const dir = v3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
+      b.add(m.silver, box(1.1, 0.06, 0.7, v3(0, 0.05, 0)));
+      b.add(m.rtg, at(new THREE.BoxGeometry(1.05, 0.06, 0.64), v3(0, 0.25, 0), toward(dir)));
+      b.add(m.strut, tube(v3(-0.4, 0.06, 0.2), v3(-0.4, 0.25, 0.1), 0.015, 4));
+      b.add(m.strut, tube(v3(0.4, 0.06, 0.2), v3(0.4, 0.25, 0.1), 0.015, 4));
+      break;
+    }
+    default:
+      break;
+  }
 }

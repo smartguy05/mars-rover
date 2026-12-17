@@ -1,3 +1,74 @@
 {
-  "objectives": []
+ "objectives": [
+  {
+   "rmc": "eva1_stn1",
+   "sol": 1,
+   "targetSol": 1,
+   "name": "Elbow, at the bend of the rille",
+   "blurb": "Drive south along Hadley Rille's rim to Station 1 at Elbow crater."
+  },
+  {
+   "rmc": "eva1_stn2",
+   "sol": 1,
+   "targetSol": 1,
+   "name": "Up onto Hadley Delta",
+   "blurb": "Station 2 near St George crater, the first samples of the Apennine Front."
+  },
+  {
+   "rmc": "eva1_alsep",
+   "sol": 1,
+   "targetSol": 1,
+   "name": "Deploy the ALSEP",
+   "blurb": "Lay out the surface experiments north-west of the LM, heat-flow drilling included."
+  },
+  {
+   "rmc": "eva2_stn6",
+   "sol": 2,
+   "targetSol": 2,
+   "name": "High on the Apennine Front",
+   "blurb": "Station 6, 5 km from the LM on the slope of Hadley Delta."
+  },
+  {
+   "rmc": "eva2_stn7",
+   "sol": 2,
+   "targetSol": 2,
+   "name": "The Genesis Rock",
+   "blurb": "Spur crater, where the crew found sample 15415, a piece of the Moon's early crust."
+  },
+  {
+   "rmc": "eva2_stn4",
+   "sol": 2,
+   "targetSol": 2,
+   "name": "Dune crater",
+   "blurb": "Station 4 on the rim of Dune on the way back."
+  },
+  {
+   "rmc": "eva2_stn8",
+   "sol": 2,
+   "targetSol": 2,
+   "name": "The deep core",
+   "blurb": "Station 8 by the ALSEP: drill the 2.4 m core and dig the trench."
+  },
+  {
+   "rmc": "eva3_stn9a",
+   "sol": 3,
+   "targetSol": 3,
+   "name": "Hadley Rille",
+   "blurb": "Station 9a at the rille's edge, looking across to the layered far wall."
+  },
+  {
+   "rmc": "eva3_stn10",
+   "sol": 3,
+   "targetSol": 3,
+   "name": "Rim crater",
+   "blurb": "Stereo photographs of the rille from Station 10."
+  },
+  {
+   "rmc": "eva3_vip",
+   "sol": 3,
+   "targetSol": 3,
+   "name": "Park the rover at the VIP site",
+   "blurb": "Leave the rover east of the LM, where its camera filmed Falcon's lift-off."
+  }
+ ]
 }

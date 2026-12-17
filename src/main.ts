@@ -85,7 +85,7 @@ export async function boot(mission: Mission): Promise<void> {
 
   // vehicles are shared between missions (src/rover/vehicles.ts)
   const vehicle = vehicleSpec(mission.vehicle);
-  const roverModel = await vehicle.load();
+  const roverModel = await vehicle.load(mission.vehicleOptions);
   scene.add(roverModel.root);
 
   const spawn = lonLatToWorld(meta, mission.spawn.lon, mission.spawn.lat);

@@ -84,8 +84,18 @@ export interface VehicleSpec {
   dust: DustParams;
   tracks: TrackParams;
   bakeEye: BakeEye;
-  /** Builds (or loads) the model; never rejects. */
-  load: () => Promise<RoverModel>;
+  /** Builds (or loads) the model; never rejects. `options` come from mission.json `vehicleOptions`. */
+  load: (options?: VehicleOptions) => Promise<RoverModel>;
+}
+
+/**
+ * Per-mission variations of a vehicle, mission.json `vehicleOptions`. For the LRV,
+ * `omit` leaves equipment off that a mission's rover did not carry: "sep" (the
+ * SEP receiver and its antenna) and "gravimeter" (the traverse gravimeter), both
+ * Apollo 17 only. Perseverance takes none.
+ */
+export interface VehicleOptions {
+  omit?: string[];
 }
 
 export const PERSEVERANCE_DRIVE: DriveParams = {
@@ -161,7 +171,7 @@ const VEHICLES: Record<string, VehicleSpec> = {
     tracks: { halfGauge: LRV_TRACK_M / 2, treadHalfWidth: 0.11, tread: 'chevron' },
     // Hasselblad on the chest bracket, ~1.45 m up, a few metres off the rover's left side
     bakeEye: { kind: 'astronaut', side: 3, height: 1.45 },
-    load: async () => (await import('./lrvModel')).createLrvModel(),
+    load: async (options) => (await import('./lrvModel')).createLrvModel(options),
   },
 };
 

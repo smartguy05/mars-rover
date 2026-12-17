@@ -5,6 +5,7 @@
   "spawn": { "lon": 3.634095, "lat": 26.132802, "headingDeg": 200 },
   "sun": { "azimuthDeg": 133, "elevationDeg": 52 },
   "vehicle": "lrv",
+  "vehicleOptions": { "omit": ["sep", "gravimeter"] },
   "time": { "unit": "EVA", "start": 1 },
   "photos": "static",
   "props": "data/props.json",
@@ -12,8 +13,8 @@
   "loading": { "title": "HADLEY-APENNINE", "status": "loading real lunar terrain…", "tab": "Moon — Apollo 15, Hadley-Apennine" },
   "start": {
     "title": "HADLEY-APENNINE",
-    "blurb": "You're driving on the real Moon — a 6.1 × 7.7 km stretch of the Hadley-Apennine plain where Apollo 15 landed in July 1971, built from the Lunar Reconnaissance Orbiter's 2 m and 5 m elevation models and half-metre orbital imagery. You drive the first Lunar Roving Vehicle, Dave Scott at the T-handle and Jim Irwin beside him, starting beside the lunar module Falcon with Hadley Rille a couple of kilometres to the west and the Apennine Front rising to the south, Mount Hadley across the plain to the north-east. Only the lunar module and the ALSEP are marked so far; the crew's stations and photographs come later.",
-    "credits": "Elevation &amp; imagery: LROC NAC DTMs and orthophotos of the Apollo 15 site and of Mons Hadley, and the WAC GLD100 elevation model and WAC global mosaic beyond them, NASA/GSFC/Arizona State University · Hardware positions: Wagner et al. 2017 (LROC) · Not affiliated with NASA."
+    "blurb": "You're driving on the real Moon — a 6.1 × 7.7 km stretch of the Hadley-Apennine plain where Apollo 15 landed in July 1971, built from the Lunar Reconnaissance Orbiter's 2 m and 5 m elevation models and half-metre orbital imagery. You drive the first Lunar Roving Vehicle, Dave Scott at the T-handle and Jim Irwin beside him, starting beside the lunar module Falcon with Hadley Rille a couple of kilometres to the west and the Apennine Front rising to the south, Mount Hadley across the plain to the north-east. The markers are the crew's real stops on their three moonwalks: Elbow and St George on the first, the slope of Hadley Delta and Spur crater, where they found the Genesis Rock, on the second, and the edge of Hadley Rille on the third; the crew's photographs come later.",
+    "credits": "Elevation &amp; imagery: LROC NAC DTMs and orthophotos of the Apollo 15 site and of Mons Hadley, and the WAC GLD100 elevation model and WAC global mosaic beyond them, NASA/GSFC/Arizona State University · Hardware positions: Wagner et al. 2017 (LROC) · Stations and routes: the Apollo Lunar Surface Journal (E. M. Jones, K. Rattee and contributors) and the LPI traverse map · Not affiliated with NASA."
   },
   "text": {
     "autopilotStop": "{stop}",
@@ -32,7 +33,6 @@
     "visitedCount": "{n} stop{s} visited",
     "realDistance": "",
     "allObjectives": "Free roam — every stop still awards science points.",
-    "noObjectives": "No objectives yet: so far only the lunar module and the ALSEP are marked; the crew's stations come later.",
     "startPanorama": "first-person panorama at a stop",
     "startClick": "click a stop"
   }

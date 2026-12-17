@@ -26,6 +26,8 @@ export interface MissionConfig {
   sun: { azimuthDeg: number; elevationDeg: number };
   /** Vehicle id, a key of src/rover/vehicles.ts (`perseverance`, `lrv`). */
   vehicle: string;
+  /** Per-mission variations of the vehicle (src/rover/vehicles.ts `VehicleOptions`), e.g. LRV equipment left off. */
+  vehicleOptions?: { omit?: string[] };
   /** Mission clock: its unit label (SOL, EVA, …) and its value when a fresh game starts. */
   time: { unit: string; start: number };
   photos: PhotoProviderId;

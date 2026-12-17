@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { RoverModel } from './model';
-import { LRV_TRACK_M, LRV_WHEELBASE_M, LRV_WHEEL_RADIUS_M } from './vehicles';
+import { LRV_TRACK_M, LRV_WHEELBASE_M, LRV_WHEEL_RADIUS_M, type VehicleOptions } from './vehicles';
 
 // The Apollo Lunar Roving Vehicle as flown on Apollo 17, built from primitives
 // at its real dimensions: 3.1 m long, 2.29 m wheelbase, 1.83 m track, 0.82 m
@@ -460,7 +460,8 @@ function astronaut(b: Batch, m: Mats, o: THREE.Vector3, commander: boolean, pose
 
 // ---------------------------------------------------------------- vehicle
 
-export function createLrvModel(): RoverModel {
+export function createLrvModel(options: VehicleOptions = {}): RoverModel {
+  const omit = new Set(options.omit ?? []);
   const m = materials();
   const root = new THREE.Group();
   root.name = 'lrv';
@@ -606,16 +607,19 @@ export function createLrvModel(): RoverModel {
     b.add(m.bag, rbox(0.22, 0.28, 0.12, 0.03, v3(0.2, 0.95, zc + 0.1)));
     b.add(m.bag, rbox(0.3, 0.16, 0.12, 0.03, v3(0, 0.7, zc + 0.1)));
   }
-  // SEP receiver (aft right) with its loop antenna; traverse gravimeter (aft left)
-  b.add(m.blanket, rbox(0.34, 0.2, 0.28, 0.02, v3(0.28, 0.57, 1.08)));
-  b.add(m.alu, tube(v3(0.28, 0.67, 1.08), v3(0.28, 0.95, 1.08), 0.01, 5));
-  {
+  // SEP receiver (aft right) with its loop antenna; traverse gravimeter (aft left): Apollo 17's,
+  // left off with mission.json vehicleOptions.omit
+  if (!omit.has('sep')) {
+    b.add(m.blanket, rbox(0.34, 0.2, 0.28, 0.02, v3(0.28, 0.57, 1.08)));
+    b.add(m.alu, tube(v3(0.28, 0.67, 1.08), v3(0.28, 0.95, 1.08), 0.01, 5));
     const loop = () => new THREE.TorusGeometry(0.2, 0.008, 5, 28);
     b.add(m.dark, at(loop(), v3(0.28, 1.15, 1.08), new THREE.Euler(0, 0.6, 0)));
     b.add(m.dark, at(loop(), v3(0.28, 1.15, 1.08), new THREE.Euler(0, -0.45, 0)));
   }
-  b.add(m.blanket, rbox(0.3, 0.3, 0.3, 0.03, v3(-0.28, 0.62, 1.06)));
-  b.add(m.mirror, box(0.26, 0.01, 0.26, v3(-0.28, 0.775, 1.06)));
+  if (!omit.has('gravimeter')) {
+    b.add(m.blanket, rbox(0.3, 0.3, 0.3, 0.03, v3(-0.28, 0.62, 1.06)));
+    b.add(m.mirror, box(0.26, 0.01, 0.26, v3(-0.28, 0.775, 1.06)));
+  }
 
   // --- crew: commander in the left seat driving, LMP in the right seat
   // hip points 3 cm above the webbing pan (y 0.71) plus the suit's seat: the
