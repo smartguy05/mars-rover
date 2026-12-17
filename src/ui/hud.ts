@@ -12,6 +12,11 @@ const CSS = `
   padding: 10px 14px; font-size: 13px; line-height: 1.75; border: 1px solid #ffc98a22; }
 #hud-stats b { color: #ffc98a; font-variant-numeric: tabular-nums; }
 #hud-stats .real { opacity: .6; font-size: 11.5px; }
+#hud-missions { position: fixed; z-index: 15; bottom: 16px; left: 16px; padding: 6px 12px;
+  background: rgba(20,14,10,.72); border: 1px solid #ffc98a33; border-radius: 10px;
+  color: #e8d5c0; font: 11px system-ui, sans-serif; letter-spacing: 2px; text-decoration: none;
+  opacity: .7; transition: opacity .2s, border-color .2s; }
+#hud-missions:hover, #hud-missions:focus-visible { opacity: 1; border-color: #ffc98a99; outline: none; }
 #hud-objective { bottom: 16px; right: 16px; background: rgba(20,14,10,.78); border-radius: 12px;
   padding: 12px 16px; max-width: 300px; border: 1px solid #ffc98a33; }
 #hud-objective .kicker { font-size: 10.5px; letter-spacing: 2px; opacity: .6; }
@@ -53,6 +58,14 @@ export class Hud {
     const style = document.createElement('style');
     style.textContent = CSS;
     document.head.appendChild(style);
+
+    // the way back to the landing page (the start screen has one too)
+    const back = document.createElement('a');
+    back.id = 'hud-missions';
+    back.href = '/';
+    back.title = 'choose another mission (progress is saved)';
+    back.textContent = '\u2190 ALL MISSIONS';
+    document.body.appendChild(back);
 
     this.stats = this.el('hud-stats');
     this.objective = this.el('hud-objective');
