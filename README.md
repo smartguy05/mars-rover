@@ -62,11 +62,8 @@ Runtime APIs (fetched live in the browser, graceful offline fallback):
 Playwright-driven end-to-end checks: drive tests, terrain-tracking asserts,
 photo-overlay verification, offline simulation, and save/restore.
 
-## Data credits
+## Licence and credits
 
-- Elevation & imagery: **USGS Astrogeology** Mars 2020 Terrain-Relative
-  Navigation HiRISE DTM & ortho mosaics (Fergason et al. 2020,
-  DOI [10.5066/P9REJ9JN](https://doi.org/10.5066/P9REJ9JN)) — public domain.
-- HiRISE source observations: NASA/JPL-Caltech/University of Arizona.
-- Rover raw images, waypoints & traverse: NASA/JPL-Caltech, mars.nasa.gov.
-- Not affiliated with or endorsed by NASA.
+The code is under the [MIT licence](LICENSE). The NASA and USGS data, the
+photographs, third-party models and libraries keep their own terms, listed in
+[CREDITS.md](CREDITS.md). Not affiliated with or endorsed by NASA.
