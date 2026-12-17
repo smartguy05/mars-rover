@@ -29,6 +29,11 @@ import { LRV_TRACK_M, LRV_WHEELBASE_M, LRV_WHEEL_RADIUS_M, type VehicleOptions }
 // steer (rotation.y) → wheel (spins about x); the fender and traction drive
 // ride on the steer group, the arms on the mount.
 //
+// The vehicle itself is the Blender model public/vehicles/lrv.glb
+// (tools/models/lrv_build.py) with the same dimensions and the same corner
+// hierarchy (nodes mount_XX → steer_XX → wheel_XX); the primitives below build
+// it only if that fails to load.
+//
 // The crew are the Blender models in public/vehicles/crew/ (tools/models/;
 // origin at the seat point, game axes), with the mission's name tags and patch
 // swapped in. If they fail to load, the primitives crew below stand in.
@@ -506,8 +511,83 @@ async function loadCrew(options: VehicleOptions): Promise<{ cdr: THREE.Object3D;
   }
 }
 
+/** Seat points (hip centres) of the commander and the LMP; the crew models' origins. */
+const SEAT_CDR = new THREE.Vector3(-0.33, 0.77, 0.1);
+const SEAT_LMP = new THREE.Vector3(0.33, 0.77, 0.1);
+
+const WEAVE_ALPHA_TEST = 0.3;
+const WEAVE_SHADE = 0.62;
+
+const CORNERS = ['FL', 'FR', 'RL', 'RR'] as const; // the controller's order
+
+/** Fittings that only some missions' rovers carried: shown when listed in `fit`. */
+const FIT_ONLY = new Set(['fender_mended_RR']);
+
+/** The Blender LRV, adapted to the RoverModel contract; null if it fails to load or lacks a node. */
+async function loadLrvGlb(options: VehicleOptions): Promise<{ model: RoverModel; body: THREE.Object3D } | null> {
+  try {
+    const scene = await loadGlb(`/vehicles/lrv${options.light ? '_light' : ''}.glb`);
+    const node = (n: string) => {
+      const o = scene.getObjectByName(n);
+      if (!o) throw new Error(`lrv.glb has no node ${n}`);
+      return o;
+    };
+    const omit = new Set(options.omit ?? []);
+    const fit = new Set(options.fit ?? []);
+    scene.traverse((o) => {
+      // the option groups themselves; their meshes inside follow the group
+      if (!o.name.startsWith('opt_') || o.parent?.name.startsWith('opt_')) return;
+      const name = o.name.slice(4);
+      o.visible = FIT_ONLY.has(name) ? fit.has(name) : !omit.has(name);
+    });
+    // a mended extension replaces the original one on its wheel
+    for (const name of fit) {
+      const m = /^fender_mended_(FL|FR|RL|RR)$/.exec(name);
+      if (m) node(`fenderext_${m[1]}`).visible = false;
+    }
+    scene.traverse((o) => {
+      o.castShadow = true;
+      o.receiveShadow = true;
+      // The tyres' and the high-gain dish's wire weave is alpha-tested. Up close
+      // its texels are 0 or 1; in the small mip levels they average to the
+      // weave's coverage (0.42), under the exported cutoff of 0.45, so at
+      // driving distance the mesh vanished and only the chevrons and ribs
+      // were left. Cutting below the coverage keeps it solid far away.
+      const mat = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+      // Seen from afar the weave is then solid, so it is darkened toward what
+      // wire over the shadowed inside of the tyre averages to.
+      if (mat && mat.alphaTest > 0 && !mat.userData.weave) {
+        mat.userData.weave = true;
+        mat.alphaTest = WEAVE_ALPHA_TEST;
+        mat.color.multiplyScalar(WEAVE_SHADE);
+      }
+    });
+    const model: RoverModel = {
+      root: scene,
+      wheels: CORNERS.map((c) => node(`wheel_${c}`)),
+      frontWheels: [node('steer_FL'), node('steer_FR')],
+      rearWheels: [node('steer_RL'), node('steer_RR')],
+      suspension: CORNERS.map((c) => node(`mount_${c}`)),
+      // same axes as the primitives: rolling forward (-Z) is a negative turn about +X
+      wheelSpinSign: -1,
+    };
+    return { model, body: node('body') };
+  } catch (err) {
+    console.warn('LRV model failed to load, using the primitives LRV', err);
+    return null;
+  }
+}
+
 export async function createLrvModel(options: VehicleOptions = {}): Promise<RoverModel> {
-  const crewModels = await loadCrew(options);
+  const [glb, crewModels] = await Promise.all([loadLrvGlb(options), loadCrew(options)]);
+  if (glb) {
+    if (crewModels) {
+      crewModels.cdr.position.copy(SEAT_CDR);
+      crewModels.lmp.position.copy(SEAT_LMP);
+      glb.body.add(crewModels.cdr, crewModels.lmp);
+    }
+    return glb.model;
+  }
   const omit = new Set(options.omit ?? []);
   const m = materials();
   const root = new THREE.Group();
@@ -671,8 +751,8 @@ export async function createLrvModel(options: VehicleOptions = {}): Promise<Rove
   // --- crew: commander in the left seat driving, LMP in the right seat
   // hip points 3 cm above the webbing pan (y 0.71) plus the suit's seat: the
   // hips settle into the webbing a little, not through it
-  const cdr = v3(-0.33, 0.77, 0.1);
-  const lmp = v3(0.33, 0.77, 0.1);
+  const cdr = SEAT_CDR.clone();
+  const lmp = SEAT_LMP.clone();
   const kneesPose = (): Pose => ({
     shoulder: [v3(-0.25, 0.5, 0.08), v3(0.25, 0.5, 0.08)],
     elbow: [v3(-0.31, 0.27, -0.1), v3(0.31, 0.27, -0.1)],

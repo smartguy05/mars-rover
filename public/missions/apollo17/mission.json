@@ -5,7 +5,7 @@
   "spawn": { "lon": 30.773033, "lat": 20.1914974, "headingDeg": 250 },
   "sun": { "azimuthDeg": 259, "elevationDeg": 26 },
   "vehicle": "lrv",
-  "vehicleOptions": { "crew": { "commander": "cernan", "lmp": "schmitt", "patch": "apollo17" } },
+  "vehicleOptions": { "fit": ["fender_mended_RR"], "crew": { "commander": "cernan", "lmp": "schmitt", "patch": "apollo17" } },
   "time": { "unit": "EVA", "start": 1 },
   "photos": "static",
   "props": "data/props.json",

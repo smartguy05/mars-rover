@@ -97,6 +97,13 @@ export interface VehicleSpec {
 export interface VehicleOptions {
   omit?: string[];
   /**
+   * Optional fittings shown on this mission's LRV (Blender model nodes
+   * `opt_<name>`, hidden unless listed): "fender_mended_RR" is Apollo 17's
+   * right-rear fender extension made from maps, tape and clamps, which replaces
+   * the original extension.
+   */
+  fit?: string[];
+  /**
    * The LRV's crew: name tags and the mission patch on the suits, as named in
    * public/vehicles/crew/decals/ (nametag_<name>.webp, patch_<id>.webp).
    * Absent: the models keep the tags they were exported with.
