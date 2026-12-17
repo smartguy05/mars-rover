@@ -1,72 +1,129 @@
 {
- "note": "Which crew panorama is stitched for each Apollo 15 stop (tools/apollo_pano_align.py apollo15, tools/apollo_pano_stitch.py apollo15), by its title and magazine in tools/apollo15_pano_frames.json. Overrides as in tools/missions/apollo17_pano.json. search_m follows how the stop was placed (tools/missions/apollo15_stops.py): 60 m where the hardware table or a labelled LROC detail fixes it, 100 m for a map position on a visible feature, 150 m for a map position alone or a probable one.",
- "sun": {
-  "model": "ephemeris",
-  "launch_utc": "1971-07-26T13:34:00Z",
-  "lat_deg": 26.1322,
-  "lon_deg": 3.6339,
-  "note": "for the sun cross-check in orient: time = launch (1971-07-26 13:34:00 UTC) + GET; site = LM Falcon (LROC table). Touchdown (GET 104:42:29) gives 12.0 deg elevation; GET 143:08 azimuth 105.7 deg (journal, nav initialisation: 13 deg south of east); GET 148:23 31.5 deg (journal: about 30 deg)"
- },
- "panoramas": {
-  "eva1_stn1": {
-   "title": "Station 1 Pan",
-   "magazine": 85,
-   "search_m": 100
+  "note": "Which crew panorama is stitched for each Apollo 15 stop (tools/apollo_pano_align.py apollo15, tools/apollo_pano_stitch.py apollo15), by its title and magazine in tools/apollo15_pano_frames.json. Overrides as in tools/missions/apollo17_pano.json. search_m follows how the stop was placed (tools/missions/apollo15_stops.py): 60 m where the hardware table or a labelled LROC detail fixes it, 100 m for a map position on a visible feature, 150 m for a map position alone or a probable one. min_inliers (here 15, Apollo 17 30): the fewest rotation-only RANSAC inliers that make a link between two frames; Apollo 15's pans move the camera more between frames (near-ground parallax 1.5-5 deg against a far field with few features), so most frame pairs matched only on their 15-30 far-field points and a 30-point threshold left 1-6 gaps per pan. component_heading (here true, Apollo 17 off): each part of a pan that only a nominal step joins to the rest is turned about the vertical onto the terrain skyline before the joint refinement (apollo_pano_stitch.py component_headings). heading_prior_deg / heading_window_deg: the heading grid search is confined to the window around a prior read off the photos (the photographer's shadow points away from the sun computed for the pan's GET; heading = true azimuth minus the bundle's azimuth); heading_prior_note says where it comes from. The sun discs in up-sun frames are mostly lens ghosts (their bundle azimuth drifts 10-25 deg between neighbouring frames), so shadows are preferred. move_relative_to_part (here true, Apollo 17 off): the joint refinement's 12 deg \"moved\" test is taken against the common rotation of each matched part, not the bundle pose itself (refine()).",
+  "sun": {
+    "model": "ephemeris",
+    "launch_utc": "1971-07-26T13:34:00Z",
+    "lat_deg": 26.1322,
+    "lon_deg": 3.6339,
+    "note": "for the sun cross-check in orient: time = launch (1971-07-26 13:34:00 UTC) + GET; site = LM Falcon (LROC table). Touchdown (GET 104:42:29) gives 12.0 deg elevation; GET 143:08 azimuth 105.7 deg (journal, nav initialisation: 13 deg south of east); GET 148:23 31.5 deg (journal: about 30 deg)"
   },
-  "eva1_stn2": {
-   "title": "Second Station 2 Pan",
-   "magazine": 85,
-   "search_m": 150
+  "min_inliers": 15,
+  "component_heading": true,
+  "move_relative_to_part": true,
+  "not_stitched": {
+    "eva1_lm": "no ground-level pan from one spot: the three LM pans at the end of EVA-2 (12, 4 and 8 o'clock) were shot from three places around the LM, each covering a part of the circle, and the SEVA pans from the top hatch, ~7 m up",
+    "eva1_seatbelt": "the Seatbelt Basalt Pan is five frames (about 110 deg)"
   },
-  "eva1_alsep": {
-   "title": "Jim's ALSEP Pan at the end of EVA-2",
-   "magazine": 87,
-   "search_m": 60
-  },
-  "eva2_stn6": {
-   "title": "Station 6 Jim's First Pan",
-   "magazine": 85,
-   "search_m": 150
-  },
-  "eva2_stn6a": {
-   "title": "Station 6a Pan",
-   "magazine": 90,
-   "search_m": 150
-  },
-  "eva2_stn7": {
-   "title": "Station 7 Pan",
-   "magazine": 90,
-   "search_m": 100
-  },
-  "eva2_stn4": {
-   "title": "Station 4 Pan",
-   "magazine": 90,
-   "search_m": 100
-  },
-  "eva2_stn8": {
-   "title": "Dave's Station 8 Pan",
-   "magazine": 92,
-   "search_m": 150
-  },
-  "eva3_stn9": {
-   "title": "Station 9 Pan",
-   "magazine": 82,
-   "search_m": 60
-  },
-  "eva3_stn9a": {
-   "title": "Station 9a Pan",
-   "magazine": 82,
-   "search_m": 60
-  },
-  "eva3_stn10": {
-   "title": "Station 10 Jim's Pan",
-   "magazine": 82,
-   "search_m": 60
-  },
-  "eva3_vip": {
-   "title": "VIP Site Pan",
-   "magazine": 88,
-   "search_m": 60
+  "panoramas": {
+    "eva1_stn1": {
+      "title": "Station 1 Pan",
+      "magazine": 85,
+      "search_m": 100,
+      "heading_prior_deg": 280,
+      "heading_window_deg": 20,
+      "heading_prior_note": "between the photographer's shadow in AS15-85-11398 (283.5, a part joined by a nominal step) and the sun's glare in 11406-11408 (263-287)",
+      "skip": "withdrawn after review: the match chain breaks into parts that the joint fit turns up to 50 deg against each other, six frames are rejected, and what is left shows hard frame-shaped seams with the LRV's high-gain antenna and the photographer's shadow cut into pieces (refined skyline median 0.50 deg)"
+    },
+    "eva1_stn2": {
+      "title": "Second Station 2 Pan",
+      "magazine": 85,
+      "search_m": 150,
+      "heading_prior_deg": 284,
+      "heading_window_deg": 20,
+      "heading_prior_note": "the photographer's shadow in AS15-85-11446 and 11447 (284)",
+      "skip": "withdrawn after review: the up-sun frames carry a flare streak and a sun ghost onto the ground, the photographer's shadow is a smeared blob, the gaps below the photos show as dark render patches, and the shadow cross-check is 10 deg off"
+    },
+    "eva1_alsep": {
+      "title": "Jim's ALSEP Pan at the end of EVA-2",
+      "magazine": 87,
+      "search_m": 60,
+      "heading_prior_deg": 290,
+      "heading_window_deg": 20,
+      "heading_prior_note": "the photographer's shadow in AS15-87-11843/11844 (293, a part joined by a nominal step) and the sun's glare in 11851/11852 (272-288); the LM in 11852 at its bearing from the stop (118.7 deg): 280",
+      "skip": "withdrawn after review: the frames toward the LM (az ~110) are washed out by glare into a white rectangle and the central station is smeared between frames shot from different spots; the heading itself checks (skyline median 0.12 deg, shadow 2-3 deg)"
+    },
+    "eva2_stn6": {
+      "title": "Station 6 Jim's First Pan",
+      "magazine": 85,
+      "search_m": 150,
+      "heading_prior_deg": 295,
+      "heading_window_deg": 20,
+      "heading_prior_note": "the photographer's shadow in AS15-85-11481 (298, a frame joined by a nominal step) and the sun's glare in 11491/11492 (282-297)",
+      "skip": "withdrawn after review: a bright down-sun frame stands out as a hard rectangle, the rover appears ghosted where frames shot from different spots overlap, and a gap is game render"
+    },
+    "eva2_stn6a": {
+      "title": "Station 6a Pan",
+      "magazine": 90,
+      "search_m": 150,
+      "heading_prior_deg": 289,
+      "heading_window_deg": 20,
+      "heading_prior_note": "the photographer's shadow in AS15-90-12179 (289, a frame joined by a nominal step)",
+      "skip": "withdrawn after review: the down-sun frames are much brighter than their neighbours and form a hard-edged rectangle across the slope that per-frame gains do not level"
+    },
+    "eva2_stn7": {
+      "title": "Station 7 Pan",
+      "magazine": 90,
+      "search_m": 100,
+      "heading_prior_deg": 283,
+      "heading_window_deg": 20,
+      "heading_prior_note": "the photographer's shadow in AS15-90-12201 (283)",
+      "skip": "withdrawn after review: the up-sun frames (12211, 12212) are too glared to use, and the render that fills their place meets the photos in hard seams"
+    },
+    "eva2_stn4": {
+      "title": "Station 4 Pan",
+      "magazine": 90,
+      "search_m": 100,
+      "heading_prior_deg": 260,
+      "heading_window_deg": 20,
+      "heading_prior_note": "the photographer's shadow in AS15-90-12239 (259; 12238 gives 264)",
+      "skip": "withdrawn after review: the pan covers 217 deg; the ~94 deg left over is game render, much darker than the photos beside it, with hard dark/bright rectangles at the joins"
+    },
+    "eva2_stn8": {
+      "title": "Dave's Station 8 Pan",
+      "magazine": 92,
+      "search_m": 150,
+      "heading_prior_deg": 278,
+      "heading_window_deg": 20,
+      "heading_prior_note": "the LM in AS15-92-12429/12430 at its bearing from the stop (120.3 deg): 274.5; the photographer's shadow in 12420: 283; the ALSEP central station 25 m away in 12420/12421: 287 (sensitive to the stop's position)",
+      "skip": "withdrawn after review: the skyline fit is poor (62 % of the skyline within 1 deg, nine frames rejected, position 61 m from the stop) and the frames around the LM and ALSEP meet in hard rectangular seams"
+    },
+    "eva3_stn9": {
+      "title": "Station 9 Pan",
+      "magazine": 82,
+      "search_m": 60,
+      "sky_max_gap_cols": 450,
+      "publish": true,
+      "sky_max_gap_cols_note": "the up-sun frames 11079-11081 give no photo skyline over ~17 deg; with the default 150-column gap that stretch fell back to the game's lower skyline and the photo sky cut a black notch into the hills at az 94-111",
+      "position_note": "the skyline fit puts the photographer 44 m south of the ALSJ's 'approx. LRV parking'; the LRV itself shows at az ~264 about 23 m away in 11090-11092, which would put him ~23 m east of it: the position is uncertain by ~50 m (the fill below the photos is plain regolith either way)"
+    },
+    "eva3_stn9a": {
+      "title": "Station 9a Pan",
+      "magazine": 82,
+      "search_m": 60,
+      "publish": true
+    },
+    "eva3_stn10": {
+      "title": "Station 10 Jim's Pan",
+      "magazine": 82,
+      "search_m": 60,
+      "heading_prior_deg": 290,
+      "heading_window_deg": 20,
+      "heading_prior_note": "the photographer's shadow in AS15-82-11165 and 11166 (289-291)",
+      "position_m": [
+        0,
+        0
+      ],
+      "position_note": "the fit is started at the stop (the ALSJ's labelled 'approx. Sta. 10 pan loc.') and stays there; a free search ran past the 60 m radius, and with 100 m settled 84 m south-east with a worse refined skyline (median 0.266 vs 0.232 deg here)",
+      "publish": true
+    },
+    "eva3_vip": {
+      "title": "VIP Site Pan",
+      "magazine": 88,
+      "search_m": 60,
+      "heading_prior_deg": 281,
+      "heading_window_deg": 20,
+      "heading_prior_note": "the LM in AS15-88-11895/11896 and 11925, at its bearing from the stop (278.7 deg, LROC table points): 281-282",
+      "skip": "withdrawn after review: hard vertical seams between frames, a white glare frame at az ~95-125, and the rover appears twice at the two ends of the pan"
+    }
   }
- }
 }

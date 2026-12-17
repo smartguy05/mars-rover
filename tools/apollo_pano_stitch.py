@@ -471,23 +471,34 @@ def orient(stop, c, terrain):
         hs = np.arange(0, 360, 1.0)
         idx = (((az0[sub][None, :] + hs[:, None]) % 360) / 360 * N_AZ).astype(int) % N_AZ
         r = el0[sub][None, :] - sky[idx]  # noqa: F821 (az0/el0 are rebound after the tilt search)
-        cst = np.minimum(np.abs(r), 2.0).mean(1)
+        free = np.minimum(np.abs(r), 2.0).mean(1)
+        cst = np.where(allowed, free, np.inf)
         k = int(np.argmin(cst))
-        return float(cst[k]), float(hs[k]), cst
+        return float(cst[k]), float(hs[k]), free  # the cost at every heading, prior or not
 
     # 1. tilt and heading at the stop point: the bundle's vertical is the local ground's
     # normal, which leans with the slope the photographer stood on, so tilts up to
     # 5 deg are searched along with the heading
     sky0 = terrain.skyline(x0, z0, n_az=N_AZ)
+    # optional heading prior (the photographer's shadow or the sun in a frame, read off the photos):
+    # the grid searches only headings within heading_window_deg of it
+    hs_all = np.arange(0, 360, 1.0)
+    if 'heading_prior_deg' in c:
+        dh = np.abs((hs_all - c['heading_prior_deg'] + 180) % 360 - 180)
+        allowed = dh <= c.get('heading_window_deg', 20.0)
+    else:
+        allowed = np.ones(len(hs_all), bool)
+    tmax = c.get('tilt_search_deg', 5)
     best_t = None
-    for tx in np.radians(np.arange(-5, 5.01, 1.0)):
-        for ty in np.radians(np.arange(-5, 5.01, 1.0)):
+    for tx in np.radians(np.arange(-tmax, tmax + 0.01, 1.0)):
+        for ty in np.radians(np.arange(-tmax, tmax + 0.01, 1.0)):
             d = d0 @ correction([tx, ty, 0]).T
             a_, e_ = az_el(d)
             az0_, el0_ = a_, e_
             hs = np.arange(0, 360, 1.0)
             idx = (((az0_[sub][None, :] + hs[:, None]) % 360) / 360 * N_AZ).astype(int) % N_AZ
             cst = np.minimum(np.abs(el0_[sub][None, :] - sky0[idx]), 2.0).mean(1)
+            cst = np.where(allowed, cst, np.inf)
             k = int(np.argmin(cst))
             if best_t is None or cst[k] < best_t[0]:
                 best_t = (float(cst[k]), float(tx), float(ty), float(hs[k]))
@@ -546,6 +557,9 @@ def orient(stop, c, terrain):
     far = np.minimum(np.abs(hs - h) % 360, 360 - np.abs(hs - h) % 360) > 10
     Rc = correction(p)
     assert np.allclose(Rc, Rfull, atol=1e-6)
+    comp = None
+    if c.get('component_heading', al.load_config().get('component_heading', False)) and pan.a.get('priors'):
+        comp = component_headings(pan, Rc, sky, pts)
     # sun cross-check
     sun = None
     sp = sun_points(pan)
@@ -561,7 +575,8 @@ def orient(stop, c, terrain):
     ref = None
     Qw = None
     if c.get('refine', True) and pan.a.get('links_used'):
-        Qw, ref = refine(pan, Rc, sky, pts)
+        Qw, ref = refine(pan, Rc, sky, pts,
+                         relative=c.get('move_relative_to_part', al.load_config().get('move_relative_to_part', False)))
         # the sun again, from the refined frames
         if sp and pan.a.get('get'):
             ds = np.array([(Qw[k] @ al.bearings(np.array([[x, y]]), pan.intr[k], pan.fs)[0]) * a for k, x, y, a in sp])
@@ -578,6 +593,8 @@ def orient(stop, c, terrain):
            'heading_cost': float(cst_all[int(round(h)) % 360]), 'heading_cost_next': float(cst_all[far].min()),
            'heading_next_deg': float(hs[far][np.argmin(cst_all[far])]),
            'sun': sun}
+    if comp is not None:
+        res['component_heading'] = comp
     with open(os.path.join(WORK, stop, 'orient.json'), 'w') as f:
         json.dump(res, f, indent=1)
     print(f'{stop}: heading {h:.2f} ({src}), tilt {tilt_deg:.2f} deg, position {oe:+.0f} m E {on:+.0f} m N of the stop, '
@@ -585,14 +602,76 @@ def orient(stop, c, terrain):
           f'median |r| {res["residual_median_abs_deg"]:.3f}; heading cost {res["heading_cost"]:.3f} vs '
           f'{res["heading_cost_next"]:.3f} at {res["heading_next_deg"]:.0f}; '
           f'sun {sun and (sun["az_diff"], sun["el_diff"])} ({time.time() - t0:.0f} s)', flush=True)
+    if comp:
+        print(f'  components re-headed on the skyline: {comp}', flush=True)
     if ref:
         print(f'  refined: links median {ref["link_median_deg"]:.3f} deg, skyline median |r| {ref["sky_median_abs_deg"]:.3f} deg, '
               f'{ref["sky_within_1deg"] * 100:.0f}% within 1 deg, largest frame change {max(ref["frame_change_deg"]):.2f} deg, '
               f'rejected {len(ref["rejected"])}: {ref["rejected"]}; '
+              f'{"parts turned " + str(ref["part_turn_deg"]) + "; " if ref.get("part_turn_deg") else ""}'
               f'sun {sun and (sun.get("refined_az_diff"), sun.get("refined_el_diff"))}', flush=True)
 
 
-def refine(pan, Rc, sky, pts, w_sky=REFINE_SKY_WEIGHT):
+COMP_SEARCH_DEG = 40.0  # how far a component joined only by a nominal step may turn about the vertical
+COMP_MIN_POINTS = 30
+
+
+def component_headings(pan, Rc, sky, pts):
+    """Turn each part of the pan that only a nominal step joins to the rest about the vertical, onto the skyline.
+
+    Where no pair of neighbouring frames matched, the bundle bridges the gap with the pan's
+    median step, which can be ten or twenty degrees off where the photographer turned further
+    (or less). The joint refinement (refine()) only corrects small errors, so each connected
+    part other than the largest is given its own heading offset by a grid search of its
+    frames' skyline points against the terrain's skyline at the fitted position, accepted only
+    where it fits clearly better than the nominal step. pan.R is updated in place (the
+    refinement and the stitch then start from it). Opt-in per mission or pan
+    ("component_heading": true). Returns {first frame of the part: [offset deg, cost before, after]}.
+    """
+    n = len(pan.fids)
+    root = list(range(n))
+
+    def rt(a):
+        while root[a] != a:
+            root[a] = root[root[a]]
+            a = root[a]
+        return a
+    for i, j in pan.a.get('links_used', []):
+        root[rt(i)] = rt(j)
+    parts = {}
+    for k in range(n):
+        parts.setdefault(rt(k), []).append(k)
+    parts = sorted(parts.values(), key=len, reverse=True)
+    bins = (np.arange(len(sky)) + 0.5) * 360 / len(sky)
+    ks = np.array([p_[0] for p_ in pts])
+    xy = np.array([[p_[1], p_[2]] for p_ in pts])
+    out = {}
+    for part in parts[1:]:
+        sel = np.isin(ks, part)
+        if sel.sum() < COMP_MIN_POINTS:
+            continue
+        d = np.concatenate([pan.pix_to_world(k, xy[sel & (ks == k)], Rc) for k in part if (sel & (ks == k)).any()])
+        offs = np.arange(-COMP_SEARCH_DEG, COMP_SEARCH_DEG + 0.01, 0.25)
+        cost = []
+        for o in offs:
+            Rz = Rotation.from_rotvec([0, 0, -math.radians(o)]).as_matrix()
+            az, el = az_el(d @ Rz.T)
+            cost.append(float(np.minimum(np.abs(el - np.interp(az, bins, sky, period=360)), 2.0).mean()))
+        cost = np.array(cost)
+        k0 = int(np.argmin(np.abs(offs)))
+        kb = int(np.argmin(cost))
+        if cost[kb] < 0.7 * cost[k0] and cost[kb] < 0.6:
+            o = float(offs[kb])
+            Rz = Rotation.from_rotvec([0, 0, -math.radians(o)]).as_matrix()
+            for k in part:
+                pan.R[k] = Rc.T @ Rz @ Rc @ pan.R[k]
+            out[pan.fids[part[0]]] = [round(o, 2), round(float(cost[k0]), 3), round(float(cost[kb]), 3)]
+        else:
+            out[pan.fids[part[0]]] = [0.0, round(float(cost[k0]), 3), round(float(cost[kb]), 3)]
+    return out
+
+
+def refine(pan, Rc, sky, pts, w_sky=REFINE_SKY_WEIGHT, relative=False):
     """Joint refinement of every frame's rotation in the true frame: feature links and skyline.
 
     The bundle only knows the frames relative to each other; a link lost to
@@ -678,6 +757,28 @@ def refine(pan, Rc, sky, pts, w_sky=REFINE_SKY_WEIGHT):
     link_deg = np.degrees(np.linalg.norm(r[:3 * npts].reshape(-1, 3), axis=1)) if npts else np.zeros(0)
     sky_deg = np.degrees(r[3 * npts:3 * npts + sum(len(b) for b in sk.values())]) / w_sky
     moved = [float(np.degrees(np.linalg.norm(sol.x[3 * k:3 * k + 3]))) for k in range(n)]
+    part_turn = None
+    if relative:
+        # opt-in ("move_relative_to_part"): a frame's move is measured against the common rotation of
+        # its connected part (frames tied by matched links), so a part that the heading fit or a
+        # nominal step left a few tens of degrees off, and that the skyline turns into place as a
+        # block, is not taken for a bundle error; a frame that moved on its own still is
+        root = list(range(n))
+
+        def rt_(a):
+            while root[a] != a:
+                root[a] = root[root[a]]
+                a = root[a]
+            return a
+        for l in obs:
+            root[rt_(l[0])] = rt_(l[1])
+        part_turn = {}
+        for r_ in set(rt_(k) for k in range(n)):
+            ks_ = [k for k in range(n) if rt_(k) == r_]
+            G = Rotation.from_matrix([Q[k] @ Q0[k].T for k in ks_]).mean()
+            for k in ks_:
+                moved[k] = float(np.degrees(np.linalg.norm((G.inv() * Rotation.from_matrix(Q[k] @ Q0[k].T)).as_rotvec())))
+            part_turn[pan.fids[ks_[0]]] = round(float(np.degrees(np.linalg.norm(G.as_rotvec()))), 2)
     # per frame: how well its own skyline sits on the terrain's, and how many links hold it
     per_sky = {}
     o_ = 0
@@ -733,6 +834,7 @@ def refine(pan, Rc, sky, pts, w_sky=REFINE_SKY_WEIGHT):
                'sky_median_abs_deg': float(np.median(np.abs(sky_deg))) if len(sky_deg) else None,
                'sky_within_1deg': float((np.abs(sky_deg) < 1).mean()) if len(sky_deg) else None,
                'frame_change_deg': [round(m, 3) for m in moved],
+               **({'part_turn_deg': part_turn} if part_turn is not None else {}),
                'frame_sky': {pan.fids[k]: [v[0], round(v[1], 3)] for k, v in per_sky.items()},
                'frame_link_median_deg': {pan.fids[k]: (None if v is None else round(v, 3)) for k, v in enumerate(link_med)},
                'rejected': reject}
@@ -878,15 +980,16 @@ def match_fill_ground(fill, ground, photo, cover):
 
 PHOTO_SKY_MAX_RAISE_DEG = 3.0
 PHOTO_SKY_MAX_LOWER_DEG = 0.0  # lowering it cut black notches into shaded massif slopes
+PHOTO_SKY_MAX_GAP = 150  # columns: a longer stretch without a photo skyline keeps the render's (per pan: sky_max_gap_cols)
 
 
-def photo_skyline(lum, cover, sky_r, el_rows, hz):
+def photo_skyline(lum, cover, sky_r, el_rows, hz, max_gap=PHOTO_SKY_MAX_GAP):
     """Per canvas column, the elevation where the stitched photos' ground meets their black sky.
 
     Searched from PHOTO_SKY_MAX_RAISE_DEG above the render's skyline (or the top of the photos,
     if lower) down to PHOTO_SKY_MAX_LOWER_DEG below it: the topmost row from which the blurred brightness stays above halfway
     between the sky's glare level `hz` and the ground just below the window. A gap of
-    up to 150 columns between found columns is interpolated; other columns keep the render's
+    up to `max_gap` columns between found columns is interpolated; other columns keep the render's
     skyline (returned as -90).
     """
     Hh, Ww = lum.shape
@@ -929,7 +1032,7 @@ def photo_skyline(lum, cover, sky_r, el_rows, hz):
         cols_ = np.arange(Ww)
         j = np.clip(np.searchsorted(pos, cols_), 1, len(pos) - 1)
         near = np.minimum(np.abs(cols_ - pos[j - 1]), np.abs(pos[j] - cols_))
-        fillable = (~okc) & (near <= 150)
+        fillable = (~okc) & (near <= max_gap)
         out[fillable] = interp[fillable]
     # one noisy column must not punch a spike into the sky
     from scipy.ndimage import median_filter
@@ -1166,7 +1269,8 @@ def stitch(stop, c, preview=None):
     hz = ps.push_pull(np.where(sk_s, haze, 0)[..., None].astype(np.float32), sk_s.astype(np.float32))[..., 0]
     hz = ps.box_blur(hz, 6)
     hz = cv2.resize(hz, (W, H), interpolation=cv2.INTER_LINEAR)
-    sky_p, raised, lowered = photo_skyline(lum, cover, sky_r, el_rows, hz)
+    sky_p, raised, lowered = photo_skyline(lum, cover, sky_r, el_rows, hz,
+                                           int(c.get('sky_max_gap_cols', PHOTO_SKY_MAX_GAP)))
     found_sky = sky_p > -89.0
     sky_r = np.where(found_sky, sky_p, sky_r)
     print(f"  photo skyline above the terrain's in {raised}, below it in {lowered} of {W} columns", flush=True)

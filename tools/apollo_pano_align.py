@@ -337,7 +337,7 @@ def ransac_rotation(b1, b2, thr, rng, w, iters=1500):
     return R, inl
 
 
-def match_pair(fa, fb, intr_a, intr_b, rng):
+def match_pair(fa, fb, intr_a, intr_b, rng, min_inliers=MIN_INLIERS):
     pa, da, wa = fa
     pb, db, wb = fb
     if da is None or db is None or len(da) < 10 or len(db) < 10:
@@ -354,7 +354,7 @@ def match_pair(fa, fb, intr_a, intr_b, rng):
     f = intr_a['ppmm'] * FOCAL_MM
     w = np.minimum(wa[ia], wb[ib])
     R, inl = ransac_rotation(b1, b2, RANSAC_PX / (f * WORK_SCALE), rng, w)
-    if R is None or inl.sum() < MIN_INLIERS:
+    if R is None or inl.sum() < min_inliers:
         return None
     # one copy of the same feature matched twice, or a few clustered points: insist on spread
     q = pa[ia[inl]]
@@ -595,7 +595,10 @@ def align(stop, cfg_pan, pans, force=False, rematch=False):
 
     # 2. features + pairwise matches (cached)
     cache = os.path.join(out_dir, 'matches.json')
-    key = ','.join(fids)
+    # a pan whose photographer moved more between frames (large near-ground parallax, so the
+    # rotation-only consensus is only the far field) may accept links on fewer inliers
+    min_in = cfg_pan.get('min_inliers', load_config().get('min_inliers', MIN_INLIERS))
+    key = ','.join(fids) + (f'|min_inliers={min_in}' if min_in != MIN_INLIERS else '')
     links = None
     if os.path.exists(cache) and not rematch:
         with open(cache) as f:
@@ -609,7 +612,7 @@ def align(stop, cfg_pan, pans, force=False, rematch=False):
         links = []
         for i in range(n):
             for j in range(i + 1, n):
-                m = match_pair(feats[i], feats[j], intr[i], intr[j], rng)
+                m = match_pair(feats[i], feats[j], intr[i], intr[j], rng, min_in)
                 if m:
                     links.append((i, j, m['pa'], m['pb'], m['R'], m['w']))
         with open(cache, 'w') as f:
