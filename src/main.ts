@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { loadMeta, lonLatToWorld } from './world/coords';
 import type { Mission } from './mission/config';
-import { Wording } from './mission/wording';
+import { Wording, touchPrompt } from './mission/wording';
 import { loadBody } from './bodies';
 import { createPhotoProvider } from './waypoints/photoProvider';
 import { RenderPipeline } from './render/pipeline';
+import { installContextRecovery } from './render/contextRecovery';
 import { loadQuality, nextQuality, switchQuality } from './settings';
 import { WheelTracks } from './rover/tracks';
 import { createPanoBaker } from './debug/panoBake';
@@ -27,6 +28,7 @@ import { GameState } from './game';
 import { Hud } from './ui/hud';
 import { Minimap } from './ui/minimap';
 import { showStartScreen } from './ui/startScreen';
+import { TouchControls, isTouchMode } from './ui/touchControls';
 import { DustEmitter } from './rover/dust';
 
 const PHOTO_RADIUS_M = 30;
@@ -36,6 +38,8 @@ const SAVE_INTERVAL_S = 5;
 const FIXED_DT = 1 / 60;
 const AUTOPILOT_BUDGET_MS = 4; // route-planning work allowed per frame
 const CLICK_DRAG_PX = 5; // a mouse press that moved further than this was a camera drag
+const TAP_DRAG_PX = 12; // a finger wobbles more
+const TAP_SPREAD_PX = [9, 18]; // a finger is imprecise: offset rays this far round the touch point
 
 /** Starts the game for one mission (entry.ts loads this module and the mission config). */
 export async function boot(mission: Mission): Promise<void> {
@@ -71,6 +75,7 @@ export async function boot(mission: Mission): Promise<void> {
     surface,
     (cx, cy) => mission.asset(`terrain/tex/${cx}_${cy}.webp`),
     meta.far_tiles ? (gx, gy) => mission.asset(`terrain/${meta.far_tiles!.dir}/${gx}_${gy}.webp`) : null,
+    quality.terrain ?? null,
   );
   scene.add(terrain.group);
   // distant surroundings, where the mission has them (scenery only, no physics)
@@ -190,25 +195,46 @@ export async function boot(mission: Mission): Promise<void> {
     });
   }
   {
-    // 3D marker click: one raycast, ignored when the press was a camera drag
+    // 3D marker pick: one raycast on a press and release that did not move
+    // (a camera drag does not pick, and neither does a pinch or a second finger)
     const canvas = renderer.domElement;
     const raycaster = new THREE.Raycaster();
-    let down: { x: number; y: number } | null = null;
-    canvas.addEventListener('mousedown', (e) => {
-      if (e.button === 0) down = { x: e.clientX, y: e.clientY };
-    });
-    canvas.addEventListener('click', (e) => {
-      const d = down;
-      down = null;
-      if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > CLICK_DRAG_PX) return;
-      if (!input.enabled || overlay.isOpen || pano.isOpen) return;
+    const presses = new Map<number, { x: number; y: number; type: string }>();
+    let multi = false;
+    const rayAt = (x: number, y: number): string | null => {
       const rect = canvas.getBoundingClientRect();
-      const ndc = new THREE.Vector2(
-        ((e.clientX - rect.left) / rect.width) * 2 - 1,
-        -((e.clientY - rect.top) / rect.height) * 2 + 1,
-      );
+      const ndc = new THREE.Vector2(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
       raycaster.setFromCamera(ndc, followCam.camera);
-      const rmc = markers.pick(raycaster);
+      return markers.pick(raycaster);
+    };
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (presses.size > 0) multi = true;
+      presses.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+    });
+    canvas.addEventListener('pointercancel', (e) => {
+      presses.delete(e.pointerId);
+      if (presses.size === 0) multi = false;
+    });
+    canvas.addEventListener('pointerup', (e) => {
+      const d = presses.get(e.pointerId);
+      presses.delete(e.pointerId);
+      const tainted = multi;
+      if (presses.size === 0) multi = false;
+      if (!d || tainted) return;
+      const touch = d.type !== 'mouse';
+      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > (touch ? TAP_DRAG_PX : CLICK_DRAG_PX)) return;
+      if (!input.enabled || overlay.isOpen || pano.isOpen) return;
+      let rmc = rayAt(e.clientX, e.clientY);
+      if (!rmc && touch) {
+        for (const r of TAP_SPREAD_PX) {
+          for (let i = 0; i < 6 && !rmc; i++) {
+            const a = (i / 6) * Math.PI * 2;
+            rmc = rayAt(e.clientX + Math.cos(a) * r, e.clientY + Math.sin(a) * r);
+          }
+          if (rmc) break;
+        }
+      }
       if (rmc) driveTo(rmc);
     });
   }
@@ -234,6 +260,7 @@ export async function boot(mission: Mission): Promise<void> {
     },
     surface.view.minimapFilter,
   );
+  minimap.stopName = stopLabel;
   // mark the stops with a panorama where they are the exception (the Apollo
   // missions); on Jezero nearly every waypoint has one
   if (photos.positioned === false) minimap.panoStops = (rmc) => pano.hasBaked(rmc);
@@ -248,7 +275,8 @@ export async function boot(mission: Mission): Promise<void> {
   prompt.style.cssText =
     'position:fixed;bottom:9%;left:50%;transform:translateX(-50%);z-index:20;' +
     'background:rgba(20,14,10,.82);color:#ffc98a;border:1px solid #ffc98a55;border-radius:8px;' +
-    'padding:9px 18px;font:14px system-ui,sans-serif;display:none;';
+    'padding:9px 18px;font:14px system-ui,sans-serif;display:none;pointer-events:none;';
+  prompt.className = 'game-prompt';
   document.body.appendChild(prompt);
 
   // a stop the provider knows has no photos and that has no baked panorama (never true on Mars,
@@ -286,6 +314,14 @@ export async function boot(mission: Mission): Promise<void> {
 
   input.onKey('f', () => {
     if (!overlay.isOpen && !pano.isOpen && nearby) void openPanorama(nearby);
+  });
+
+  const touch = new TouchControls(input, {
+    active: () => input.enabled && !overlay.isOpen && !pano.isOpen,
+    canPhotos: () => nearby !== null,
+    canPanorama: () => nearby !== null && !nothingToShow(nearby) && !noPanorama(nearby),
+    autopilotActive: () => autopilot.active,
+    qualityName: quality.name,
   });
 
   // fps tracking for the test hooks
@@ -362,6 +398,11 @@ export async function boot(mission: Mission): Promise<void> {
     pano.resize();
   });
 
+  installContextRecovery(renderer.domElement, {
+    save: () => game.save(rover.position.x, rover.position.z, rover.heading, rover.odometerM),
+    quality: quality.name,
+  });
+
   let accumulator = 0;
   let last = performance.now();
 
@@ -400,7 +441,8 @@ export async function boot(mission: Mission): Promise<void> {
     nearby = nearestWaypoint(waypoints, rover.position.x, rover.position.z, PHOTO_RADIUS_M);
     if (nearby && !overlay.isOpen && !pano.isOpen) {
       const tpl = nothingToShow(nearby) ? words.t.promptEmpty : noPanorama(nearby) ? words.t.promptPhotosOnly : words.t.prompt;
-      const html = words.stop(tpl, nearby);
+      // on a touch screen the buttons carry the key hints
+      const html = isTouchMode() ? touchPrompt(words.stop(tpl, nearby)) : words.stop(tpl, nearby);
       prompt.innerHTML = html;
       prompt.style.display = 'block';
     } else {
@@ -429,6 +471,7 @@ export async function boot(mission: Mission): Promise<void> {
       autopilot.remainingM(rover.position.x, rover.position.z),
       autopilot.state === 'planning',
     );
+    touch.update();
     minimap.draw(rover.position.x, rover.position.z, rover.heading, game, autopilot.route);
 
     saveTimer += FIXED_DT;

@@ -1,5 +1,6 @@
 import type { GameState } from '../game';
-import { Wording } from '../mission/wording';
+import { Wording, touchText } from '../mission/wording';
+import { isTouchMode } from './touchControls';
 
 // Plain-DOM HUD: mission stats top-left, current-objective card with compass
 // arrow bottom-right, autopilot status line top-centre, transient toast
@@ -33,6 +34,32 @@ const CSS = `
   font-size: 17px; color: #ffc98a; background: rgba(20,14,10,.85); padding: 12px 26px;
   border-radius: 10px; border: 1px solid #ffc98a55; opacity: 0; transition: opacity .4s; }
 #hud-toast .sub { font-size: 12.5px; color: #e8d5c0; opacity: .8; margin-top: 4px; }
+
+/* touch: everything pinned to an edge keeps clear of notches, and #hud-missions
+   (the menu has the link) and the map's corner are rearranged; desktop is untouched */
+html.touch #hud-missions { display: none; }
+html.touch #hud-stats { top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); }
+html.touch #hud-objective { bottom: max(8px, env(safe-area-inset-bottom)); right: max(8px, env(safe-area-inset-right)); pointer-events: auto; }
+html.touch #hud-autopilot { top: max(8px, env(safe-area-inset-top)); }
+html.touch #prompt { bottom: max(14px, calc(env(safe-area-inset-bottom) + 6px)) !important; max-width: calc(100vw - 460px); text-align: center;
+  line-height: 1.35; box-sizing: border-box; }
+html.touch #hud-toast { max-width: calc(100vw - 440px); }
+@media (max-height: 520px) {
+  html.touch #hud-stats { padding: 5px 10px; font-size: 12px; line-height: 1.5; border-radius: 8px; }
+  html.touch #hud-stats .real { display: none; }
+  html.touch #hud-objective { padding: 7px 11px; max-width: 210px; border-radius: 10px; cursor: pointer; }
+  html.touch #hud-objective .kicker { display: none; }
+  html.touch #hud-objective .name { font-size: 13px; margin: 0; }
+  html.touch #hud-objective .nav { margin-top: 3px; font-size: 12px; }
+  html.touch #hud-objective .arrow { font-size: 16px; }
+  html.touch #hud-objective .blurb { display: none; margin-top: 5px; font-size: 11.5px; max-height: 38vh; overflow-y: auto; }
+  html.touch #hud-objective.expanded { z-index: 17; max-width: 270px; }
+  html.touch #hud-objective.expanded .blurb { display: block; }
+  html.touch #hud-autopilot { font-size: 12px; padding: 5px 10px; max-width: calc(100vw - 460px); overflow: hidden; text-overflow: ellipsis; }
+  html.touch #hud-toast { top: 52px; font-size: 14px; padding: 8px 16px; }
+  html.touch #hud-toast .sub { font-size: 11.5px; }
+  html.touch #prompt { font-size: 13px !important; padding: 6px 12px !important; }
+}
 `;
 
 export class Hud {
@@ -71,16 +98,27 @@ export class Hud {
     this.objective = this.el('hud-objective');
     this.toast = this.el('hud-toast');
     this.autopilot = this.el('hud-autopilot');
+    // short screens show the objective's name and distance; a tap opens its blurb
+    this.objective.addEventListener('click', () => this.objective.classList.toggle('expanded'));
   }
+
+  private set(el: HTMLElement, html: string): void {
+    if (this.last.get(el) === html) return;
+    this.last.set(el, html);
+    el.innerHTML = html;
+  }
+  private readonly last = new Map<HTMLElement, string>();
 
   /** "Autopilot → <stop> · <distance> · Esc to cancel"; null hides the line */
   setAutopilot(stop: string | null, remainingM = 0, planning = false): void {
     let html = '';
+    // on a touch screen there is a Cancel button, so the line drops "Esc to cancel"
+    const hint = isTouchMode() ? '' : ' · Esc to cancel';
     if (stop !== null) {
       const d = planning
         ? 'planning route…'
         : remainingM >= 1000 ? `<b>${(remainingM / 1000).toFixed(2)}</b> km` : `<b>${remainingM.toFixed(0)}</b> m`;
-      html = `Autopilot → <b>${escapeHtml(stop)}</b> · ${d} · Esc to cancel`;
+      html = `Autopilot → <b>${escapeHtml(stop)}</b> · ${d}${hint}`;
     }
     if (html === this.autopilotText) return;
     this.autopilotText = html;
@@ -109,22 +147,22 @@ export class Hud {
     const real = nearestRealDistM != null && nearestRealDistM > 0 && t.realDistance
       ? `<div class="real">${this.wording.plain(t.realDistance, { km: (nearestRealDistM / 1000).toFixed(2) })}</div>`
       : '';
-    this.stats.innerHTML =
+    this.set(this.stats,
       `${this.timeUnit} <b>${game.sol}</b> &nbsp;·&nbsp; <b>${km}</b> km driven &nbsp;·&nbsp; ` +
       `<b>${game.points}</b> science pts` +
-      `<div class="real">${this.wording.plain(t.visitedCount, { n: game.visited.size, s: game.visited.size === 1 ? '' : 's' })}</div>${real}`;
+      `<div class="real">${this.wording.plain(t.visitedCount, { n: game.visited.size, s: game.visited.size === 1 ? '' : 's' })}</div>${real}`);
 
     const obj = game.currentObjective;
     if (!obj && game.objectives.length === 0) {
-      this.objective.innerHTML =
+      this.set(this.objective,
         '<div class="kicker">MISSION LOG</div><div class="name">Free roam</div>' +
-        `<div class="blurb">${t.noObjectives}</div>`;
+        `<div class="blurb">${t.noObjectives}</div>`);
       return;
     }
     if (!obj) {
-      this.objective.innerHTML =
+      this.set(this.objective,
         '<div class="kicker">MISSION LOG</div><div class="name">All objectives reached!</div>' +
-        `<div class="blurb">${t.allObjectives}</div>`;
+        `<div class="blurb">${t.allObjectives}</div>`);
       return;
     }
     const target = this.positionOf(obj.rmc);
@@ -139,13 +177,18 @@ export class Hud {
       nav = `<div class="nav"><span class="arrow" style="transform:rotate(${deg.toFixed(0)}deg)">➤</span>` +
         `<span>${dist >= 1000 ? (dist / 1000).toFixed(2) + ' km' : dist.toFixed(0) + ' m'}</span></div>`;
     }
-    this.objective.innerHTML =
+    this.set(this.objective,
       `<div class="kicker">NEXT OBJECTIVE · ${this.timeUnit} ${obj.targetSol}</div>` +
       `<div class="name">${obj.name}</div>` +
-      `<div class="blurb">${obj.blurb}</div>${nav}`;
+      `<div class="blurb">${obj.blurb}</div>${nav}`);
   }
 
   showToast(title: string, sub: string): void {
+    // on a touch screen "press E" reads "tap Photos"
+    if (isTouchMode()) {
+      title = touchText(title);
+      sub = touchText(sub);
+    }
     this.toast.innerHTML = `${title}<div class="sub">${sub}</div>`;
     this.toast.style.opacity = '1';
     clearTimeout(this.toastTimer);

@@ -3,6 +3,7 @@ import type { TerrainMeta } from '../world/coords';
 import type { Heightfield } from './heightfield';
 import { applyTerrainDetail } from './detailLayer';
 import type { SurfaceProfile } from '../bodies/types';
+import type { TerrainLimits } from '../settings';
 
 // The playable region as a grid of 256 m chunks. Each chunk is one mesh whose
 // geometry is rebuilt at 3 discrete LODs (by distance to the rover) with a
@@ -24,6 +25,11 @@ import type { SurfaceProfile } from '../bodies/types';
 //   downsampled texture. That is one draw call per group out there instead of
 //   one per chunk, and the full-resolution tiles of far groups are only
 //   loaded near them and released again when the rover has left.
+//
+// Optional `limits` (the mobile preset): its own LOD and far distances and
+// load/drop margins, and tiles decoded off the main thread with
+// createImageBitmap, downsampled when wider than the limit. All of it is off
+// without `limits`, and then tiles load through TextureLoader as always.
 
 const LOD_STEP_M = [1, 4, 16]; // vertex spacing per LOD
 const LOD_SKIRT_M = [3, 10, 30];
@@ -33,6 +39,7 @@ const LOD_SKIRT_M = [3, 10, 30];
 const REBUILD_COST = [2, 1, 1];
 const REBUILD_BUDGET_PER_FRAME = 2;
 const TEXTURE_CONCURRENCY = 8;
+const TEX_ANISOTROPY = 16;
 /** Geomorph window: a chunk at LOD n starts blending at this fraction of its switch distance. */
 const MORPH_START = 0.65;
 const MORPH_EPS = 0.01;
@@ -92,6 +99,16 @@ export class ChunkedTerrain {
   private texQueue: TexJob[] = [];
   private texLoading = 0;
   private readonly texLoader = new THREE.TextureLoader();
+  private readonly limits: TerrainLimits | null;
+  /** bitmap loaders (limits only): chunk tiles and far tiles, each with its own resize */
+  private chunkBitmapLoader: THREE.ImageBitmapLoader | null = null;
+  private farBitmapLoader: THREE.ImageBitmapLoader | null = null;
+  private texLoadMargin = TEX_LOAD_MARGIN_M;
+  private texDropMargin = TEX_DROP_MARGIN_M;
+  private texConcurrency = TEXTURE_CONCURRENCY;
+  private anisotropy = TEX_ANISOTROPY;
+  /** bytes of tile textures on the GPU (RGBA8 plus mips), for the memory estimate */
+  private texBytes = 0;
   /** < [0] → LOD0, < [1] → LOD1, else LOD2 (the body's view profile) */
   private readonly lodDistM: [number, number];
   private readonly geomorph: boolean;
@@ -112,16 +129,19 @@ export class ChunkedTerrain {
     surface: SurfaceProfile,
     tileUrl: (cx: number, cy: number) => string,
     farTileUrl: ((gx: number, gy: number) => string) | null = null,
+    limits: TerrainLimits | null = null,
   ) {
     this.meta = meta;
     this.field = field;
     this.surface = surface;
-    this.lodDistM = surface.view.lodDistM;
+    this.limits = limits;
+    this.lodDistM = limits ? limits.lodDistM : surface.view.lodDistM;
     this.geomorph = surface.view.geomorph;
     this.tileUrl = tileUrl;
     const useFar = !!(meta.far_tiles && surface.view.farTileDistM !== null && farTileUrl);
     this.farTileUrl = useFar ? farTileUrl : null;
-    this.farDistM = useFar ? (surface.view.farTileDistM as number) : Infinity;
+    this.farDistM = useFar ? (limits ? limits.farTileDistM : (surface.view.farTileDistM as number)) : Infinity;
+    if (limits) this.setupLimits(limits, meta);
 
     for (let cy = 0; cy < meta.chunks_y; cy++) {
       for (let cx = 0; cx < meta.chunks_x; cx++) {
@@ -143,6 +163,34 @@ export class ChunkedTerrain {
       }
     }
     if (useFar) this.buildFarGroups();
+  }
+
+  private setupLimits(l: TerrainLimits, meta: TerrainMeta): void {
+    this.texLoadMargin = l.texLoadMarginM;
+    this.texDropMargin = l.texDropMarginM;
+    this.texConcurrency = l.texConcurrency;
+    this.anisotropy = l.anisotropy;
+    if (typeof createImageBitmap !== 'function') return; // old browser: plain loader
+    const opts = (px: number, max: number): ImageBitmapOptions => ({
+      // the bitmap is flipped here, and flipY is off on its texture (three ignores flipY for bitmaps)
+      imageOrientation: 'flipY',
+      premultiplyAlpha: 'none',
+      ...(max > 0 && px > max ? { resizeWidth: max, resizeHeight: max, resizeQuality: 'high' as const } : {}),
+    });
+    // A `tex_edge: "shared"` tile's UVs are half texels of meta.tex_tile_px. Resizing keeps the
+    // image's extent, so the same UVs still hit the same ground points (no change needed); only
+    // the edge texels become averages of two original rows, which neighbours share half of.
+    const max = meta.tex_edge === 'shared' ? l.maxSharedEdgeTilePx : l.maxChunkTilePx;
+    this.chunkBitmapLoader = new THREE.ImageBitmapLoader().setOptions(opts(meta.tex_tile_px, max));
+    if (meta.far_tiles) {
+      const farPx = meta.far_tiles.group * meta.far_tiles.px_per_chunk;
+      this.farBitmapLoader = new THREE.ImageBitmapLoader().setOptions(opts(farPx, l.maxFarTilePx));
+    }
+  }
+
+  /** Bytes of tile textures uploaded and not yet released (RGBA8 + mipmaps). */
+  get textureBytes(): number {
+    return this.texBytes;
   }
 
   private terrainMaterial(): THREE.MeshStandardMaterial {
@@ -212,7 +260,7 @@ export class ChunkedTerrain {
     for (const c of this.chunks) {
       if (c.texRequested) continue;
       // with far tiles, a far group's full-resolution tiles wait until it nears
-      if (c.group && this.groupDist(c.group, x, z) > this.farDistM + TEX_LOAD_MARGIN_M) continue;
+      if (c.group && this.groupDist(c.group, x, z) > this.farDistM + this.texLoadMargin) continue;
       jobs.push({ chunk: c, d: Math.hypot(c.centerX - x, c.centerZ - z) });
     }
     // far groups are few, small, and fill the whole distant view: they jump
@@ -221,7 +269,7 @@ export class ChunkedTerrain {
       if (!g.texRequested) jobs.push({ group: g, d: this.groupDist(g, x, z) / FAR_TEX_PRIORITY });
     }
     this.texQueue = jobs.sort((a, b) => a.d - b.d);
-    for (let i = 0; i < TEXTURE_CONCURRENCY; i++) this.pumpTextures();
+    for (let i = 0; i < this.texConcurrency; i++) this.pumpTextures();
   }
 
   private pumpTextures(): void {
@@ -231,29 +279,60 @@ export class ChunkedTerrain {
     target.texRequested = true;
     this.texLoading++;
     const url = job.chunk ? this.tileUrl(job.chunk.cx, job.chunk.cy) : this.farTileUrl!(job.group.gx, job.group.gy);
-    this.texLoader.load(
+    const done = (tex: THREE.Texture) => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = this.anisotropy; // clamped to the GPU max at upload
+      if (tex.userData.bytes === undefined) {
+        const img = tex.image as { width: number; height: number };
+        tex.userData.bytes = Math.round(img.width * img.height * 4 * (4 / 3));
+      }
+      if (target.texRequested) {
+        this.texBytes += tex.userData.bytes as number;
+        // a tile released and re-requested while in flight arrives twice
+        if (target.material.map && target.material.map !== tex) this.releaseMap(target.material.map);
+        target.material.map = tex;
+        target.material.color.set(0xffffff);
+        target.material.needsUpdate = true;
+      } else {
+        tex.userData.bytes = 0; // never counted
+        this.releaseMap(tex); // released while it was in flight
+      }
+      this.texLoading--;
+      this.pumpTextures();
+    };
+    const fail = () => {
+      this.texLoading--;
+      this.pumpTextures();
+    };
+    const plain = () => this.texLoader.load(url, done, undefined, fail);
+    const bitmaps = job.chunk ? this.chunkBitmapLoader : this.farBitmapLoader;
+    if (!bitmaps) {
+      plain();
+      return;
+    }
+    // decoded (and downsampled) off the main thread; if that is refused, the full-size tile
+    bitmaps.load(
       url,
-      (tex) => {
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.anisotropy = 16; // clamped to the GPU max at upload
-        if (target.texRequested) {
-          // a tile released and re-requested while in flight arrives twice
-          if (target.material.map && target.material.map !== tex) target.material.map.dispose();
-          target.material.map = tex;
-          target.material.color.set(0xffffff);
-          target.material.needsUpdate = true;
-        } else {
-          tex.dispose(); // released while it was in flight
-        }
-        this.texLoading--;
-        this.pumpTextures();
+      (bitmap) => {
+        const tex = new THREE.Texture(bitmap as unknown as HTMLImageElement);
+        tex.flipY = false; // flipped when decoded
+        tex.needsUpdate = true;
+        tex.userData.bytes = Math.round(bitmap.width * bitmap.height * 4 * (4 / 3));
+        // the GPU has its copy after the upload: drop the decoded pixels
+        tex.onUpdate = () => bitmap.close();
+        done(tex);
       },
       undefined,
-      () => {
-        this.texLoading--;
-        this.pumpTextures();
-      },
+      plain,
     );
+  }
+
+  /** Dispose a tile texture, also closing a bitmap that was never uploaded. */
+  private releaseMap(tex: THREE.Texture): void {
+    this.texBytes -= (tex.userData.bytes as number | undefined) ?? 0;
+    tex.userData.bytes = 0;
+    tex.dispose();
+    (tex.image as { close?: () => void } | null)?.close?.();
   }
 
   /** Swap chunk LODs based on distance to the rover; a cost-weighted budget per frame. */
@@ -374,11 +453,11 @@ export class ChunkedTerrain {
         for (const c of g.chunks) c.mesh.visible = !far;
       }
       // release full-resolution tiles the rover has left far behind
-      if (far && d > this.farDistM + TEX_DROP_MARGIN_M) {
+      if (far && d > this.farDistM + this.texDropMargin) {
         for (const c of g.chunks) {
           if (!c.texRequested) continue;
           c.texRequested = false;
-          c.material.map?.dispose();
+          if (c.material.map) this.releaseMap(c.material.map);
           c.material.map = null;
           c.material.color.set(this.surface.terrain.placeholderColor);
           c.material.needsUpdate = true;

@@ -3,6 +3,9 @@ import { CSS3DRenderer, CSS3DObject } from 'three/examples/jsm/renderers/CSS3DRe
 import type { Heightfield } from '../terrain/heightfield';
 import type { Waypoint } from './waypoints';
 import type { PhotoProvider, PhotoResult, RawPhoto } from './photoProvider';
+import { openLayer } from '../ui/backStack';
+import { isTouchMode } from '../ui/touchControls';
+import { isTouchPrimary } from '../platform';
 
 // First-person panorama at a waypoint. Two modes:
 //
@@ -86,7 +89,18 @@ const CSS = `
   opacity: 0; transition: opacity 0.3s;
 }
 #pano-input {
-  position: fixed; inset: 0; z-index: 14; cursor: grab;
+  position: fixed; inset: 0; z-index: 14; cursor: grab; touch-action: none;
+}
+#pano-close {
+  display: none; position: fixed; z-index: 21; top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right));
+  min-width: 44px; min-height: 44px; border-radius: 12px; border: 1px solid #ffc98a66; background: rgba(20,14,9,.78);
+  color: #ffc98a; font: 26px/1 system-ui, sans-serif; cursor: pointer; touch-action: manipulation;
+}
+html.touch #pano-close { display: block; }
+html.pano-open.touch #minimap { display: none; }
+html.touch #pano-caption {
+  white-space: normal; text-align: center; max-width: calc(100vw - 32px); box-sizing: border-box;
+  bottom: max(10px, env(safe-area-inset-bottom)); font-size: 12px; padding: 6px 14px;
 }
 #pano-caption {
   position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
@@ -152,6 +166,7 @@ export class Panorama {
   // Recreated each open(), torn down each close().
   private shield: HTMLElement | null = null;
   private shieldCleanup: (() => void) | null = null;
+  private releaseLayer: (() => void) | null = null;
   private caption: HTMLElement | null = null;
 
   private liveFrames: LiveFrame[] = [];
@@ -311,6 +326,11 @@ export class Panorama {
     textures.forEach((t, i) => {
       t.colorSpace = THREE.SRGBColorSpace;
       t.anisotropy = 8;
+      if (isTouchPrimary()) {
+        // the image is magnified on a phone, so mipmaps would only cost memory (~25 MB)
+        t.generateMipmaps = false;
+        t.minFilter = THREE.LinearFilter;
+      }
       t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
       this.bakedMeshes[i].material.map = t;
       this.bakedMeshes[i].material.needsUpdate = true;
@@ -342,10 +362,13 @@ export class Panorama {
     renderer.render(this.bakedScene, this.camera);
   }
 
-  close(): void {
+  close(fromBack = false): void {
     this.openSeq++; // invalidate any open() still awaiting its fetch
     if (!this._isOpen) return;
     this._isOpen = false;
+    const release = this.releaseLayer;
+    this.releaseLayer = null;
+    if (!fromBack) release?.();
     if (this._baked) {
       this._baked = false;
       for (const m of this.bakedMeshes) {
@@ -438,19 +461,47 @@ export class Panorama {
     document.body.appendChild(shield);
     this.shield = shield;
 
-    const onMouseDown = (e: MouseEvent) => {
-      if (e.button !== 0) return;
+    // pointer events: one finger or the mouse looks, two fingers pinch the field of view
+    const pts = new Map<number, { x: number; y: number }>();
+    let span = 0;
+    const spanOf = () => {
+      const [a, b] = [...pts.values()];
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    };
+    const onDown = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      shield.setPointerCapture(e.pointerId);
       this.dragging = true;
       shield.style.cursor = 'grabbing';
+      if (pts.size === 2) span = spanOf();
     };
-    const onMouseUp = () => {
-      this.dragging = false;
-      shield.style.cursor = 'grab';
+    const onMove = (e: PointerEvent) => {
+      const p = pts.get(e.pointerId);
+      if (!p) return;
+      const dx = e.clientX - p.x;
+      const dy = e.clientY - p.y;
+      p.x = e.clientX;
+      p.y = e.clientY;
+      if (pts.size === 1) {
+        this.az += dx * LOOK_K * (this.camera.fov / 70);
+        this.el = THREE.MathUtils.clamp(this.el - dy * LOOK_K, -85, 85);
+      } else if (pts.size === 2) {
+        const now = spanOf();
+        if (span > 0 && now > 0) {
+          this.camera.fov = THREE.MathUtils.clamp(this.camera.fov * (span / now), FOV_MIN, FOV_MAX);
+          this.camera.updateProjectionMatrix();
+        }
+        span = now;
+      }
     };
-    const onMouseMove = (e: MouseEvent) => {
-      if (!this.dragging) return;
-      this.az += e.movementX * LOOK_K * (this.camera.fov / 70);
-      this.el = THREE.MathUtils.clamp(this.el - e.movementY * LOOK_K, -85, 85);
+    const onUp = (e: PointerEvent) => {
+      if (!pts.delete(e.pointerId)) return;
+      if (pts.size === 2) span = spanOf();
+      if (pts.size === 0) {
+        this.dragging = false;
+        shield.style.cursor = 'grab';
+      }
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
@@ -458,15 +509,32 @@ export class Panorama {
       this.camera.updateProjectionMatrix();
     };
 
-    shield.addEventListener('mousedown', onMouseDown);
-    addEventListener('mousemove', onMouseMove);
-    addEventListener('mouseup', onMouseUp);
+    shield.addEventListener('pointerdown', onDown);
+    shield.addEventListener('pointermove', onMove);
+    shield.addEventListener('pointerup', onUp);
+    shield.addEventListener('pointercancel', onUp);
+    shield.addEventListener('lostpointercapture', onUp);
     shield.addEventListener('wheel', onWheel, { passive: false });
 
+    // the way out on a touch screen (Esc on a keyboard; the Back button too)
+    const close = document.createElement('button');
+    close.id = 'pano-close';
+    close.type = 'button';
+    close.setAttribute('aria-label', 'Close panorama');
+    close.textContent = '\u00d7';
+    close.addEventListener('click', () => this.close());
+    document.body.appendChild(close);
+    document.documentElement.classList.add('pano-open');
+    this.releaseLayer = openLayer(() => this.close(true));
+
     this.shieldCleanup = () => {
-      shield.removeEventListener('mousedown', onMouseDown);
-      removeEventListener('mousemove', onMouseMove);
-      removeEventListener('mouseup', onMouseUp);
+      close.remove();
+      document.documentElement.classList.remove('pano-open');
+      shield.removeEventListener('pointerdown', onDown);
+      shield.removeEventListener('pointermove', onMove);
+      shield.removeEventListener('pointerup', onUp);
+      shield.removeEventListener('pointercancel', onUp);
+      shield.removeEventListener('lostpointercapture', onUp);
       shield.removeEventListener('wheel', onWheel);
     };
   }
@@ -474,9 +542,10 @@ export class Panorama {
   private createCaption(wp: Waypoint, baked?: BakedPanoInfo): void {
     const caption = document.createElement('div');
     caption.id = 'pano-caption';
+    const how = isTouchMode() ? 'drag to look · pinch to zoom · × to exit' : 'drag to look · scroll to zoom · Esc to exit';
     caption.textContent = baked
-      ? `${this.captionPrefix(wp)}${baked.lmst ? ` · ${baked.lmst} local time` : ''}${baked.title ? ` · ${baked.title}` : ''} — ${this.bakedNote} · drag to look · scroll to zoom · Esc to exit`
-      : `${this.captionPrefix(wp)} — drag to look · scroll to zoom · Esc to exit`;
+      ? `${this.captionPrefix(wp)}${baked.lmst ? ` · ${baked.lmst} local time` : ''}${baked.title ? ` · ${baked.title}` : ''} — ${this.bakedNote} · ${how}`
+      : `${this.captionPrefix(wp)} — ${how}`;
     document.body.appendChild(caption);
     this.caption = caption;
   }

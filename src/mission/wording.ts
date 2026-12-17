@@ -122,6 +122,21 @@ export class Wording {
   }
 }
 
+/**
+ * Touch form of a mission's key-hint wording, so no mission.json needs a touch
+ * variant: a prompt that opens with key hints ("<b>E</b> photos · <b>F</b>
+ * panorama — {stop}") keeps only what follows the dash (the Photos and Panorama
+ * buttons say the rest), and "press E" becomes "tap Photos". Strings without
+ * key hints come back unchanged.
+ */
+export function touchPrompt(html: string): string {
+  return html.replace(/^(?:<b>[A-Za-z]{1,5}<\/b>[^<—·]*[·\s]*)+—\s*/, '');
+}
+
+export function touchText(s: string): string {
+  return s.replace(/\bpress E\b/g, 'tap Photos').replace(/\bF at\b/g, 'Panorama at').replace(/\bclick a\b/g, 'tap a').replace(/ · Esc to cancel/g, '');
+}
+
 function fill(template: string, values: Record<string, string | number>): string {
   return template.replace(/\{(\w+)\}/g, (m, k: string) => (k in values ? String(values[k]) : m));
 }

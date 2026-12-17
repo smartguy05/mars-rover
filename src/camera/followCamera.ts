@@ -3,7 +3,7 @@ import type { Heightfield } from '../terrain/heightfield';
 import type { RoverController } from '../rover/controller';
 import { PERSEVERANCE_CAMERA, type CameraParams } from '../rover/vehicles';
 
-// Damped third-person follow camera. Mouse drag orbits, wheel zooms; after a
+// Damped third-person follow camera. Mouse or one-finger drag orbits, wheel or pinch zooms; after a
 // couple of idle seconds it swings back behind the rover. Clamped above the
 // heightfield so it never clips into terrain. Distances come from the vehicle.
 
@@ -31,17 +31,51 @@ export class FollowCamera {
     this.rover = rover;
     this.field = field;
 
-    dom.addEventListener('mousedown', (e) => {
-      if (e.button === 0) this.dragging = true;
+    // Pointer events: one pointer orbits, two pinch to zoom. Only pointers that
+    // started on the canvas count (the joystick and buttons sit above it), and
+    // deltas come from clientX/Y per pointer (movementX is unreliable for touch).
+    dom.style.touchAction = 'none';
+    const pts = new Map<number, { x: number; y: number }>();
+    let span = 0;
+    const spanOf = (): number => {
+      const [a, b] = [...pts.values()];
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    };
+    dom.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      dom.setPointerCapture(e.pointerId);
+      this.dragging = true;
+      if (pts.size === 2) span = spanOf();
     });
-    addEventListener('mouseup', () => (this.dragging = false));
-    addEventListener('mousemove', (e) => {
-      if (!this.dragging) return;
+    dom.addEventListener('pointermove', (e) => {
+      const p = pts.get(e.pointerId);
+      if (!p) return;
+      const dx = e.clientX - p.x;
+      const dy = e.clientY - p.y;
+      p.x = e.clientX;
+      p.y = e.clientY;
       this.held = false;
-      this.yawOffset -= e.movementX * 0.005;
-      this.pitch = THREE.MathUtils.clamp(this.pitch + e.movementY * 0.004, 0.05, 1.35);
       this.idleTimer = 0;
+      if (pts.size === 1) {
+        this.yawOffset -= dx * 0.005;
+        this.pitch = THREE.MathUtils.clamp(this.pitch + dy * 0.004, 0.05, 1.35);
+      } else if (pts.size === 2) {
+        const now = spanOf();
+        if (span > 0 && now > 0) {
+          this.dist = THREE.MathUtils.clamp(this.dist * (span / now), this.params.minDist, this.params.maxDist);
+        }
+        span = now;
+      }
     });
+    const lift = (e: PointerEvent) => {
+      if (!pts.delete(e.pointerId)) return;
+      this.dragging = pts.size > 0;
+      if (pts.size === 2) span = spanOf();
+    };
+    dom.addEventListener('pointerup', lift);
+    dom.addEventListener('pointercancel', lift);
+    dom.addEventListener('lostpointercapture', lift);
     dom.addEventListener(
       'wheel',
       (e) => {

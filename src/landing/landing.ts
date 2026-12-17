@@ -5,18 +5,22 @@ import type { MissionIndexEntry } from '../mission/config';
 // card thumbnails; a card is a link to /?mission=<id>, which loads the game.
 
 const CSS = `
-#landing { position: fixed; inset: 0; overflow-y: auto; background:
+#landing { position: fixed; inset: 0; overflow-y: auto; overflow-x: hidden; -webkit-text-size-adjust: 100%; background:
   radial-gradient(ellipse at 50% -20%, #3a2214 0%, #1a0f0a 55%, #0d0806 100%);
   color: #e8d5c0; font-family: system-ui, sans-serif; }
-#landing .wrap { max-width: 1040px; margin: 0 auto; padding: 64px 28px 48px; }
+#landing .wrap { max-width: 1040px; margin: 0 auto; padding: 64px 28px 48px; box-sizing: border-box; }
 #landing h1 { margin: 0; color: #ffc98a; font-size: 30px; font-weight: 600; letter-spacing: 6px; }
 #landing .lead { margin: 10px 0 40px; max-width: 620px; font-size: 14.5px; line-height: 1.6; opacity: .72; }
-#landing .grid { display: grid; gap: 22px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+#landing .grid { display: grid; gap: 22px; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
 #landing a.card { display: flex; flex-direction: column; text-decoration: none; color: inherit;
   background: rgba(20,14,10,.86); border: 1px solid #ffc98a2e; border-radius: 14px; overflow: hidden;
   transition: border-color .2s, transform .2s, box-shadow .2s; }
-#landing a.card:hover, #landing a.card:focus-visible { border-color: #ffc98a99; transform: translateY(-2px);
-  box-shadow: 0 10px 30px rgba(0,0,0,.45); outline: none; }
+#landing a.card:focus-visible { border-color: #ffc98a99; outline: none; }
+@media (hover: hover) {
+  #landing a.card:hover, #landing a.card:focus-visible { border-color: #ffc98a99; transform: translateY(-2px);
+    box-shadow: 0 10px 30px rgba(0,0,0,.45); outline: none; }
+}
+#landing a.card:active { border-color: #ffc98a99; }
 #landing .thumb { aspect-ratio: 16 / 9; background: #241609 center / cover no-repeat; }
 #landing .body { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
 #landing .row { display: flex; align-items: baseline; gap: 10px; }
@@ -29,9 +33,19 @@ const CSS = `
 #landing .about { margin-top: 52px; padding-top: 30px; border-top: 1px solid #ffc98a22; }
 #landing .about h2 { font-size: 15px; letter-spacing: 3px; text-transform: uppercase; }
 #landing .about .intro { margin: 10px 0 24px; max-width: 700px; font-size: 14px; line-height: 1.65; opacity: .75; }
-#landing .facts { display: grid; gap: 20px 28px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+#landing .facts { display: grid; gap: 20px 28px; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); }
 #landing .facts h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: #ffc98a; letter-spacing: .5px; }
 #landing .facts p { margin: 0; font-size: 13px; line-height: 1.6; opacity: .7; }
+@media (max-width: 600px) {
+  #landing .wrap { padding: max(36px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  #landing h1 { font-size: 24px; letter-spacing: 4px; }
+  #landing .lead { margin-bottom: 28px; }
+  #landing .about { margin-top: 36px; }
+}
+@media (max-height: 520px) and (min-width: 601px) {
+  #landing .wrap { padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) 32px max(24px, env(safe-area-inset-left)); }
+  #landing .lead { margin-bottom: 24px; }
+}
 #landing footer { margin-top: 44px; font-size: 11px; opacity: .4; line-height: 1.6; }
 `;
 
