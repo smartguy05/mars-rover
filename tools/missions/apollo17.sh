@@ -55,6 +55,9 @@ BACKDROP_ORTHO=APOLLO17/NAC_DTM_APOLLO17_MOSAIC_5M.IMG     # 5 m (232 MB)
 
 ORTHO_MPP=0.5                       # texture m/px: 512 px per 256 m chunk
 TEX_TILE_PX=512
+# Tiles hold their outer texel centres on the chunk edges, so neighbouring chunks share
+# those samples and meet without a step (lroc_build.py edge_tile; meta.json tex_edge).
+TEX_EDGE=shared
 TINT_SHADOW="14 14 14"              # neutral grey, a hair warm at the top
 TINT_HIGHLIGHT="226 224 219"
 

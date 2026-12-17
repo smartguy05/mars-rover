@@ -24,6 +24,24 @@ Optional (Apollo 15; unset for Apollo 17, whose build they leave unchanged):
   BACKDROP_GLOBAL_DTM / _ORTHO  global WAC tiles (GLD100 100 m heights, WAC
                100 m mosaic; their own CRS, reprojected) for the backdrop beyond
                every NAC product; paths may climb out of PDS_BASE with '..'
+  BACKDROP_EXTRA_LEVEL=global  the extra orthophoto's brightness level is taken
+               from the global WAC mosaic (level_extra_by_global) instead of the
+               two NAC orthophotos' overlap, where that overlap is too thin
+  BACKDROP_KNEE  grey level above which the backdrop texture's highlights roll
+               off smoothly toward 255 instead of clipping there (backdrop_knee):
+               massif slopes facing a high sun are brighter than anything in the
+               play area whose I/F stretch the backdrop shares
+
+  TEX_EDGE=shared  tiles resampled so neighbouring chunks share their edge
+               texels (edge_tile; meta.json tex_edge: the game maps uv to match)
+
+TILES_ONLY=1 (preprocess.sh --tiles-only) rewrites only tex/ (and meta.json's
+tex_edge) from the cached ortho_tex.png; then rerun far_tiles.py, the backdrop
+(--backdrop-only) and backdrop_match.py --force, which read the tiles.
+BACKDROP_ONLY=1 (preprocess.sh --backdrop-only) rewrites only the backdrop
+texture and heightmap and meta.json's `backdrop` (heights and tiles untouched,
+their z range kept from the committed meta.json); rerun backdrop_match.py
+--force afterwards.
 
 The GeoTIFFs are downloaded whole; of the .IMG mosaics only the rows and
 columns over the play area are kept (row ranges fetched in parts, cached), so
@@ -550,15 +568,41 @@ def tint(gray: np.ndarray, rng) -> np.ndarray:
     return np.clip(rgb, 0, 255).astype(np.uint8)
 
 
+def edge_tile(img: np.ndarray, cx: int, cy: int, px: int) -> np.ndarray:
+    """Chunk (cx, cy)'s tile with its outer texel centres on the chunk's edges (TEX_EDGE=shared).
+
+    img holds px texels per chunk, centred at (k + 0.5) texels from the chunk's edge, so
+    a tile cut from it ends half a texel short of the edge: there the GPU clamps to the
+    tile's own last texel, and two neighbouring chunks meet with a hard step from one
+    row of texels to the next (a line wherever the camera looks along a chunk edge).
+    Resampled (cubic) so that texel k sits at k / (px - 1) of the chunk, neighbours hold
+    the same samples along their shared edge; the game maps u, v to match
+    (src/terrain/chunkedTerrain.ts, meta.json tex_edge).
+    """
+    k = np.arange(px) * (px / (px - 1)) - 0.5  # texel k's centre, in img texels from the chunk's edge
+    ys = np.clip(cy * px + k, 0, img.shape[0] - 1)
+    xs = np.clip(cx * px + k, 0, img.shape[1] - 1)
+    y0, y1 = int(math.floor(ys[0])) - 2, int(math.ceil(ys[-1])) + 3
+    x0, x1 = int(math.floor(xs[0])) - 2, int(math.ceil(xs[-1])) + 3
+    win = img[max(y0, 0):y1, max(x0, 0):x1].astype(np.float32)
+    yy, xx = np.meshgrid(ys - max(y0, 0), xs - max(x0, 0), indexing='ij')
+    out = ndi.map_coordinates(win, [yy, xx], order=3, mode='nearest')
+    return np.clip(np.round(out), 0, 255).astype(np.uint8)
+
+
 def write_tiles(img: np.ndarray):
     px = int(E['TEX_TILE_PX'])
+    shared = E.get('TEX_EDGE') == 'shared'
     rng = np.random.default_rng(20261216)
     for f in os.listdir(f'{TERRAIN}/tex'):
         if f.endswith('.webp'):
             os.remove(f'{TERRAIN}/tex/{f}')
     for cy in range(bbox['chunks_y']):
         for cx in range(bbox['chunks_x']):
-            tile = img[cy * px:(cy + 1) * px, cx * px:(cx + 1) * px]
+            if shared:
+                tile = edge_tile(img, cx, cy, px)
+            else:
+                tile = img[cy * px:(cy + 1) * px, cx * px:(cx + 1) * px]
             Image.fromarray(tint(tile, rng)).save(f'{TERRAIN}/tex/{cx}_{cy}.webp', quality=82, method=6)
     log(f'  wrote {bbox["chunks_x"] * bbox["chunks_y"]} tiles')
 
@@ -586,15 +630,21 @@ def fill_nan(a: np.ndarray) -> np.ndarray:
     return z[tuple(idx)]
 
 
-def merge_extra(a: np.ndarray, b: np.ndarray, what: str, ratio: bool = False, blend: int = 12):
-    """a's gaps from b (offset, or scaled when ratio, to agree over the overlap), blended over `blend` samples."""
+def merge_extra(a: np.ndarray, b: np.ndarray, what: str, ratio: bool = False, blend: int = 12,
+                scale: bool = True):
+    """a's gaps from b (offset, or scaled when ratio, to agree over the overlap), blended over `blend` samples.
+
+    scale=False: b is already on a's level (level_extra_by_global); only the blend."""
     both = np.isfinite(a) & np.isfinite(b)
-    if both.sum() < 50:
+    if not scale:
+        log(f'  backdrop {what}: extra taken at its given level ({int(both.sum())} samples overlap)')
+        k = 1.0
+    elif both.sum() < 50:
         # (Mons Hadley's DTM and the 5 m DTM barely touch) both are tied to LOLA: no offset
         log(f'  backdrop {what}: only {int(both.sum())} samples overlap; taken as is')
         out = np.where(np.isfinite(a), a, b)
         return out.astype(np.float32), 1.0 if ratio else 0.0
-    if ratio:
+    elif ratio:
         k = float(np.median(a[both] / b[both]))
         b = b * k
         log(f'  backdrop {what}: fill = {k:.4f} * extra ({int(both.sum())} samples)')
@@ -608,6 +658,32 @@ def merge_extra(a: np.ndarray, b: np.ndarray, what: str, ratio: bool = False, bl
     out = np.where(np.isfinite(a), a, b)
     out = np.where(both, w * a + (1 - w) * b, out)
     return out.astype(np.float32), k
+
+
+def level_extra_by_global(tb, te, hb, res, tres, ex0, ey0, ex1, ey1, fd_fn):
+    """The extra orthophoto scaled to the backdrop mosaic's level through the global WAC mosaic.
+
+    Where the two NAC orthophotos barely overlap (Apollo 15: 64 texels along the seam
+    between the 5 m mosaic and Mons Hadley's), merge_extra's ratio is no measure of
+    their level, and the extra one came out ~25 % brighter than the plain next to it,
+    which the WAC mosaic (one photometrically normalised product over both) puts within
+    ~5 %. Both are compared with the WAC mosaic over flat ground (slope < 5 deg, where
+    the three suns' shading matters least) and the extra one is scaled to agree.
+    """
+    gw = fetch_global_window(E['BACKDROP_GLOBAL_ORTHO'], ex0 - 2000, ey0 + 2000, ex1 + 2000, ey1 - 2000)
+    w = warp(gw, ex0, ey0, ex1, ey1, tres, 'cubic', t_srs=fd_fn)
+    hz = ndi.zoom(fill_nan(hb), res / tres, order=1)[:w.shape[0], :w.shape[1]]
+    hz = np.pad(hz, ((0, w.shape[0] - hz.shape[0]), (0, w.shape[1] - hz.shape[1])), mode='edge')
+    gy, gx = np.gradient(hz, tres)
+    flat = np.hypot(gx, gy) < math.tan(math.radians(5))
+    flat &= np.isfinite(w) & (w > 0)
+    m5 = flat & np.isfinite(tb) & (tb > 0) & ~np.isfinite(te)
+    mx = flat & np.isfinite(te) & (te > 0)
+    k5 = float(np.median(tb[m5] / w[m5]))
+    kx = float(np.median(te[mx] / w[mx]))
+    log(f'  extra orthophoto levelled through the WAC mosaic: backdrop mosaic = {k5:.1f} x WAC '
+        f'({int(m5.sum())} flat texels), extra = {kx:.1f} x WAC ({int(mx.sum())}): extra x {k5 / kx:.4f}')
+    return (te * (k5 / kx)).astype(np.float32)
 
 
 def relight(img: np.ndarray, hz: np.ndarray, res: float, sun_src: str, sun_dst: str, what: str) -> np.ndarray:
@@ -634,6 +710,25 @@ def lunar_shade(h: np.ndarray, res: float, sun: str) -> np.ndarray:
     s = np.array([math.sin(az) * math.cos(el), math.cos(az) * math.cos(el), math.sin(el)])
     ci = np.clip(np.tensordot(s, n, 1), 0, 1)
     return ci / (ci + 1)
+
+
+def backdrop_knee(t: np.ndarray) -> np.ndarray:
+    """Above BACKDROP_KNEE (grey), compress toward 255 instead of clipping there.
+
+    t' = k + (255 - k) * u / (1 + u), u = (t - k) / (255 - k), for t > k: the slope is 1
+    at the knee (no visible kink) and falls off slowly (t = 255 lands halfway between
+    the knee and 255), so ground several times brighter than the knee keeps its
+    texture; below the knee nothing changes.
+    """
+    k = float(E['BACKDROP_KNEE'])
+    s = 255.0 - k
+    ok = np.isfinite(t)
+    over = ok & (t > k)
+    log(f'  backdrop knee at {k:.0f}: {float(over.mean()):.4f} of the texels above it, '
+        f'{float((t[ok] > 255).mean()):.4f} above 255 (were clipped); '
+        f'99th/99.9th percentile {np.percentile(t[ok], 99):.0f}/{np.percentile(t[ok], 99.9):.0f}')
+    u = (np.where(over, t, k) - k) / s
+    return np.where(over, k + s * u / (1 + u), t)
 
 
 def backdrop(stretch):
@@ -707,7 +802,11 @@ def backdrop(stretch):
             hz = ndi.zoom(hb, res / tres, order=1)[:te.shape[0], :te.shape[1]]
             hz = np.pad(hz, ((0, te.shape[0] - hz.shape[0]), (0, te.shape[1] - hz.shape[1])), mode='edge')
             te = relight(te, hz, tres, E['BACKDROP_EXTRA_SUN'], E['SUN'], 'extra orthophoto')
-        tb, _ = merge_extra(tb, te, 'texture', ratio=True)
+        if E.get('BACKDROP_EXTRA_LEVEL') == 'global':
+            te = level_extra_by_global(tb, te, hb, res, tres, ex0, ey0, ex1, ey1, fd_fn)
+            tb, _ = merge_extra(tb, te, 'texture', ratio=True, scale=False)
+        else:
+            tb, _ = merge_extra(tb, te, 'texture', ratio=True)
     x0, y0, x1, y1, mt = ortho_window()
     main = warp(fetch_img_window(E['ORTHO'], x0 - 8, y0 + 8, x1 + 8, y1 - 8), ex0, ey0, ex1, ey1, tres, 'average')
     both = np.isfinite(tb) & np.isfinite(main)
@@ -760,9 +859,13 @@ def backdrop(stretch):
         g = g + num / np.maximum(den, 1e-3) * np.clip(den * 5, 0, 1)
         wf = np.clip(ndi.distance_transform_edt(both) / (400 / tres), 0, 1)
         t = (np.where(both, wf * np.nan_to_num(tn) + (1 - wf) * g, g) * p1 - lo) / (hi - lo) * 255
+        if E.get('BACKDROP_KNEE'):
+            t = backdrop_knee(t)
         t = np.clip(t, 0, 255)
     else:
         t = (fill_nan(p1 * tb) - lo) / (hi - lo) * 255
+        if E.get('BACKDROP_KNEE'):
+            t = backdrop_knee(t)
         # a filled patch gets the grain of real ground (high-pass, from a random offset),
         # so it does not read as a smooth smear
         tv = np.where(hole, np.nan, t)
@@ -822,15 +925,33 @@ def main():
     json.dump({'ix0': ix0, 'iy0': iy0, 'W': W, 'H': H, 'dtm_res': DTM_RES, 'tex_m_per_px': TEX,
                'origin_x': origin_x, 'origin_y': origin_y, 'x_shift': X_SHIFT},
               open(f'{WORK}/geometry.json', 'w'), indent=1)
-    h = heights()
-    img, stretch = ortho()
-    log('write: heights')
-    zmin, zmax = write_heights(h)
-    log('write: tiles')
-    write_tiles(img)
+    old = json.load(open(f'{TERRAIN}/meta.json')) if os.path.exists(f'{TERRAIN}/meta.json') else {}
+    if E.get('TILES_ONLY') == '1':
+        if not old:
+            raise SystemExit('TILES_ONLY needs a committed meta.json')
+        img, _ = ortho()  # cached
+        log('write: tiles')
+        write_tiles(img)
+        meta = {k: v for k, v in old.items() if k != 'tex_edge'}
+        if E.get('TEX_EDGE') == 'shared':
+            meta['tex_edge'] = 'shared'
+        with open(f'{TERRAIN}/meta.json', 'w') as f:
+            json.dump(meta, f, indent=2)
+        return
+    if E.get('BACKDROP_ONLY') == '1':
+        if not old:
+            raise SystemExit('BACKDROP_ONLY needs a committed meta.json (its z range is kept)')
+        _, stretch = ortho()  # cached: only the stretch is needed
+        zmin, zmax = old['z_min'], old['z_max']
+    else:
+        h = heights()
+        img, stretch = ortho()
+        log('write: heights')
+        zmin, zmax = write_heights(h)
+        log('write: tiles')
+        write_tiles(img)
     log('write: backdrop')
     bd = backdrop(stretch)
-    old = json.load(open(f'{TERRAIN}/meta.json')) if os.path.exists(f'{TERRAIN}/meta.json') else {}
     meta = {
         'crs': E['CRS_LABEL'],
         'origin_x': origin_x,
@@ -853,6 +974,8 @@ def main():
         'sources': {k: os.path.basename(E[k]) for k in ('DTM', 'FILL_DTM', 'ORTHO', 'FILL_ORTHO', 'BACKDROP_ORTHO')},
         'backdrop': bd,
     }
+    if E.get('TEX_EDGE') == 'shared':
+        meta['tex_edge'] = 'shared'
     if 'far_tiles' in old:  # tools/far_tiles.py rewrites it; keep it until then
         meta['far_tiles'] = old['far_tiles']
     with open(f'{TERRAIN}/meta.json', 'w') as f:

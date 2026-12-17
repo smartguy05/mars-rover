@@ -74,6 +74,9 @@ ORTHO_SEAMS="3930,0,3135,7680"
 
 ORTHO_MPP=0.5                       # texture m/px: 512 px per 256 m chunk
 TEX_TILE_PX=512
+# Tiles hold their outer texel centres on the chunk edges, so neighbouring chunks share
+# those samples and meet without a step (lroc_build.py edge_tile; meta.json tex_edge).
+TEX_EDGE=shared
 TINT_SHADOW="14 14 14"              # neutral grey, as Apollo 17
 TINT_HIGHLIGHT="226 224 219"
 
@@ -87,3 +90,12 @@ BACKDROP_GLOBAL_DTM=../WAC_GLD100/WAC_GLD100_E300N0450_100M.IMG
 # ... and for the texture there, the WAC global mosaic at 100 m (its detail; the broad
 # brightness gets SUN's shading on the backdrop heights).
 BACKDROP_GLOBAL_ORTHO=../../BDR/WAC_GLOBAL/WAC_GLOBAL_E300N0450_100M.IMG
+# Mons Hadley's orthophoto meets the 5 m mosaic along a seam only 64 texels long, too
+# little to tie their levels: it came out ~25 % brighter than the plain next to it, where
+# the WAC mosaic (one product over both) says ~5 %. Level it through the WAC mosaic.
+BACKDROP_EXTRA_LEVEL=global
+# Under the 52 deg sun the massifs' sunlit slopes are far brighter than anything in the
+# play area, whose I/F stretch the backdrop shares: 8 % of the backdrop texture (Mons
+# Hadley, Hadley Delta) went past 255 (99.9th percentile ~2.3 x) and was clipped flat.
+# Roll highlights off above grey 170 instead (lroc_build.py backdrop_knee).
+BACKDROP_KNEE=170

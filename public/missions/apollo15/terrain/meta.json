@@ -56,13 +56,14 @@
     "coverage": 0.483802820209308,
     "matched": {
       "fit": [
-        -7.987,
-        1.0842
+        -5.365,
+        1.0496
       ],
       "residual_sigma_m": 300,
       "fade_m": 1500
     }
   },
+  "tex_edge": "shared",
   "far_tiles": {
     "dir": "far",
     "group": 4,

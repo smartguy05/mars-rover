@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Data pipeline: real orbital elevation + imagery -> one mission's terrain assets.
 #
-#   tools/preprocess.sh [<mission>] [--ctx] [--dry-run]
+#   tools/preprocess.sh [<mission>] [--ctx] [--dry-run] [--backdrop-only] [--tiles-only]
 #
 #   <mission>   a definition in tools/missions/<mission>.sh (default: jezero). It sets the
 #               sources, sphere (RADIUS_M, LAT_TS_DEG), play-area box, resolutions, tint
@@ -10,6 +10,11 @@
 #   --dry-run   compute the play-area box and print the meta.json the run would write
 #               (elevation range excepted, which needs the DTM) and how it differs from the
 #               committed one, changing nothing in public/
+#   --backdrop-only  lroc-geotiff only: rewrite just the backdrop texture + heightmap and
+#               meta.json's backdrop (needs the cached work/<mission>/ stages); then rerun
+#               tools/backdrop_match.py <mission> --force
+#   --tiles-only  lroc-geotiff only: rewrite just tex/ from the cached orthophoto; then rerun
+#               tools/far_tiles.py, --backdrop-only and tools/backdrop_match.py --force
 #
 # Source kinds:
 #   usgs-geotiff   GDAL remote-crops the GeoTIFFs over HTTP (/vsicurl, no full download);
@@ -24,10 +29,14 @@ cd "$(dirname "$0")/.."
 MISSION_ID=jezero
 CTX=0
 DRY=0
+BACKDROP_ONLY=0
+TILES_ONLY=0
 for a in "$@"; do
   case "$a" in
     --ctx) CTX=1 ;;
     --dry-run) DRY=1 ;;
+    --backdrop-only) BACKDROP_ONLY=1 ;;
+    --tiles-only) TILES_ONLY=1 ;;
     -*) echo "unknown flag $a"; exit 1 ;;
     *) MISSION_ID=$a ;;
   esac
@@ -114,6 +123,9 @@ lroc-geotiff)
   export BACKDROP_EXTRA_SUN="${BACKDROP_EXTRA_SUN:-}" SUN="${SUN:-}"
   # optional: guide lines along seams inside ORTHO to level (lroc_build.py level_seams)
   export ORTHO_SEAMS="${ORTHO_SEAMS:-}" BACKDROP_GLOBAL_DTM="${BACKDROP_GLOBAL_DTM:-}" BACKDROP_GLOBAL_ORTHO="${BACKDROP_GLOBAL_ORTHO:-}"
+  # optional: highlight roll-off of the backdrop texture; --backdrop-only rewrites just the backdrop
+  export BACKDROP_KNEE="${BACKDROP_KNEE:-}" BACKDROP_EXTRA_LEVEL="${BACKDROP_EXTRA_LEVEL:-}" BACKDROP_ONLY
+  export TEX_EDGE="${TEX_EDGE:-}" TILES_ONLY
   # downloaded products are untrusted data: -I keeps the working directory off sys.path
   python3 -I tools/lroc_build.py
   ;;

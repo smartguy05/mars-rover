@@ -34,6 +34,12 @@ export interface TerrainMeta {
   radius_m?: number;
   /** Standard parallel of the equirectangular CRS, degrees (default 0). */
   lat_ts_deg?: number;
+  /**
+   * 'shared': each tile's outer texel centres sit on its chunk's edges, so neighbours
+   * hold the same samples along a shared edge (tools/lroc_build.py TEX_EDGE); absent:
+   * texel centres half a texel inside, as a plain cut of one big image.
+   */
+  tex_edge?: 'shared';
   /** Merged far-terrain textures (tools/far_tiles.py); drawn past the body's farTileDistM. */
   far_tiles?: { dir: string; group: number; px_per_chunk: number; groups: [number, number] };
   /** Coarse heightmap + texture of the surroundings, for the backdrop mesh (terrain/backdrop.ts). */

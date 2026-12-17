@@ -401,7 +401,7 @@ export class ChunkedTerrain {
     const n = Math.round(chunk_m / step); // quads per side
     const x0 = cx * chunk_m;
     const z0 = cy * chunk_m;
-    const geo = this.buildGrid(x0, z0, n, n, step, LOD_SKIRT_M[lod]);
+    const geo = this.buildGrid(x0, z0, n, n, step, LOD_SKIRT_M[lod], this.meta.tex_edge === 'shared');
     if (this.geomorph && lod < 2) {
       // each vertex's height on the next coarser LOD's surface; skirts keep their drop
       const pos = geo.getAttribute('position') as THREE.BufferAttribute;
@@ -420,8 +420,14 @@ export class ChunkedTerrain {
     return geo;
   }
 
-  /** A grid of nx × nz quads of `step` metres from (x0, z0), with a skirt dropped `skirt` metres. */
-  private buildGrid(x0: number, z0: number, nx: number, nz: number, step: number, skirt: number): THREE.BufferGeometry {
+  /**
+   * A grid of nx × nz quads of `step` metres from (x0, z0), with a skirt dropped `skirt` metres.
+   * `edgeTexels`: the tile's outer texel centres lie on the edges (meta.json tex_edge
+   * 'shared'), so u, v run from half a texel to one minus half a texel; otherwise 0..1.
+   */
+  private buildGrid(x0: number, z0: number, nx: number, nz: number, step: number, skirt: number, edgeTexels = false): THREE.BufferGeometry {
+    const N = this.meta.tex_tile_px;
+    const uvOf = edgeTexels ? (f: number) => (0.5 + f * (N - 1)) / N : (f: number) => f;
     const vx = nx + 1;
     const vz = nz + 1;
 
@@ -446,8 +452,8 @@ export class ChunkedTerrain {
         normals[p + 1] = inv;
         normals[p + 2] = -g.dz * inv;
         p += 3;
-        uvs[uv++] = i / nx;
-        uvs[uv++] = 1 - j / nz;
+        uvs[uv++] = uvOf(i / nx);
+        uvs[uv++] = 1 - uvOf(j / nz);
       }
     }
 
