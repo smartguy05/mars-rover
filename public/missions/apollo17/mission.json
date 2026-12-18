@@ -9,6 +9,7 @@
   "time": { "unit": "EVA", "start": 1 },
   "photos": "static",
   "props": "data/props.json",
+  "facts": "/props/facts.json",
   "saveKey": "apollo17-save-v1",
   "loading": { "title": "TAURUS-LITTROW", "status": "loading real lunar terrain…", "tab": "Moon — Apollo 17, Taurus-Littrow" },
   "start": {

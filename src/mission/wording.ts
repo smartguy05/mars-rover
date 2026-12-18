@@ -50,6 +50,9 @@ export interface MissionText {
   /** start screen: the F and click lines */
   startPanorama: string;
   startClick: string;
+  /** first time near hardware that has a fact card: toast title and sub-line (only missions with `facts`) */
+  factHint: string;
+  factHintSub: string;
 }
 
 export const MARS_TEXT: MissionText = {
@@ -72,6 +75,8 @@ export const MARS_TEXT: MissionText = {
   noObjectives: 'No stops have been mapped for this mission yet.',
   startPanorama: 'first-person panorama at a waypoint',
   startClick: 'click a waypoint',
+  factHint: 'Hardware left at the site',
+  factHintSub: 'Click a piece of hardware to learn what it is',
 };
 
 /** The fields of a stop the templates can use (a structural subset of Waypoint). */
@@ -134,7 +139,7 @@ export function touchPrompt(html: string): string {
 }
 
 export function touchText(s: string): string {
-  return s.replace(/\bpress E\b/g, 'tap Photos').replace(/\bF at\b/g, 'Panorama at').replace(/\bclick a\b/g, 'tap a').replace(/ · Esc to cancel/g, '');
+  return s.replace(/\bpress E\b/g, 'tap Photos').replace(/\bF at\b/g, 'Panorama at').replace(/\bclick a\b/g, 'tap a').replace(/\bClick a\b/g, 'Tap a').replace(/ · Esc to cancel/g, '');
 }
 
 function fill(template: string, values: Record<string, string | number>): string {

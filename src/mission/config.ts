@@ -46,6 +46,8 @@ export interface MissionConfig {
   start: { title: string; blurb: string; credits: string };
   /** Static scenery left at the site (src/world/props.ts), a file in the mission folder; absent = none. */
   props?: string;
+  /** Hardware fact cards (src/ui/factCard.ts): an absolute URL, e.g. /props/facts.json; absent = none. */
+  facts?: string;
   /** Overrides for the in-game wording (src/mission/wording.ts); absent = the Mars wording. */
   text?: Partial<MissionText>;
 }

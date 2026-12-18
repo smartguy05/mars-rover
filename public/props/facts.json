@@ -1,0 +1,286 @@
+{
+  "note": "Hardware fact cards for the Apollo missions (src/ui/factCard.ts). Figures come from the sources listed with each item: NASA RP-1036 (ALSEP Termination Report, 1979), NSSDC, NASA and the Apollo Lunar Surface Journal (ALSJ). Keep claims to what a listed source says.",
+  "items": {
+    "lm": {
+      "title": "Lunar Module",
+      "body": [
+        "The two-stage spacecraft that carried two astronauts from lunar orbit to the surface and back. The lower descent stage, with its landing legs and engine, stayed behind as a launch pad; the upper ascent stage, with the crew cabin, flew back up to the command module.",
+        "Apollo 15, 16 and 17 flew an extended version for stays of about three days, and the folded Lunar Roving Vehicle rode in one of the descent stage's bays (quad 1) with its underside facing out."
+      ],
+      "missions": {
+        "apollo15": { "title": "Lunar Module Falcon", "note": "Dave Scott and Jim Irwin spent 67 hours on the surface at Hadley. Look at the engine bell: its lower edge was crumpled when Falcon touched down." },
+        "apollo16": { "title": "Lunar Module Orion", "note": "John Young and Charlie Duke spent 71 hours on the surface on the Cayley Plains near Descartes." },
+        "apollo17": { "title": "Lunar Module Challenger", "note": "Gene Cernan and Harrison Schmitt's Challenger was the last lunar module to land, in December 1972." }
+      },
+      "sources": [
+        { "label": "ALSJ: Apollo 15 flag deployment (surface stay)", "url": "https://apollojournals.org/alsj/a15/a15FlagDeployment.html" },
+        { "label": "ALSJ: Apollo 16 flag still aloft (surface stay)", "url": "https://apollojournals.org/alsj/a16/a16FlagStillAloft.html" },
+        { "label": "NSSDC: The Apollo Lunar Roving Vehicle (stowage)", "url": "https://nssdc.gsfc.nasa.gov/planetary/lunar/apollo_lrv.html" }
+      ]
+    },
+    "lrv": {
+      "title": "Lunar Roving Vehicle",
+      "body": [
+        "A battery-powered car for two astronauts, 3.1 m long with a mass of 210 kg, built by Boeing with Delco as a major subcontractor. It was folded in the middle to fit on the side of the lunar module and unfolded on the surface.",
+        "Each wire-mesh wheel had its own quarter-horsepower electric motor, and both the front and rear wheels steered. Two 36-volt silver-zinc batteries, not rechargeable, powered the drive and steering motors."
+      ],
+      "missions": {
+        "apollo15": { "note": "The first rover on the Moon. Scott and Irwin drove 27.8 km in just over 3 hours of driving, at most 5.0 km from the LM." },
+        "apollo16": { "note": "Young and Duke drove 26.7 km, at most 4.5 km from the LM." },
+        "apollo17": { "note": "Cernan and Schmitt drove 35.9 km, the most of any rover crew, and reached 7.6 km from the LM. This rover also carried a traverse gravimeter and the receiver of the Surface Electrical Properties experiment; one fender extension was mended with maps and tape after it broke off." }
+      },
+      "sources": [
+        { "label": "NSSDC: The Apollo Lunar Roving Vehicle", "url": "https://nssdc.gsfc.nasa.gov/planetary/lunar/apollo_lrv.html" }
+      ]
+    },
+    "flag": {
+      "title": "Lunar Flag Assembly",
+      "body": [
+        "A nylon US flag of 3 × 5 ft (about 0.9 × 1.5 m) on an aluminium pole, held out by a horizontal rod along its top edge because there is no air to make it fly. It kept the creases from being folded for the flight.",
+        "Photographs from the Lunar Reconnaissance Orbiter, taken decades later, show some of the flags still standing and casting shadows."
+      ],
+      "missions": {
+        "apollo15": { "note": "Put up late in the second moonwalk, after the drilling at the ALSEP ran long. Jim Irwin hammered the lower part of the pole a few inches into the ground." },
+        "apollo16": { "note": "Orbiter images taken from 2009 to 2011 show its shadow moving through the day, so it is still standing. Rover TV after lift-off shows the pole leaning about 30° but still up." },
+        "apollo17": { "note": "This flag had hung in Mission Control during the Apollo missions. It is about 20 % larger each way than the others." }
+      },
+      "sources": [
+        { "label": "ALSJ: Apollo 15 flag deployment (J. Fincannon)", "url": "https://apollojournals.org/alsj/a15/a15FlagDeployment.html" },
+        { "label": "ALSJ: Apollo 16 flag still aloft (J. Fincannon)", "url": "https://apollojournals.org/alsj/a16/a16FlagStillAloft.html" }
+      ]
+    },
+    "station": {
+      "title": "ALSEP central station",
+      "body": [
+        "The hub of the Apollo Lunar Surface Experiments Package. Flat cables from every experiment ran to it; it took their data, sent it to Earth through the antenna aimed at the Earth on its mast, received commands from Earth, and handed out power from the RTG. The gold and silver blankets and the sunshield kept the electronics from overheating in the lunar day and freezing at night.",
+        "The ALSEP stations ran for years after the crews left. NASA switched off support for all of them on 30 September 1977."
+      ],
+      "missions": {
+        "apollo15": { "note": "Apollo 15's station served a seismometer, a magnetometer, a solar wind spectrometer, an ion detector, a cold cathode gauge and the heat-flow experiment." },
+        "apollo16": { "note": "Apollo 16's station served a seismometer, a magnetometer, the heat-flow experiment (lost when its cable tore off) and the active seismic experiment." },
+        "apollo17": { "note": "Apollo 17 carried an all-new set of instruments: a gravimeter, a dust detector, a mass spectrometer, seismic profiling and heat flow. Its RTG was designed to last two years instead of one." }
+      },
+      "sources": [
+        { "label": "ALSEP Termination Report, NASA RP-1036", "url": "https://ntrs.nasa.gov/citations/19790014808" }
+      ]
+    },
+    "rtg": {
+      "title": "Radioisotope thermoelectric generator (SNAP-27)",
+      "body": [
+        "The ALSEP's power plant. The decay heat of a plutonium-238 fuel capsule, about 1,450 W of heat, was turned into about 70 W of electricity by lead-telluride thermoelectric elements, enough to run the station through the two-week lunar night when solar panels would be useless. The black fins radiated the waste heat.",
+        "The design life was one year (two years for Apollo 17); the generators far outlasted it."
+      ],
+      "missions": {
+        "apollo17": { "note": "Designed for two years of operation, twice as long as the earlier ones." }
+      },
+      "sources": [
+        { "label": "ALSEP Termination Report, NASA RP-1036", "url": "https://ntrs.nasa.gov/citations/19790014808" }
+      ]
+    },
+    "pse": {
+      "title": "Passive Seismic Experiment",
+      "body": [
+        "A seismometer under its thermal shroud, listening for moonquakes and meteoroid impacts. The four stations left by Apollo 12, 14, 15 and 16 formed a network across the Moon's near side.",
+        "It found deep moonquakes 800 to 1,000 km down that repeat every 27–28 days with the tides raised by the Earth, rarer shallow moonquakes, and a crust 40 to 80 km thick."
+      ],
+      "missions": {
+        "apollo15": { "note": "Apollo 15's seismometer joined those of Apollo 12 and 14." },
+        "apollo16": { "note": "Apollo 16's completed the four-station network in April 1972." }
+      },
+      "sources": [
+        { "label": "ALSEP Termination Report, NASA RP-1036", "url": "https://ntrs.nasa.gov/citations/19790014808" }
+      ]
+    },
+    "lsm": {
+      "title": "Lunar Surface Magnetometer",
+      "body": [
+        "Three sensors on booms at right angles to each other measured the magnetic field in all three directions. The field left in the lunar rocks, and how the Moon responded to changes in the magnetic fields of the Sun and the Earth, told scientists about the electrical conductivity, temperature and structure of the lunar interior, and limited how big an iron core could be.",
+        "Magnetometers were set up on Apollo 12, 15 and 16."
+      ],
+      "missions": {
+        "apollo15": { "note": "In the photographs Apollo 15's magnetometer wears a white cover over its centre, where Apollo 16's shows a gold plate." }
+      },
+      "sources": [
+        { "label": "ALSEP Termination Report, NASA RP-1036", "url": "https://ntrs.nasa.gov/citations/19790014808" }
+      ]
+    },
+    "sws": {
+      "title": "Solar Wind Spectrometer",
+      "body": [
+        "Measured the direction and energy of the electrons and ions of the solar wind, the stream of charged particles from the Sun, where it strikes the lunar surface, to compare them with the undisturbed solar wind in space.",
+        "Solar wind spectrometers were set up on Apollo 12 and 15."
+      ],
+      "missions": {},
+      "sources": [
+        { "label": "ALSEP Termination Report, NASA RP-1036", "url": "https://ntrs.nasa.gov/citations/19790014808" }
+      ]
+    },
+    "side": {
+      "title": "Suprathermal Ion Detector",
+      "body": [
+        "Counted the positive ions near the surface and measured their energies and masses, standing over a wire ground screen. It showed the solar wind accelerating ions from the thin lunar atmosphere and driving them back into the ground.",
+        "It also timed how long rocket exhaust gas lingered at a landing site: heavier gases took about a month to dissipate."
+      ],
+      "missions": {},
+      "sources": [
+        { "label": "ALSEP Termination Report, NASA RP-1036", "url": "https://ntrs.nasa.gov/citations/19790014808" }
+      ]
+    },
+    "ccig": {
+      "title": "Cold Cathode Ion Gauge",
+      "body": [
+        "A pressure gauge for the Moon's extremely thin atmosphere, packaged with the ion detector. Daytime readings were about a hundred times higher than at night, mostly gas from the Apollo hardware itself; at night, when such gas freezes out onto the ground, it measured about 2 × 10¹¹ particles per cubic metre, probably the true natural level."
+      ],
+      "missions": {},
+      "sources": [
+        { "label": "ALSEP Termination Report, NASA RP-1036", "url": "https://ntrs.nasa.gov/citations/19790014808" }
+      ]
+    },
+    "hfe": {
+      "title": "Heat Flow Experiment",
+      "body": [
+        "Electronics for two probes lowered into holes drilled up to 2.5 m deep. Temperatures along the probes gave the temperature gradient and the conductivity of the soil, and from them the heat flowing out of the Moon's interior.",
+        "It measured 21 mW per square metre at Hadley Rille (Apollo 15) and 16 at Taurus-Littrow (Apollo 17), and showed that the top few centimetres of soil are so fluffy that heat crosses them mostly as radiation between grains."
+      ],
+      "missions": {
+        "apollo15": { "note": "Measured 21 mW per square metre, after hard work: the drill struggled in the compact soil." },
+        "apollo16": { "note": "Lost early: the ribbon cable caught on John Young's boot and tore loose from the central station. The broken end is lying on the ground here." },
+        "apollo17": { "note": "Measured 16 mW per square metre at Taurus-Littrow." }
+      },
+      "sources": [
+        { "label": "ALSEP Termination Report, NASA RP-1036", "url": "https://ntrs.nasa.gov/citations/19790014808" },
+        { "label": "ALSJ: Losing the Heat Flow Experiment (Apollo 16)", "url": "https://apollojournals.org/alsj/a16/a16.heatflow.html" }
+      ]
+    },
+    "probe": {
+      "title": "Heat-flow probe hole",
+      "body": [
+        "A heat-flow probe sits down this hole, inside the hollow drill stem that was left in the ground, with temperature sensors along its length. Its cable runs back to the heat-flow electronics."
+      ],
+      "missions": {
+        "apollo16": { "note": "Only one probe hole was drilled before the heat-flow cable was torn off." }
+      },
+      "sources": [
+        { "label": "ALSEP Termination Report, NASA RP-1036", "url": "https://ntrs.nasa.gov/citations/19790014808" }
+      ]
+    },
+    "lrrr": {
+      "title": "Laser Ranging Retroreflector",
+      "body": [
+        "A panel of corner-cube reflectors that sends a laser pulse from Earth straight back to the telescope that fired it. Timing the round trip measures the distance to the Moon to within centimetres. It needs no power and is still used today.",
+        "Laser ranging decades later shows the Apollo arrays returning about a tenth of their early signal: the lunar environment slowly degrades optics."
+      ],
+      "missions": {
+        "apollo15": { "note": "Apollo 15's array has 300 reflectors, three times as many as Apollo 11's and 14's." }
+      },
+      "sources": [
+        { "label": "ALSJ: Apollo 15 ALSEP off-load", "url": "https://apollojournals.org/alsj/a15/a15.alsepoff.html" }
+      ]
+    },
+    "lsg": {
+      "title": "Lunar Surface Gravimeter",
+      "body": [
+        "A spring-and-mass instrument meant to sense tiny changes in lunar gravity: the tides, the Moon's free vibrations, and gravitational waves, which its principal investigator, Joseph Weber, also hunted with detectors on Earth.",
+        "Its weights were too light because of a manufacturer's error in converting from Earth's gravity to the Moon's one-sixth, so the beam could never be centred. After reconfiguring it from Earth, it still returned useful seismic data."
+      ],
+      "missions": {
+        "apollo17": { "note": "Flown on Apollo 17 only." }
+      },
+      "sources": [
+        { "label": "ALSEP Termination Report, NASA RP-1036", "url": "https://ntrs.nasa.gov/citations/19790014808" }
+      ]
+    },
+    "leam": {
+      "title": "Lunar Ejecta and Meteorites Experiment",
+      "body": [
+        "Three detectors, facing east, west and up, measured the energy, speed and direction of dust particles: cosmic dust from space and material thrown up by impacts.",
+        "It recorded a hundred times the expected rate whenever sunrise or sunset passed the site. Laboratory tests showed it responds strongly to slow, electrically charged dust, suggesting such dust moves near the surface at sunrise and sunset."
+      ],
+      "missions": {
+        "apollo17": { "note": "Flown on Apollo 17 only." }
+      },
+      "sources": [
+        { "label": "ALSEP Termination Report, NASA RP-1036", "url": "https://ntrs.nasa.gov/citations/19790014808" }
+      ]
+    },
+    "lace": {
+      "title": "Lunar Atmospheric Composition Experiment",
+      "body": [
+        "A mass spectrometer that identified the gases of the lunar atmosphere. The most abundant are argon-40 and helium-4.",
+        "Argon freezes onto the soil at night and is released at sunrise; helium does not condense, so it peaks at night. It also found traces of argon-36, methane, ammonia and carbon dioxide."
+      ],
+      "missions": {
+        "apollo17": { "note": "Flown on Apollo 17 only." }
+      },
+      "sources": [
+        { "label": "ALSEP Termination Report, NASA RP-1036", "url": "https://ntrs.nasa.gov/citations/19790014808" }
+      ]
+    },
+    "lspe": {
+      "title": "Lunar Seismic Profiling Experiment",
+      "body": [
+        "An advanced version of the active seismic experiment. Four geophones listened to eight explosive charges, 0.06 to 3 kg, that the crew set out up to 3.5 km from the lunar module during their drives. Timers fired them after the lunar module had left.",
+        "The echoes mapped the valley floor to 3 km down: layers of increasing seismic speed, with very fast rock (4,700 m/s) from 1,385 m down, beneath the basalt lava that fills Taurus-Littrow."
+      ],
+      "missions": {
+        "apollo17": { "note": "Flown on Apollo 17 only." }
+      },
+      "sources": [
+        { "label": "ALSEP Termination Report, NASA RP-1036", "url": "https://ntrs.nasa.gov/citations/19790014808" }
+      ]
+    },
+    "mortar": {
+      "title": "Active Seismic Experiment mortar package",
+      "body": [
+        "Part of the active seismic experiment, which made its own small moonquakes to probe the ground to about 300 m. An astronaut fired a hand-held thumper along a line of three geophones; this mortar was to launch four explosive grenades from Earth's command after the crew had left.",
+        "Grenades 2, 4 and 3 were fired on 23 May 1972. The package pitched down 9° on the first launch and a sensor then failed, so grenade 1 was never fired."
+      ],
+      "missions": {
+        "apollo16": { "note": "The grenades were fired by command from Earth a month after the crew had left." }
+      },
+      "sources": [
+        { "label": "ALSEP Termination Report, NASA RP-1036", "url": "https://ntrs.nasa.gov/citations/19790014808" },
+        { "label": "ALSJ: Thumper/Geophone Experiment (Apollo 16)", "url": "https://apollojournals.org/alsj/a16/a16.thumper.html" }
+      ]
+    },
+    "geophone": {
+      "title": "Geophone",
+      "body": [
+        "A seismic listening device pushed into the soil, with a marker flag so the crew could find it again. A line of them recorded the small quakes made by the thumper, the mortar's grenades or explosive charges, and the speed of those waves told how the ground is layered."
+      ],
+      "missions": {
+        "apollo16": { "note": "Apollo 16 laid out three geophones in a line with the active seismic experiment." },
+        "apollo17": { "note": "Apollo 17 set out four geophones for the seismic profiling experiment, cabled to a junction 11 m south of the central station." }
+      },
+      "sources": [
+        { "label": "ALSEP Termination Report, NASA RP-1036", "url": "https://ntrs.nasa.gov/citations/19790014808" }
+      ]
+    },
+    "fuv": {
+      "title": "Far Ultraviolet Camera/Spectrograph",
+      "body": [
+        "The first telescope used to make astronomical observations from the surface of another world, developed by George Carruthers of the Naval Research Laboratory. John Young set it on its tripod in the lunar module's shadow so that no direct sunlight reached it, and the crew re-aimed it several times.",
+        "It photographed the Earth's outer hydrogen atmosphere and aurorae in ultraviolet light, plus star clusters, nebulae and the Large Magellanic Cloud. The crew brought back 178 frames of its film; the gold-coloured instrument is still on the Moon."
+      ],
+      "missions": {
+        "apollo16": { "note": "Flown on Apollo 16 only." }
+      },
+      "sources": [
+        { "label": "NASA: Remembering the first Moon-based telescope", "url": "https://www.nasa.gov/solar-system/remembering-the-first-moon-based-telescope" }
+      ]
+    },
+    "crd": {
+      "title": "Cosmic Ray Detector",
+      "body": [
+        "Four panels of passive track detectors and metal foils that recorded heavy cosmic rays from the Sun, stars and the galaxy, and caught light gases of the solar wind. It needed no power: the tracks were read in laboratories on Earth.",
+        "It rode on the lunar module's descent stage and was brought home sealed in a plastic bag."
+      ],
+      "missions": {
+        "apollo16": { "note": "Flown on Apollo 16." }
+      },
+      "sources": [
+        { "label": "NASA SP-4029: Apollo 16 summary", "url": "https://www.nasa.gov/wp-content/uploads/static/history/SP-4029/Apollo_16a_Summary.htm" }
+      ]
+    }
+  }
+}

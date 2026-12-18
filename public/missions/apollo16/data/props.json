@@ -1,24 +1,97 @@
 {
-  "note": "Hardware at the Apollo 16 site, drawn by src/world/props.ts. The LM Orion stands at the eva1_lm stop (the LROC table point shifted onto the descent stage seen in the orthophoto) with both stages, as it stood during the three EVAs; its front (ladder, porch) faces west, as the LM symbol on Brian McInall's ALSEP deployment map (ALSJ) shows. Positions below were read off that map registered to our DTM hillshade (111 inliers, 1.7 m RMS), relative to the central station there: flag 16 m north-west of the LM (its fly direction, east, is assumed); the far-UV camera 7.5 m south-west of the LM, on the south side where the journal has it, aimed at its last EVA-1 target (azimuth 134, elevation 39; 125:53:58); the cosmic ray detector on the south (minus-Y) footpad, set away from the Sun (125:20:42; its shape and facing approximate). ALSEP at the eva1_alsep stop: RTG, passive seismometer, magnetometer, heat-flow electronics with its broken cable (torn off at the station, 121:44) and the one probe hole drilled, the active seismic experiment's mortar package and its three geophones 150 ft apart on a line west-north-west, chained by their cable. Earth direction for the antenna: azimuth 299.4, elevation 72.2 (sub-Earth point at lon 0, lat 0). Not drawn: the solar wind composition foil, the deep-core hole and the thumper.",
+  "note": "Hardware at the Apollo 16 site, drawn by src/world/props.ts. The LM Orion stands at the eva1_lm stop (the LROC table point shifted onto the descent stage seen in the orthophoto) with both stages, as it stood during the three EVAs; its front (ladder, porch) faces west, as the LM symbol on Brian McInall's ALSEP deployment map (ALSJ) shows. Positions below were read off that map registered to our DTM hillshade (111 inliers, 1.7 m RMS), relative to the central station there: flag 16 m north-west of the LM; the far-UV camera 7.5 m south-west of the LM, on the south side where the journal has it, aimed at its last EVA-1 target (azimuth 134, elevation 39; 125:53:58); the cosmic ray detector on the south (minus-Y) footpad, set away from the Sun (125:20:42; its shape and facing approximate). ALSEP at the eva1_alsep stop: RTG, passive seismometer, magnetometer, heat-flow electronics with its broken cable (torn off at the station, 121:44) and the one probe hole drilled, the active seismic experiment's mortar package and its three geophones 150 ft apart on a line west-north-west, chained by their cable. Earth direction for the antenna: azimuth 299.4, elevation 72.2 (sub-Earth point at lon 0, lat 0). Not drawn: the solar wind composition foil, the deep-core hole and the thumper. The flag flies toward the west-north-west: 'pointing somewhat north of west' in AS16-113-18339 early in EVA 1 (ALSJ a16FlagStillAloft, J. Fincannon); after lift-off the rover TV shows it turned more to the north and the pole leaning ~30\u00b0.",
   "props": [
-    { "type": "lm", "stop": "eva1_lm", "headingDeg": 270, "stages": "full" },
-    { "type": "flag", "stop": "eva1_lm", "offset": { "bearingDeg": 323, "distanceM": 15.6 }, "flyDeg": 90 },
-    { "type": "fuv", "stop": "eva1_lm", "offset": { "bearingDeg": 232, "distanceM": 7.5 }, "aim": { "azimuthDeg": 134, "elevationDeg": 39 } },
-    { "type": "crd", "stop": "eva1_lm", "offset": { "bearingDeg": 180, "distanceM": 5.0 }, "headingDeg": 270 },
+    {
+      "type": "lm",
+      "stop": "eva1_lm",
+      "headingDeg": 270,
+      "stages": "full"
+    },
+    {
+      "type": "flag",
+      "stop": "eva1_lm",
+      "offset": {
+        "bearingDeg": 323,
+        "distanceM": 15.6
+      },
+      "flyDeg": 290
+    },
+    {
+      "type": "fuv",
+      "stop": "eva1_lm",
+      "offset": {
+        "bearingDeg": 232,
+        "distanceM": 7.5
+      },
+      "aim": {
+        "azimuthDeg": 134,
+        "elevationDeg": 39
+      }
+    },
+    {
+      "type": "crd",
+      "stop": "eva1_lm",
+      "offset": {
+        "bearingDeg": 180,
+        "distanceM": 5.0
+      },
+      "headingDeg": 270
+    },
     {
       "type": "alsep",
       "stop": "eva1_alsep",
-      "earth": { "azimuthDeg": 299.4, "elevationDeg": 72.2 },
-      "rtg": { "bearingDeg": 270, "distanceM": 2.7 },
+      "earth": {
+        "azimuthDeg": 299.4,
+        "elevationDeg": 72.2
+      },
+      "rtg": {
+        "bearingDeg": 270,
+        "distanceM": 2.7
+      },
       "experiments": [
-        { "kind": "pse", "bearingDeg": 103.1, "distanceM": 3.1 },
-        { "kind": "lsm", "bearingDeg": 260.3, "distanceM": 13.6 },
-        { "kind": "hfe", "bearingDeg": 180, "distanceM": 5.5, "cable": "broken" },
-        { "kind": "probe", "bearingDeg": 147.4, "distanceM": 8.9 },
-        { "kind": "mortar", "bearingDeg": 37.0, "distanceM": 12.6 },
-        { "kind": "geophone", "bearingDeg": 2.0, "distanceM": 2.8 },
-        { "kind": "geophone", "bearingDeg": 293.9, "distanceM": 48.4, "chain": true },
-        { "kind": "geophone", "bearingDeg": 291.9, "distanceM": 94.4, "chain": true }
+        {
+          "kind": "pse",
+          "bearingDeg": 103.1,
+          "distanceM": 3.1
+        },
+        {
+          "kind": "lsm",
+          "bearingDeg": 260.3,
+          "distanceM": 13.6
+        },
+        {
+          "kind": "hfe",
+          "bearingDeg": 180,
+          "distanceM": 5.5,
+          "cable": "broken"
+        },
+        {
+          "kind": "probe",
+          "bearingDeg": 147.4,
+          "distanceM": 8.9
+        },
+        {
+          "kind": "mortar",
+          "bearingDeg": 37.0,
+          "distanceM": 12.6
+        },
+        {
+          "kind": "geophone",
+          "bearingDeg": 2.0,
+          "distanceM": 2.8
+        },
+        {
+          "kind": "geophone",
+          "bearingDeg": 293.9,
+          "distanceM": 48.4,
+          "chain": true
+        },
+        {
+          "kind": "geophone",
+          "bearingDeg": 291.9,
+          "distanceM": 94.4,
+          "chain": true
+        }
       ]
     }
   ]

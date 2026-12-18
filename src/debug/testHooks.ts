@@ -32,6 +32,13 @@ export interface MarsTestHooks {
   autopilot: () => AutopilotInfo;
   cancelAutopilot: () => void;
   /** Hold the follow camera at an orbit around the rover (yaw from directly behind, + = toward its right side); null releases it. */
+  /** hardware that has a fact card (world space spheres; the rover's moves with it); empty on missions without facts */
+  pickables: () => { kind: string; x: number; y: number; z: number; radius: number }[];
+  /** open a hardware card by kind; false if the mission has none for it or input is blocked */
+  openFact: (kind: string) => boolean;
+  closeFact: () => void;
+  /** the open card's kind, or null */
+  fact: () => string | null;
   setCamera: (o: { yawDeg: number; pitchDeg: number; dist: number } | null) => void;
 }
 
@@ -77,6 +84,7 @@ export function installTestHooks(
     autopilot: () => AutopilotInfo;
     cancelAutopilot: () => void;
   },
+  factApi: Pick<MarsTestHooks, 'pickables' | 'openFact' | 'closeFact' | 'fact'>,
   setCamera: MarsTestHooks['setCamera'],
 ): void {
   window.__mars = {
@@ -112,6 +120,7 @@ export function installTestHooks(
     },
     ...panoApi,
     ...autopilotApi,
+    ...factApi,
     setCamera,
   };
 }

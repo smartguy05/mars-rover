@@ -30,6 +30,8 @@ import { Minimap } from './ui/minimap';
 import { showStartScreen } from './ui/startScreen';
 import { TouchControls, isTouchMode } from './ui/touchControls';
 import { DustEmitter } from './rover/dust';
+import type { FactCard } from './ui/factCard';
+import type { Pickable } from './world/props';
 
 const PHOTO_RADIUS_M = 30;
 const VISIT_RADIUS_M = 10;
@@ -119,15 +121,35 @@ export async function boot(mission: Mission): Promise<void> {
   // material traversal below so its materials get the shadow cascades
   let props: THREE.Object3D | null = null;
   let propKeepOutM = new Map<string, number>();
+  let propPickables: Pickable[] = [];
   if (mission.props) {
     const { loadProps } = await import('./world/props');
     const loaded = await loadProps(mission.asset(mission.props), field, waypoints, (lon, lat) => lonLatToWorld(meta, lon, lat), quality.name === 'mobile');
     if (loaded) {
       props = loaded.group;
       propKeepOutM = loaded.keepOutM;
+      propPickables = loaded.pickables;
       scene.add(props);
     }
   }
+  // hardware fact cards (Apollo): tap or click the LM, flag, ALSEP parts or the rover
+  let factCard: FactCard | null = null;
+  if (mission.facts) {
+    try {
+      const res = await fetch(mission.facts);
+      if (res.ok && (res.headers.get('content-type') ?? '').includes('json')) {
+        const { FactCard } = await import('./ui/factCard');
+        factCard = new FactCard(await res.json(), mission.id);
+      }
+    } catch (err) {
+      console.warn('fact cards unavailable', err);
+    }
+  }
+  const factOpen = (): boolean => factCard?.isOpen === true;
+  // spheres of the hardware that has a card, in world space; the rover's moves with it
+  const hardware: Pickable[] = factCard ? propPickables.filter((p) => factCard!.has(p.kind)) : [];
+  const roverPick: Pickable | null = factCard?.has('lrv') ? { kind: 'lrv', center: new THREE.Vector3(), radius: 2 } : null;
+  if (roverPick) hardware.push(roverPick);
   const overlay = new PhotoOverlay(photos, words);
   const pano = new Panorama(
     field,
@@ -138,6 +160,8 @@ export async function boot(mission: Mission): Promise<void> {
     words.t.panoBakedNote,
   );
   let nearby: Waypoint | null = null;
+  let factHinted = false;
+  let toastBusyUntil = 0;
 
   // mission progress, HUD, minimap, dust
   const game = new GameState(mission.saveKey, mission.time.start);
@@ -181,7 +205,7 @@ export async function boot(mission: Mission): Promise<void> {
     // input.enabled is false while the start screen, the photo browser or a
     // panorama is up — including while a panorama is still loading, when
     // pano.isOpen is not yet true (a drive started then kept running under it)
-    if (!w || !input.enabled || overlay.isOpen || pano.isOpen) return false;
+    if (!w || !input.enabled || overlay.isOpen || pano.isOpen || factOpen()) return false;
     // a prop standing on the stop (the LM): stop with the vehicle's nose a metre and a half short of it
     const keepOut = propKeepOutM.get(rmc);
     const arriveM = keepOut ? keepOut + vehicle.drive.footZ + 1.5 : undefined;
@@ -194,6 +218,13 @@ export async function boot(mission: Mission): Promise<void> {
       if (input.enabled) autopilot.cancel();
     });
   }
+  const openFact = (kind: string): boolean => {
+    if (!factCard || !factCard.has(kind) || !input.enabled || overlay.isOpen || pano.isOpen) return false;
+    autopilot.cancel();
+    if (!factCard.open(kind, () => (input.enabled = true))) return false;
+    input.enabled = false;
+    return true;
+  };
   {
     // 3D marker pick: one raycast on a press and release that did not move
     // (a camera drag does not pick, and neither does a pinch or a second finger)
@@ -201,11 +232,51 @@ export async function boot(mission: Mission): Promise<void> {
     const raycaster = new THREE.Raycaster();
     const presses = new Map<number, { x: number; y: number; type: string }>();
     let multi = false;
-    const rayAt = (x: number, y: number): string | null => {
+    const aim = (x: number, y: number): void => {
       const rect = canvas.getBoundingClientRect();
       const ndc = new THREE.Vector2(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
       raycaster.setFromCamera(ndc, followCam.camera);
+    };
+    const markerAt = (x: number, y: number): string | null => {
+      aim(x, y);
       return markers.pick(raycaster);
+    };
+    const sphere = new THREE.Sphere();
+    const hitPoint = new THREE.Vector3();
+    /**
+     * The hardware under the ray: nearest entry point along it within 80 m. Where one
+     * item's sphere holds another's centre (a footpad's panel inside the LM's sphere)
+     * the inner one wins, so the LM's big sphere never hides what stands in it.
+     */
+    const factAt = (x: number, y: number): string | null => {
+      if (!hardware.length) return null;
+      aim(x, y);
+      if (roverPick) roverPick.center.set(rover.position.x, rover.position.y + 1, rover.position.z);
+      const hits: { p: Pickable; t: number }[] = [];
+      for (const p of hardware) {
+        sphere.set(p.center, p.radius);
+        if (!raycaster.ray.intersectSphere(sphere, hitPoint)) continue;
+        const t = hitPoint.distanceTo(raycaster.ray.origin);
+        if (t <= 80) hits.push({ p, t });
+      }
+      const outer = (h: { p: Pickable }) => hits.some((o) => o.p !== h.p && o.p.radius < h.p.radius && o.p.center.distanceTo(h.p.center) < h.p.radius);
+      const open = hits.filter((h) => !outer(h));
+      open.sort((a, b) => a.t - b.t);
+      return open[0]?.p.kind ?? null;
+    };
+    /** the centre ray, then (touch) rings of rays round it */
+    const probe = <T,>(x: number, y: number, touch: boolean, at: (x: number, y: number) => T | null): T | null => {
+      let hit = at(x, y);
+      if (!hit && touch) {
+        for (const r of TAP_SPREAD_PX) {
+          for (let i = 0; i < 6 && !hit; i++) {
+            const a = (i / 6) * Math.PI * 2;
+            hit = at(x + Math.cos(a) * r, y + Math.sin(a) * r);
+          }
+          if (hit) break;
+        }
+      }
+      return hit;
     };
     canvas.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -224,19 +295,27 @@ export async function boot(mission: Mission): Promise<void> {
       if (!d || tainted) return;
       const touch = d.type !== 'mouse';
       if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > (touch ? TAP_DRAG_PX : CLICK_DRAG_PX)) return;
-      if (!input.enabled || overlay.isOpen || pano.isOpen) return;
-      let rmc = rayAt(e.clientX, e.clientY);
-      if (!rmc && touch) {
-        for (const r of TAP_SPREAD_PX) {
-          for (let i = 0; i < 6 && !rmc; i++) {
-            const a = (i / 6) * Math.PI * 2;
-            rmc = rayAt(e.clientX + Math.cos(a) * r, e.clientY + Math.sin(a) * r);
-          }
-          if (rmc) break;
-        }
+      if (!input.enabled || overlay.isOpen || pano.isOpen || factOpen()) return;
+      // a waypoint marker keeps priority over hardware behind it
+      const rmc = probe(e.clientX, e.clientY, touch, markerAt);
+      if (rmc) {
+        driveTo(rmc);
+        return;
       }
-      if (rmc) driveTo(rmc);
+      const kind = probe(e.clientX, e.clientY, touch, factAt);
+      if (kind) openFact(kind);
     });
+    // desktop: a pointer cursor over hardware that has a card
+    if (hardware.length) {
+      let lastMove = 0;
+      canvas.addEventListener('pointermove', (e) => {
+        if (e.pointerType !== 'mouse' || e.buttons) return;
+        const now = performance.now();
+        if (now - lastMove < 80) return;
+        lastMove = now;
+        canvas.style.cursor = input.enabled && !factOpen() && factAt(e.clientX, e.clientY) ? 'pointer' : '';
+      });
+    }
   }
 
   const teleportTo = (x: number, z: number): void => {
@@ -298,7 +377,7 @@ export async function boot(mission: Mission): Promise<void> {
   };
 
   input.onKey('e', () => {
-    if (overlay.isOpen || pano.isOpen || !nearby) return;
+    if (overlay.isOpen || pano.isOpen || factOpen() || !nearby) return;
     const wp = nearby;
     autopilot.cancel();
     input.enabled = false;
@@ -307,17 +386,17 @@ export async function boot(mission: Mission): Promise<void> {
   });
 
   input.onKey('g', () => {
-    if (overlay.isOpen || pano.isOpen) return;
+    if (overlay.isOpen || pano.isOpen || factOpen()) return;
     game.save(rover.position.x, rover.position.z, rover.heading, rover.odometerM);
     switchQuality(nextQuality(quality.name));
   });
 
   input.onKey('f', () => {
-    if (!overlay.isOpen && !pano.isOpen && nearby) void openPanorama(nearby);
+    if (!overlay.isOpen && !pano.isOpen && !factOpen() && nearby) void openPanorama(nearby);
   });
 
   const touch = new TouchControls(input, {
-    active: () => input.enabled && !overlay.isOpen && !pano.isOpen,
+    active: () => input.enabled && !overlay.isOpen && !pano.isOpen && !factOpen(),
     canPhotos: () => nearby !== null,
     canPanorama: () => nearby !== null && !nothingToShow(nearby) && !noPanorama(nearby),
     autopilotActive: () => autopilot.active,
@@ -384,6 +463,14 @@ export async function boot(mission: Mission): Promise<void> {
       search: { ...autopilot.lastSearch },
     }),
     cancelAutopilot: () => autopilot.cancel(),
+  }, {
+    pickables: () => {
+      if (roverPick) roverPick.center.set(rover.position.x, rover.position.y + 1, rover.position.z);
+      return hardware.map((p) => ({ kind: p.kind, x: p.center.x, y: p.center.y, z: p.center.z, radius: p.radius }));
+    },
+    openFact,
+    closeFact: () => factCard?.close(),
+    fact: () => factCard?.kind ?? null,
   }, (o) =>
     followCam.setOrbit(o && {
       yawOffset: THREE.MathUtils.degToRad(o.yawDeg),
@@ -461,7 +548,22 @@ export async function boot(mission: Mission): Promise<void> {
       } else {
         hud.showToast(words.stop(words.t.visitToast, w, { pts: res.gained }), words.stop(words.t.visitToastSub, w));
       }
+      toastBusyUntil = now + 4600;
       game.save(rover.position.x, rover.position.z, rover.heading, rover.odometerM);
+    }
+
+    // once per session: say that the hardware can be tapped, when the rover first comes near some
+    if (!factHinted && hardware.length && now > toastBusyUntil && input.enabled) {
+      for (const p of hardware) {
+        if (p === roverPick) continue;
+        const dx = p.center.x - rover.position.x;
+        const dz = p.center.z - rover.position.z;
+        if (Math.hypot(dx, dz) - p.radius < 15) {
+          factHinted = true;
+          hud.showToast(words.t.factHint, words.t.factHintSub);
+          break;
+        }
+      }
     }
 
     hud.update(game, rover.position.x, rover.position.z, rover.heading, rover.odometerM,

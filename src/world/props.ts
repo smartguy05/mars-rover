@@ -84,7 +84,23 @@ export interface LoadedProps {
   group: THREE.Group;
   /** Per stop with a prop standing on its point: how far that prop reaches (the autopilot stops short of it). */
   keepOutM: Map<string, number>;
+  /** Hardware a tap or click can pick (world space spheres; the ALSEP is merged into few meshes, so no mesh raycasts). */
+  pickables: Pickable[];
 }
+
+export interface Pickable {
+  /** a key of public/props/facts.json items */
+  kind: string;
+  center: THREE.Vector3;
+  radius: number;
+}
+
+/** [centre height above the ground, radius] of each ALSEP item's pick sphere, metres. */
+const PICK_SIZE: Record<string, [number, number]> = {
+  station: [0.5, 1.0], rtg: [0.4, 0.8], pse: [0.3, 0.6], lsm: [0.3, 0.8], sws: [0.4, 0.8], side: [0.3, 0.8],
+  ccig: [0.2, 0.6], hfe: [0.3, 0.7], probe: [0.2, 0.5], lrrr: [0.3, 0.9], lsg: [0.3, 0.7], leam: [0.3, 0.7],
+  lace: [0.3, 0.7], lspe: [0.3, 0.7], mortar: [0.3, 0.7], geophone: [0.2, 0.5],
+};
 
 /** Loads and places a mission's props; null when the file has none. */
 export async function loadProps(
@@ -103,6 +119,7 @@ export async function loadProps(
   group.name = 'props';
   const m = materials();
   const keepOutM = new Map<string, number>();
+  const pickables: Pickable[] = [];
   const lib = file.props.some((s) => s.type !== 'lm') ? await loadSurfaceLib(light) : null;
   for (const spec of file.props) {
     let p: { x: number; z: number } | null = null;
@@ -129,7 +146,7 @@ export async function loadProps(
         : spec.type === 'flag'
           ? buildFlag(m, (spec.flyDeg ?? 90) * DEG, lib, spec.fit)
           : spec.type === 'alsep'
-            ? buildAlsep(m, field, p, spec.earth ?? { azimuthDeg: 240, elevationDeg: 54 }, spec, lib)
+            ? buildAlsep(m, field, p, spec.earth ?? { azimuthDeg: 240, elevationDeg: 54 }, spec, lib, pickables)
             : spec.type === 'fuv'
               ? buildFuv(m, spec.aim ?? { azimuthDeg: 180, elevationDeg: 45 }, lib)
               : spec.type === 'crd'
@@ -138,6 +155,14 @@ export async function loadProps(
     if (!obj) continue;
     if (spec.type === 'flag' || spec.type === 'fuv' || spec.type === 'crd') obj.position.set(p.x, field.heightAt(p.x, p.z), p.z);
     group.add(obj);
+    const gy = field.heightAt(p.x, p.z);
+    if (spec.type === 'lm') pickables.push({ kind: 'lm', center: v3(p.x, gy + 2, p.z), radius: 4.5 });
+    else if (spec.type === 'flag') {
+      // the cloth hangs from a crossbar that points the way the flag flies
+      const fly = (spec.flyDeg ?? 90) * DEG;
+      pickables.push({ kind: 'flag', center: v3(p.x + Math.sin(fly) * 0.7, gy + 1.6, p.z - Math.cos(fly) * 0.7), radius: 1.1 });
+    } else if (spec.type === 'fuv') pickables.push({ kind: 'fuv', center: v3(p.x, gy + 0.5, p.z), radius: 0.9 });
+    else if (spec.type === 'crd') pickables.push({ kind: 'crd', center: v3(p.x, gy + 0.4, p.z), radius: 0.7 });
     if (spec.stop && !spec.offset && KEEP_OUT_M[spec.type] > 0) {
       keepOutM.set(spec.stop, Math.max(keepOutM.get(spec.stop) ?? 0, KEEP_OUT_M[spec.type]));
     }
@@ -146,7 +171,7 @@ export async function loadProps(
     o.castShadow = true;
     o.receiveShadow = true;
   });
-  return { group, keepOutM };
+  return { group, keepOutM, pickables };
 }
 
 // ---------------------------------------------------------------- materials and textures
@@ -601,13 +626,16 @@ function buildAlsep(
   earth: { azimuthDeg: number; elevationDeg: number },
   layout: Pick<PropSpec, 'rtg' | 'experiments'> = {},
   lib: SurfaceLib | null = null,
+  pickables: Pickable[] = [],
 ): THREE.Group {
   const root = new THREE.Group();
   root.name = 'alsep';
   const ground = (dx: number, dz: number) => field.heightAt(p.x + dx, p.z + dz);
-  const place = (g: THREE.Object3D, dx: number, dz: number) => {
+  const place = (g: THREE.Object3D, dx: number, dz: number, kind?: string) => {
     g.position.set(p.x + dx, ground(dx, dz), p.z + dz);
     root.add(g);
+    const size = kind ? PICK_SIZE[kind] : undefined;
+    if (kind && size) pickables.push({ kind, center: v3(p.x + dx, g.position.y + size[0], p.z + dz), radius: size[1] });
   };
 
   const az = earth.azimuthDeg * DEG;
@@ -616,7 +644,7 @@ function buildAlsep(
   const station = item(lib, 'station');
   if (station) {
     aim(station, 'aim_antenna', earthDir);
-    place(station, 0, 0);
+    place(station, 0, 0, 'station');
   } else {
     // central station: box on feet, sunshield on four posts, curtains, antenna mast
     const b = new Batch();
@@ -647,7 +675,7 @@ function buildAlsep(
     b.add(m.white, at(new THREE.CylinderGeometry(0.09, 0.09, 0.02, 12), base, toward(dir)));
     const g = new THREE.Group();
     b.build(g);
-    place(g, 0, 0);
+    place(g, 0, 0, 'station');
   }
 
   // RTG: finned cylinder on its stand, 3 m east-south-east (toward the LM)
@@ -655,7 +683,7 @@ function buildAlsep(
   const parts: [string, number, number, [number, number] | null, boolean][] = [];
   const [rx, rz] = layout.rtg ? offsetXZ(layout.rtg.bearingDeg, layout.rtg.distanceM) : [2.8, 1.0];
   const rtg = item(lib, 'rtg');
-  if (rtg) place(rtg, rx, rz);
+  if (rtg) place(rtg, rx, rz, 'rtg');
   else {
     const b = new Batch();
     b.add(m.strut, tube(v3(0, 0, 0), v3(0, 0.12, 0), 0.06, 6));
@@ -666,7 +694,7 @@ function buildAlsep(
     }
     const g = new THREE.Group();
     b.build(g);
-    place(g, rx, rz);
+    place(g, rx, rz, 'rtg');
   }
   parts.push(['rtg', rx, rz, null, false]);
 
@@ -684,7 +712,7 @@ function buildAlsep(
   const experiment = (w: number, h: number, d: number, shade: boolean, mat: THREE.Material, dx: number, dz: number, name: string) => {
     const glb = item(lib, name, cur?.fit);
     if (glb) {
-      place(glb, dx, dz);
+      place(glb, dx, dz, name);
       cabled(name, dx, dz);
       return;
     }
@@ -699,20 +727,20 @@ function buildAlsep(
     const g = new THREE.Group();
     g.name = name;
     b.build(g);
-    place(g, dx, dz);
+    place(g, dx, dz, name);
     cabled(name, dx, dz);
   };
   const probe = (dx: number, dz: number) => {
     const glb = item(lib, 'probe');
     if (glb) {
-      place(glb, dx, dz);
+      place(glb, dx, dz, 'probe');
       return;
     }
     const b = new Batch();
     b.add(m.white, tube(v3(0, -0.05, 0), v3(0, 0.08, 0), 0.03, 8));
     const g = new THREE.Group();
     b.build(g);
-    place(g, dx, dz);
+    place(g, dx, dz, 'probe');
   };
   if (!layout.experiments) {
     // Apollo 17's array
@@ -740,7 +768,7 @@ function buildAlsep(
           if (glb) {
             if (e.kind === 'lrrr') aim(glb, 'aim_array', earthDir);
             if (e.kind === 'mortar') aim(glb, 'aim_tubes', v3(Math.sin(away), 1, -Math.cos(away)));
-            place(glb, dx, dz);
+            place(glb, dx, dz, e.kind);
             if (e.kind !== 'lrrr' && e.kind !== 'ccig') cabled(e.kind, dx, dz);
             break;
           }
@@ -749,7 +777,7 @@ function buildAlsep(
           const b = new Batch();
           buildExperiment(b, m, e.kind, earth, away);
           b.build(g);
-          place(g, dx, dz);
+          place(g, dx, dz, e.kind);
           if (e.kind !== 'lrrr' && e.kind !== 'ccig') cabled(e.kind, dx, dz);
         }
       }
