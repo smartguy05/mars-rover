@@ -26,8 +26,12 @@ come out within 1 deg of it). Each stop was then looked for in the orthophoto
     Station 6 boulder at the end of its roll track, the boulder, the crater).
   * Station 8 (probable): a dark trampled patch crossed by thin tracks, like
     the ground round the LM, 95 m from its readout.
-  * Station 2a and 7: nothing identifiable; their readouts are placed with
-    the correction interpolated from the confirmed stops either side.
+  * Station 7: Haase et al. 2019 (Table 11) give the LRV and both pans to
+    ~1 m in their own frame, which sits ~15 m W / 9 m S of LROC's; taken
+    relative to their LM and added to the LM stop here (the same method gives
+    Station 6 within 1 m and Station 8 within 27 m of the placements above).
+  * Station 2a: nothing identifiable; its readout is placed with the
+    correction interpolated from the confirmed stops either side.
 The EVA-2 readouts run 3 deg high in bearing (Station 2: 071 read, 068 actual;
 Shorty 102/99; Camelot 086/083), which is why the readout alone puts Nansen
 ~350 m off. EVA 1 and 3 agree within a degree.
@@ -76,7 +80,7 @@ def define(ctx):
              note='The Surface Electrical Properties transmitter, laid out on the way back; the rover’s navigation read bearing and range to it.',
              pos=SEP, confirm='table alone (shifted by IMAGE_SHIFT)', readout=None, sources=[WAGNER]),
         dict(id='eva2_stn2', eva=2, label='Nansen', time='EVA 2 · Station 2',
-             note='The farthest stop, 7.6 km out: boulders that rolled off the South Massif, at the edge of the Nansen trough.',
+             note='The farthest stop, 7.4 km from the lunar module: boulders that rolled off the South Massif, at the edge of the Nansen trough.',
              pos=(1490.0, 6910.0), confirm='image: ALSJ composite A17_20674_M137346262RC_20675.jpg (boulders a, b, c) matched to the orthophoto; beside boulders a/b',
              readout=(71, 7.4, '142:41:08'), sources=[ALSJ + ' a17.trvsta2.html']),
         dict(id='eva2_stn2a', eva=2, label='Light mantle', time='EVA 2 · Station 2a',
@@ -105,8 +109,8 @@ def define(ctx):
              readout=(192, 3.1, '164:51:46'), sources=[ALSJ + ' a17.trvsta6.html, a17.sta6.html']),
         dict(id='eva3_stn7', eva=3, label='North Massif boulder', time='EVA 3 · Station 7',
              note='A second, smaller boulder farther east along the massif’s foot, veined with dikes of lighter rock.',
-             pos=None, confirm='table alone: readout with the correction interpolated between Stations 6 and 8; no boulder identified at the spot',
-             readout=(200, 3.3, '166:08:54'), sources=[ALSJ + ' a17.sta7.html']),
+             pos=(9694.0, 1059.0), confirm='measured: Haase et al. 2019 Table 11 (LRV 30.81714 E 20.29104 N, both pans within 4 m), taken relative to their LM (30.77168 E 20.19091 N) and added to the LM stop; reproduces Stations 6 and 8 within 1 m and 27 m',
+             readout=(200, 3.3, '166:08:54'), sources=[ALSJ + ' a17.sta7.html', 'Haase et al. 2019, Earth and Space Science 6 (doi:10.1029/2018EA000408), Table 11']),
         dict(id='eva3_stn8', eva=3, label='Sculptured Hills', time='EVA 3 · Station 8',
              note='The foot of the Sculptured Hills; Schmitt rolled a boulder over to sample the soil it had shaded.',
              pos=(11441.0, 1492.0), confirm='image (probable): a dark trampled patch crossed by thin tracks, 95 m from the readout position',

@@ -12,6 +12,6 @@
   "start": {
     "title": "JEZERO CRATER",
     "blurb": "You're driving on real Mars — a 4.6 × 3.1 km stretch of Jezero Crater built from NASA's 1 m-per-pixel elevation model and 25 cm orbital imagery of the Perseverance landing site. The camera markers are the rover's actual stops; each one opens the photos it took there.",
-    "credits": "Elevation &amp; imagery: USGS Astrogeology Mars 2020 TRN mosaics (Fergason et al. 2020, DOI 10.5066/P9REJ9JN) · HiRISE: NASA/JPL-Caltech/UArizona · Rover photos &amp; traverse: NASA/JPL-Caltech via mars.nasa.gov · Not affiliated with NASA."
+    "credits": "Elevation &amp; imagery: USGS Astrogeology Mars 2020 TRN mosaics (Fergason et al. 2020, DOI 10.5066/P9REJ9JN; orthomosaic DOI 10.5066/P9QJDP48) · HiRISE: NASA/JPL-Caltech/UArizona · Rover photos &amp; traverse: NASA/JPL-Caltech via mars.nasa.gov · Not affiliated with NASA."
   }
 }

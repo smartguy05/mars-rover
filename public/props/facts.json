@@ -8,7 +8,7 @@
         "Apollo 15, 16 and 17 flew an extended version for stays of about three days, and the folded Lunar Roving Vehicle rode in one of the descent stage's bays (quad 1) with its underside facing out."
       ],
       "missions": {
-        "apollo15": { "title": "Lunar Module Falcon", "note": "Dave Scott and Jim Irwin spent 67 hours on the surface at Hadley. Look at the engine bell: its lower edge was crumpled when Falcon touched down." },
+        "apollo15": { "title": "Lunar Module Falcon", "note": "Dave Scott and Jim Irwin spent 67 hours on the surface at Hadley. Look at the engine bell: it was found buckled after landing, perhaps from touching the ground, perhaps from pressure building up in the engine." },
         "apollo16": { "title": "Lunar Module Orion", "note": "John Young and Charlie Duke spent 71 hours on the surface on the Cayley Plains near Descartes." },
         "apollo17": { "title": "Lunar Module Challenger", "note": "Gene Cernan and Harrison Schmitt's Challenger was the last lunar module to land, in December 1972." }
       },
@@ -56,9 +56,9 @@
         "The ALSEP stations ran for years after the crews left. NASA switched off support for all of them on 30 September 1977."
       ],
       "missions": {
-        "apollo15": { "note": "Apollo 15's station served a seismometer, a magnetometer, a solar wind spectrometer, an ion detector, a cold cathode gauge and the heat-flow experiment." },
+        "apollo15": { "note": "Apollo 15's station served a seismometer, a magnetometer, a solar wind spectrometer, an ion detector, a cold cathode gauge, a lunar dust detector and the heat-flow experiment." },
         "apollo16": { "note": "Apollo 16's station served a seismometer, a magnetometer, the heat-flow experiment (lost when its cable tore off) and the active seismic experiment." },
-        "apollo17": { "note": "Apollo 17 carried an all-new set of instruments: a gravimeter, a dust detector, a mass spectrometer, seismic profiling and heat flow. Its RTG was designed to last two years instead of one." }
+        "apollo17": { "note": "Apollo 17 added a gravimeter, a surface ejecta and meteorites detector, a mass spectrometer and seismic profiling to the set, with another heat-flow experiment. Its RTG was designed to last two years instead of one." }
       },
       "sources": [
         { "label": "ALSEP Termination Report, NASA RP-1036", "url": "https://ntrs.nasa.gov/citations/19790014808" }
@@ -181,7 +181,7 @@
       "title": "Lunar Surface Gravimeter",
       "body": [
         "A spring-and-mass instrument meant to sense tiny changes in lunar gravity: the tides, the Moon's free vibrations, and gravitational waves, which its principal investigator, Joseph Weber, also hunted with detectors on Earth.",
-        "Its weights were too light because of a manufacturer's error in converting from Earth's gravity to the Moon's one-sixth, so the beam could never be centred. After reconfiguring it from Earth, it still returned useful seismic data."
+        "Its weights were too light because of a manufacturer's error in converting from Earth's gravity to the Moon's one-sixth, so the beam was out of balance. The team recentred it from Earth after reconfiguring it, but it never measured tides or gravitational waves as designed; it did return useful seismic data."
       ],
       "missions": {
         "apollo17": { "note": "Flown on Apollo 17 only." }
@@ -219,7 +219,7 @@
     "lspe": {
       "title": "Lunar Seismic Profiling Experiment",
       "body": [
-        "An advanced version of the active seismic experiment. Four geophones listened to eight explosive charges, 0.06 to 3 kg, that the crew set out up to 3.5 km from the lunar module during their drives. Timers fired them after the lunar module had left.",
+        "An advanced version of the active seismic experiment. Four geophones listened to eight explosive charges, 0.06 to 3 kg, that the crew set out up to about 3 km from the lunar module during their drives. Timers fired them after the lunar module had left.",
         "The echoes mapped the valley floor to 3 km down: layers of increasing seismic speed, with very fast rock (4,700 m/s) from 1,385 m down, beneath the basalt lava that fills Taurus-Littrow."
       ],
       "missions": {

@@ -117,7 +117,7 @@
     "eva": 2,
     "label": "Nansen",
     "timeLabel": "EVA 2 · Station 2",
-    "Note": "The farthest stop, 7.6 km out: boulders that rolled off the South Massif, at the edge of the Nansen trough.",
+    "Note": "The farthest stop, 7.4 km from the lunar module: boulders that rolled off the South Massif, at the edge of the Nansen trough.",
     "lon": 30.5297593,
     "lat": 20.0984057,
     "dist_total_m": 0,
@@ -336,12 +336,13 @@
     "label": "North Massif boulder",
     "timeLabel": "EVA 3 · Station 7",
     "Note": "A second, smaller boulder farther east along the massif’s foot, veined with dikes of lighter rock.",
-    "lon": 30.8175771,
-    "lat": 20.2892846,
+    "lon": 30.8176732,
+    "lat": 20.2913593,
     "dist_total_m": 0,
-    "position": "table alone: readout with the correction interpolated between Stations 6 and 8; no boulder identified at the spot",
+    "position": "measured: Haase et al. 2019 Table 11 (LRV 30.81714 E 20.29104 N, both pans within 4 m), taken relative to their LM (30.77168 E 20.19091 N) and added to the LM stop; reproduces Stations 6 and 8 within 1 m and 27 m",
     "sources": [
-     "Apollo Lunar Surface Journal (apollojournals.org/alsj/a17/) a17.sta7.html"
+     "Apollo Lunar Surface Journal (apollojournals.org/alsj/a17/) a17.sta7.html",
+     "Haase et al. 2019, Earth and Space Science 6 (doi:10.1029/2018EA000408), Table 11"
     ],
     "readout": {
      "bearing_deg": 200,
@@ -353,8 +354,8 @@
    "geometry": {
     "type": "Point",
     "coordinates": [
-     30.8175771,
-     20.2892846
+     30.8176732,
+     20.2913593
     ]
    }
   },

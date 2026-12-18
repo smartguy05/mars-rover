@@ -178,6 +178,11 @@ def catalog() -> list[dict]:
         seen.add(f['id'])
         out.append(f)
     out.sort(key=lambda f: (f['mag'], f['frame']))
+    # Optional per-frame GET overrides for library typos (FRAME_GET in the mission's
+    # tables: frame id -> 'HHH:MM:SS', or None for a time that is only wrong).
+    for f in out:
+        if f['id'] in getattr(M, 'FRAME_GET', {}):
+            f['get'] = M.FRAME_GET[f['id']]
     # Times that run backwards on a magazine are typos in the library (frames on a
     # magazine were exposed in order): keep the longest non-decreasing run of
     # times and treat the others as untimed.
@@ -209,6 +214,8 @@ def catalog() -> list[dict]:
                 continue
             prev = max((j for j in timed if j < i), default=None)
             nxt = min((j for j in timed if j > i), default=None)
+            f['prev_id'] = mf[prev]['id'] if prev is not None else None
+            f['next_id'] = mf[nxt]['id'] if nxt is not None else None
             f['near_prev'] = i - prev if prev is not None else 99
             f['get_prev'] = get_s(mf[prev]['get']) if prev is not None else None
             f['get_next'] = get_s(mf[nxt]['get']) if nxt is not None else None
@@ -294,9 +301,18 @@ def stop_at(t: int | None, mag: int, ws) -> str | None:
     return None
 
 
-def frame_time(f: dict) -> int | None:
-    """The frame's GET, or for an untimed frame its earlier timed neighbour's."""
+def frame_time_loose(f: dict) -> int | None:
+    """The frame's GET, or for an untimed frame its earlier timed neighbour's (any stop)."""
     return f['get_s'] if f['get_s'] is not None else f.get('get_prev') or f.get('get_next')
+
+
+def frame_time(f: dict) -> int | None:
+    """The frame's GET; for an untimed frame the GET of its earlier timed neighbour on the
+    magazine, else the later one, but only a neighbour at the frame's own stop (the
+    neighbour's time says nothing about this frame otherwise); else none."""
+    if f['get_s'] is not None:
+        return f['get_s']
+    return f.get('time_s')
 
 
 def assign(frames: list[dict]) -> None:
@@ -322,7 +338,7 @@ def assign(frames: list[dict]) -> None:
             s = named.pop()
         f['driving'] = bool(DRIVING.search(cap))
         if f['driving']:
-            t = frame_time(f)
+            t = frame_time_loose(f)
             # Frames shot from the moving rover are left out (taken between stops),
             # except the mission's DRIVING_KEEP cases.
             keep = next((st for rx, a, b, st in M.DRIVING_KEEP
@@ -335,6 +351,21 @@ def assign(frames: list[dict]) -> None:
         s = M.FRAME_STOP.get(f['id'], s)
         f['stop'] = s
         f['reject'] = bool(REJECT.search(cap)) or not f['hr'] or f['id'] in M.REJECT_FRAMES
+
+
+def set_times(frames: list[dict]) -> None:
+    """An untimed frame takes a timed neighbour's GET only if that neighbour is at the same stop
+    (stops final: after an assembled pan has placed its frames)."""
+    by_id = {f['id']: f for f in frames}
+    for f in frames:
+        f['time_s'] = None
+        if f['get_s'] is not None or f['stop'] is None:
+            continue
+        for k, g in (('prev_id', 'get_prev'), ('next_id', 'get_next')):
+            n = by_id.get(f.get(k) or '')
+            if n is not None and n['stop'] == f['stop'] and f.get(g) is not None:
+                f['time_s'] = f[g]
+                break
 
 
 def stop_pans(cat: dict, frames: list[dict]) -> list[dict]:
@@ -552,6 +583,7 @@ def select(frames: list[dict], pans: list[dict]) -> dict[str, list[dict]]:
         p = pan_of.get(f['id'])
         if p and not f['reject']:
             f['stop'] = p['stop']  # an assembled pan's frames were all taken at its stop
+    set_times(frames)
     out: dict[str, list[dict]] = {}
     for stop, budget in BUDGET.items():
         cand = [f for f in frames if f['stop'] == stop and not f['reject']]
@@ -579,7 +611,7 @@ def select(frames: list[dict], pans: list[dict]) -> dict[str, list[dict]]:
         picked = {f['id']: f for f in other_pick + tele_pick + pan_pick[: max(budget // 3, budget - len(other_pick) - len(tele_pick))]}
         # The famous frames with hand-written captions are always shown.
         picked |= {f['id']: f for f in cand if f['id'] in CAPTIONS}
-        sel = sorted(picked.values(), key=lambda f: (frame_time(f) or 0, f['mag'], f['frame']))
+        sel = sorted(picked.values(), key=lambda f: (frame_time(f) or frame_time_loose(f) or 0, f['mag'], f['frame']))
         out[stop] = sel
     return out
 
@@ -641,9 +673,13 @@ def stage_fetch() -> None:
     by_id = {f['id']: f for f in frames}
     want: list[str] = []
     for fs in sel.values():
-        want += [f['id'] for f in fs]
-    for p in pans:
-        want += p['frames']
+        # A selected frame whose WebP pair is already published needs no scan.
+        want += [f['id'] for f in fs
+                 if not ((OUT_DIR / f"{f['id']}.webp").exists() and (OUT_DIR / 'thumb' / f"{f['id']}.webp").exists())]
+    if '--pans' in sys.argv:
+        # Every station-pan frame's scan: only panorama stitching needs them.
+        for p in pans:
+            want += p['frames']
     want = list(dict.fromkeys(i for i in want if by_id[i]['hr']))
     todo = [i for i in want if not (HR_DIR / by_id[i]['hr']).exists()]
     print(f'fetch: {len(want)} HR scans wanted, {len(todo)} to download')
@@ -684,10 +720,11 @@ def stage_build() -> None:
         lst = []
         for f in fs:
             src = HR_DIR / f['hr']
-            if not src.exists():
+            big, small = OUT_DIR / f"{f['id']}.webp", OUT_DIR / 'thumb' / f"{f['id']}.webp"
+            # The published WebP pair stands in for a missing scan.
+            if not src.exists() and not (big.exists() and small.exists()):
                 print(f'  missing {src.name}; skipped')
                 continue
-            big, small = OUT_DIR / f"{f['id']}.webp", OUT_DIR / 'thumb' / f"{f['id']}.webp"
             colour = f['mag'] in COLOUR_MAGS
             if not big.exists() or not small.exists():
                 im = Image.open(src)
@@ -781,7 +818,7 @@ if __name__ == '__main__':
     elif cmd == 'timeline':
         frames, pans, sel = load()
         chosen = {f['id'] for v in sel.values() for f in v}
-        for f in sorted(frames, key=lambda f: (frame_time(f) or 0, f['mag'], f['frame'])):
+        for f in sorted(frames, key=lambda f: (frame_time(f) or frame_time_loose(f) or 0, f['mag'], f['frame'])):
             print(f"{f['id']:16} {f['get'] or '~':10} {str(f['stop']):11} {'X' if f['reject'] else ' '}"
                   f"{'*' if f['id'] in chosen else ' '} {(f['photographer'] or '-')[:8]:8} {f['caption'][:110]}")
     elif cmd == 'plan':

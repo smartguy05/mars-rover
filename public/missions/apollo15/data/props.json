@@ -1,5 +1,5 @@
 {
-  "note": "Hardware at the Apollo 15 site, drawn by src/world/props.ts. The LM Falcon stands at the eva1_lm stop (the table point, which agrees with the descent stage in the LROC orthophoto) with both stages, as it stood during the three EVAs; its front (ladder, hatch) is taken to face west by assumption, as on Apollo 17. The flag was put up at the end of EVA 2 (ALSJ a15.clsout2.html, 148:50-148:57); its spot is a guess: about 14 m north-north-west of the LM, which is where the salute photographs (AS15-88-11863 ff., looking south-south-east past the flag to the LM and Hadley Delta) put it. The ALSEP stands at the eva1_alsep stop (the central station's LROC table point); the passive seismometer and the laser retroreflector are at their own LROC table points (Wagner et al. 2017: 3.4 m west-north-west and 43 m west-south-west of the central station), the others where the planned Apollo 15 layout puts them (array A-2H, Final Lunar Surface Procedures fig. 3.4-1, ALSJ a15lsp181.jpg: RTG 11 ft east, solar wind spectrometer 13 ft north, heat-flow electronics 43 ft north with its probes 16 ft either side, magnetometer 50 ft west-north-west, ion detector and cold cathode gauge 55 ft north-east), so their places are approximate. Earth direction for the antenna and the retroreflector: azimuth 188.2, elevation 63.6 (sub-Earth point at lon 0, lat 0). The magnetometer shows the white thermal cover over its hub seen in AS15-86-11588 (Apollo 16's, AS16-113-18374, shows the gold plate). The flag flies toward azimuth ~67\u00b0, J. Fincannon's estimate from the post-ascent TV (ALSJ a15FlagDeployment); the same article puts the flag ~11 m from the LM at azimuth ~30\u00b0 (PSR fig. 5-52), which disagrees with the photo-based spot used here, so the spot remains a guess.",
+  "note": "Hardware at the Apollo 15 site, drawn by src/world/props.ts. The LM Falcon stands at the eva1_lm stop (the table point, which agrees with the descent stage in the LROC orthophoto) with both stages, as it stood during the three EVAs; its front (ladder, hatch) is taken to face west by assumption, as on Apollo 17. The flag was put up at the end of EVA 2 (ALSJ a15.clsout2.html, 148:50-148:57); its spot is a guess: about 14 m north-north-west of the LM, which is where the salute photographs (AS15-88-11863 ff., looking south-south-east past the flag to the LM and Hadley Delta) put it. The ALSEP stands at the eva1_alsep stop (the central station's LROC table point); the passive seismometer and the laser retroreflector are at their own LROC table points (Wagner et al. 2017: 3.4 m west-north-west and 43 m west-south-west of the central station), the heat-flow electronics, magnetometer and ion detector where they stood as deployed, from P. Stooke's tracing on LROC images (WUSTL PDS Geosciences Apollo station finder), brought onto the LROC table's frame by the similarity (scale 1.14, rotation 5.8 degrees clockwise) that maps the tracing's retroreflector and seismometer onto the table's (their residual: 0 m and 1.1 m): heat-flow electronics 8.2 m north-east, its probes kept 16 ft west and north-east of it (cuff checklist CDR-18), magnetometer 14.4 m north-north-west (the ALSJ's 'deployed 50 feet west' gives the distance but not this bearing), ion detector 14.5 m east with the cold cathode gauge on its rigid tube beside it; the RTG and solar wind spectrometer stay where the planned layout puts them (Final Lunar Surface Procedures fig. 3.4-1, ALSJ a15lsp181.jpg: 11 ft east, 13 ft north), within ~2 m of the tracing. None of the small instruments can be picked out in the 0.5 m orthophoto, so these places are good to a few metres. Earth direction for the antenna and the retroreflector: azimuth 188.2, elevation 63.6 (sub-Earth point at lon 0, lat 0). The magnetometer shows the white thermal cover over its hub seen in AS15-86-11588 (Apollo 16's, AS16-113-18374, shows the gold plate). The flag flies toward azimuth ~67°, J. Fincannon's estimate from the post-ascent TV (ALSJ a15FlagDeployment); the same article puts the flag ~11 m from the LM at azimuth ~30° (PSR fig. 5-52), which disagrees with the photo-based spot used here, so the spot remains a guess.",
   "props": [
     {
       "type": "lm",
@@ -43,36 +43,36 @@
         },
         {
           "kind": "hfe",
-          "bearingDeg": 0,
-          "distanceM": 13.1
+          "bearingDeg": 46.5,
+          "distanceM": 8.2
         },
         {
           "kind": "probe",
-          "bearingDeg": 339.5,
-          "distanceM": 14.0
+          "bearingDeg": 10.5,
+          "distanceM": 5.8
         },
         {
           "kind": "probe",
-          "bearingDeg": 15.3,
-          "distanceM": 16.1
+          "bearingDeg": 51.6,
+          "distanceM": 13.0
         },
         {
           "kind": "lsm",
-          "bearingDeg": 290,
-          "distanceM": 15.2,
+          "bearingDeg": 345.9,
+          "distanceM": 14.4,
           "fit": [
             "cover_white"
           ]
         },
         {
           "kind": "side",
-          "bearingDeg": 60,
-          "distanceM": 16.8
+          "bearingDeg": 88.1,
+          "distanceM": 14.5
         },
         {
           "kind": "ccig",
-          "bearingDeg": 57.4,
-          "distanceM": 17.3
+          "bearingDeg": 84.5,
+          "distanceM": 14.6
         },
         {
           "kind": "lrrr",

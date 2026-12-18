@@ -1,5 +1,5 @@
 {
-  "note": "Hardware at the Apollo 16 site, drawn by src/world/props.ts. The LM Orion stands at the eva1_lm stop (the LROC table point shifted onto the descent stage seen in the orthophoto) with both stages, as it stood during the three EVAs; its front (ladder, porch) faces west, as the LM symbol on Brian McInall's ALSEP deployment map (ALSJ) shows. Positions below were read off that map registered to our DTM hillshade (111 inliers, 1.7 m RMS), relative to the central station there: flag 16 m north-west of the LM; the far-UV camera 7.5 m south-west of the LM, on the south side where the journal has it, aimed at its last EVA-1 target (azimuth 134, elevation 39; 125:53:58); the cosmic ray detector on the south (minus-Y) footpad, set away from the Sun (125:20:42; its shape and facing approximate). ALSEP at the eva1_alsep stop: RTG, passive seismometer, magnetometer, heat-flow electronics with its broken cable (torn off at the station, 121:44) and the one probe hole drilled, the active seismic experiment's mortar package and its three geophones 150 ft apart on a line west-north-west, chained by their cable. Earth direction for the antenna: azimuth 299.4, elevation 72.2 (sub-Earth point at lon 0, lat 0). Not drawn: the solar wind composition foil, the deep-core hole and the thumper. The flag flies toward the west-north-west: 'pointing somewhat north of west' in AS16-113-18339 early in EVA 1 (ALSJ a16FlagStillAloft, J. Fincannon); after lift-off the rover TV shows it turned more to the north and the pole leaning ~30\u00b0.",
+  "note": "Hardware at the Apollo 16 site, drawn by src/world/props.ts. The LM Orion stands at the eva1_lm stop (the LROC table point shifted onto the descent stage seen in the orthophoto) with both stages, as it stood during the three EVAs; its front (ladder, porch) faces west, as the LM symbol on Brian McInall's ALSEP deployment map (ALSJ) shows. Positions below were read off that map registered to our DTM hillshade (111 inliers, 1.7 m RMS), relative to the central station there: flag 16 m north-west of the LM; the far-UV camera 2 m south-west of the LM's west (ladder, plus-Z) footpad, 5.8 m from the LM's centre (ALSJ 125:44:58), aimed at its last EVA-1 target, the camera's azimuth 258 and elevation 64 (125:56:20; the camera's azimuth scale counts from west = 0, increasing toward north, so 258 is compass 168, the first target, 134, is compass 44 and pointed at the LM, 125:55:10); the cosmic ray detector on the south (minus-Y) footpad, set away from the Sun (125:20:42; its shape and facing approximate). ALSEP at the eva1_alsep stop: RTG, passive seismometer, magnetometer, heat-flow electronics with its broken cable (torn off at the station, 121:21:47-121:22:42) and the one probe hole drilled, the active seismic experiment's mortar package and its three geophones 150 ft apart on a line west-north-west, chained by their cable. Earth direction for the antenna: azimuth 299.4, elevation 72.2 (sub-Earth point at lon 0, lat 0). Not drawn: the solar wind composition foil, the deep-core hole and the thumper. The flag flies toward the west-north-west: 'pointing somewhat north of west' in AS16-113-18339 early in EVA 1 (ALSJ a16FlagStillAloft, J. Fincannon); after lift-off the rover TV shows it turned more to the north and the pole leaning ~30°.",
   "props": [
     {
       "type": "lm",
@@ -20,12 +20,12 @@
       "type": "fuv",
       "stop": "eva1_lm",
       "offset": {
-        "bearingDeg": 232,
-        "distanceM": 7.5
+        "bearingDeg": 256,
+        "distanceM": 5.8
       },
       "aim": {
-        "azimuthDeg": 134,
-        "elevationDeg": 39
+        "azimuthDeg": 168,
+        "elevationDeg": 64
       }
     },
     {

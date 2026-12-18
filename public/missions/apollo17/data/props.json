@@ -1,5 +1,5 @@
 {
-  "note": "Hardware at the Apollo 17 site, drawn by src/world/props.ts. The LM stands at the eva1_lm stop (the descent stage as seen in the LROC orthophoto) with both stages, as it stood during the three EVAs; its front (ladder, hatch) is taken to face west, along the landing approach, which also puts the flag north-west of it where the checklist put it ('30 feet out at 2 o'clock', ALSJ 118:20:35) and where AS17-134-20380 shows it (photographer west of the flag, the LM behind). The flag flew east until lift-off (ALSJ note on AS17-143-21948). The ALSEP is placed at the eva1_alsep stop (the central station's LROC position); the experiments around it are where the Apollo 17 Preliminary Science Report's deployment map puts them (NASA SP-330 fig. 6-98, digitised against its scale bar with the central station as origin, \u00b10.5 m; the ALSJ's 'HFE 30 feet north' and 'geophone module 30 feet south' agree): RTG, gravimeter, ejecta and meteorites experiment, atmospheric composition experiment, heat-flow electronics with its two probe holes, the seismic profiling electronics and its four geophones, whose cables run to the geophone module 11 m south (the module itself is not drawn). The flag is the larger one that had hung in Mission Control (ALSJ), drawn about 20 % larger each way than the standard 3 \u00d7 5 ft flag. Earth direction for the antenna: azimuth 239.9, elevation 53.7 (sub-Earth point at lon 0, lat 0).",
+  "note": "Hardware at the Apollo 17 site, drawn by src/world/props.ts. The LM stands at the eva1_lm stop (the descent stage as seen in the LROC orthophoto) with both stages, as it stood during the three EVAs; its front (ladder, hatch) is taken to face west, along the landing approach (AS17-134-20380 shows the flag with the photographer west of it, the LM behind). The flag flew east until lift-off (ALSJ note on AS17-143-21948). The flag is placed 19 m from the LM at 343 degrees, from the surveyed coordinates of Haase et al. 2019 (Earth and Space Science, Table 3, +-0.5 m, relative positions only: their absolute frame is ~15 m W 9 m S of LROC's); the checklist had planned it '30 feet out at 2 o'clock' (ALSJ 118:20:35, about 9 m at 330 degrees), but the crew walked it out farther. The ALSEP is placed at the eva1_alsep stop (the central station's LROC position); the experiments around it follow Haase et al. 2019 Table 3 (bearing and distance from the central station computed from its longitudes and latitudes; RTG, gravimeter, LEAM, LACE, heat-flow electronics, seismic profiling electronics and the four geophones) and, for the parts Haase does not list, the Apollo 17 Preliminary Science Report's deployment map (NASA SP-330 fig. 6-98, digitised against its scale bar, +-0.5 m): the two heat-flow probe holes. The geophone module stands 9.7 m south of the central station (Haase: 9.8 m), and the four geophones' cables run to it (the module itself is not drawn); the geophone array is the T-shaped layout of Haase's fig. 6, Geo-4 about 8 m farther north-west than earlier reconstructions had it. The flag is the larger one that had hung in Mission Control (ALSJ), drawn about 20 % larger each way than the standard 3 x 5 ft flag. Earth direction for the antenna: azimuth 239.9, elevation 53.7 (sub-Earth point at lon 0, lat 0).",
   "props": [
     {
       "type": "lm",
@@ -11,8 +11,8 @@
       "type": "flag",
       "stop": "eva1_lm",
       "offset": {
-        "bearingDeg": 330,
-        "distanceM": 9
+        "bearingDeg": 343,
+        "distanceM": 19
       },
       "flyDeg": 90,
       "fit": [
@@ -27,8 +27,8 @@
         "elevationDeg": 53.7
       },
       "rtg": {
-        "bearingDeg": 81,
-        "distanceM": 3.8
+        "bearingDeg": 64,
+        "distanceM": 3.5
       },
       "experiments": [
         {
@@ -68,38 +68,38 @@
         },
         {
           "kind": "geophone",
-          "bearingDeg": 94,
-          "distanceM": 49,
+          "bearingDeg": 92,
+          "distanceM": 50.5,
           "from": {
-            "bearingDeg": 179,
-            "distanceM": 11.2
+            "bearingDeg": 175,
+            "distanceM": 9.7
           }
         },
         {
           "kind": "geophone",
-          "bearingDeg": 290,
-          "distanceM": 53,
+          "bearingDeg": 249,
+          "distanceM": 52,
           "from": {
-            "bearingDeg": 179,
-            "distanceM": 11.2
+            "bearingDeg": 175,
+            "distanceM": 9.7
           }
         },
         {
           "kind": "geophone",
-          "bearingDeg": 175,
-          "distanceM": 37,
+          "bearingDeg": 172,
+          "distanceM": 38,
           "from": {
-            "bearingDeg": 179,
-            "distanceM": 11.2
+            "bearingDeg": 175,
+            "distanceM": 9.7
           }
         },
         {
           "kind": "geophone",
-          "bearingDeg": 170,
-          "distanceM": 103,
+          "bearingDeg": 169,
+          "distanceM": 95,
           "from": {
-            "bearingDeg": 179,
-            "distanceM": 11.2
+            "bearingDeg": 175,
+            "distanceM": 9.7
           }
         }
       ]

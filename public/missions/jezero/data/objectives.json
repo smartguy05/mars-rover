@@ -9,12 +9,12 @@
       "distTotalM": 6.255
     },
     {
-      "rmc": "3_1708",
-      "sol": 47,
-      "targetSol": 46,
+      "rmc": "3_1398",
+      "sol": 43,
+      "targetSol": 43,
       "name": "Wright Brothers Field",
       "blurb": "Perseverance dropped Ingenuity off here; the little helicopter made history's first powered flight on another planet weeks later.",
-      "distTotalM": 230.899
+      "distTotalM": 191.025
     },
     {
       "rmc": "3_2046",
@@ -25,12 +25,12 @@
       "distTotalM": 271.717
     },
     {
-      "rmc": "7_346",
-      "sol": 199,
+      "rmc": "7_0",
+      "sol": 180,
       "targetSol": 190,
       "name": "Citadelle Ridge",
-      "blurb": "On the 'Rochette' rock nearby, Perseverance drilled its first successfully cached samples.",
-      "distTotalM": 2243.102
+      "blurb": "From here Perseverance cored Montdenier from the 'Rochette' rock on sol 190, its first successfully collected rock sample.",
+      "distTotalM": 2170.398
     },
     {
       "rmc": "7_2246",
@@ -41,12 +41,12 @@
       "distTotalM": 2629.997
     },
     {
-      "rmc": "12_0",
-      "sol": 381,
-      "targetSol": 381,
-      "name": "S\u00e9\u00edtah Exit",
-      "blurb": "Heading out of S\u00e9\u00edtah, Perseverance began breaking Mars driving records on its dash to the delta.",
-      "distTotalM": 5236.819
+      "rmc": "9_5676",
+      "sol": 352,
+      "targetSol": 351,
+      "name": "Record Drive",
+      "blurb": "Having left S\u00e9\u00edtah on sols 340\u2013343, Perseverance set its single-sol driving record here on sol 351 \u2014 319.8 m on the dash toward the delta.",
+      "distTotalM": 3840.17
     },
     {
       "rmc": "23_2872",
@@ -61,7 +61,7 @@
       "sol": 501,
       "targetSol": 500,
       "name": "Hogwallow Flats / Wildcat Ridge",
-      "blurb": "Delta-front rocks so promising scientists called this stretch 'the bacon strip'.",
+      "blurb": "Light-striped rocks that looked like bacon in orbital images gave this stretch its nickname, 'the bacon strip'; the fine-grained rocks proved promising, with organic matter in the Wildcat Ridge cores.",
       "distTotalM": 0.0
     },
     {

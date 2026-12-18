@@ -94,11 +94,47 @@ FRAME_STOP: dict[str, str | None] = {  # frame id -> stop (or None), checked by 
     # names the charge and the transmitter, not "the SEP site"); the LM closeout window
     # it falls in had filed it at the LM. Its two companions (21935, 21937) are at the SEP.
     'AS17-143-21936': 'eva1_sep',
+    # Gene's frames skirting the Station 5 boulder field from the moving rover on the drive out
+    # to Station 2 ("Gene is now skirting…"; 141:43-141:44, before Station 2 at ~142:xx): the
+    # caption names Station 5, which the DRIVING pattern does not look past.
+    'AS17-135-20592': None, 'AS17-135-20593': None, 'AS17-135-20594': None,
+    # Gene's cross-Sun of the Station 3 drive tube (its 145:49:03 is the Station 4 pan's
+    # time copied; see FRAME_GET), not Station 4.
+    'AS17-137-20981': 'eva2_stn3', 'AS17-137-20982': 'eva2_stn3',
+    # Their caption's "of the Station 4 orange soil" is read as a cross-reference, and without
+    # the pan's 145:49:03 (FRAME_GET) the window no longer files them: they are Station 4's.
+    'AS17-137-20984': 'eva2_stn4', 'AS17-137-20985': 'eva2_stn4', 'AS17-137-20986': 'eva2_stn4',
+    # Taken "as he was maneuvering to park at Station 1" (the ALSEP window caught its typo).
+    'AS17-134-20393': 'eva1_stn1',
+    # Jack's locator at the ALSEP site while Gene was away with the rover (EVA 2 at the
+    # ALSEP site), not the LM closeout.
+    'AS17-145-22185': 'eva1_alsep',
+    # Gene's photo "as he and Jack were driving around the southern rim of SWP crater": from
+    # the moving rover.
+    'AS17-146-22364': None,
+}
+# Library GETs that are typos (frame id -> GET, or None to treat as untimed), found because a
+# time that runs backwards on its magazine made the tool drop the true ones: applied before
+# that check. Frames on a magazine are exposed in order.
+FRAME_GET: dict[str, str | None] = {
+    # 121:03:37 for 122:03:37 (Gene parking at Station 1; the drive's frame 20390 is 121:56:26),
+    # and the 121:xx of 20395-20399, the same hour's typo (20394 and 20400 read 122:10:18 and 122:21:34).
+    'AS17-134-20393': '122:03:37',
+    'AS17-134-20395': '122:10:18', 'AS17-134-20396': '122:16:54',
+    'AS17-134-20397': '122:17:56', 'AS17-134-20398': '122:17:56', 'AS17-134-20399': '122:17:56',
+    # The Station 4 pan's 145:49:03 on the Station 3 drive-tube pair and on the Station 4
+    # cross-Sun/stereo frames before the pan (20987 reads 145:31:58, 20990 145:32:20).
+    'AS17-137-20981': None, 'AS17-137-20982': None,
+    'AS17-137-20984': None, 'AS17-137-20985': None, 'AS17-137-20986': None,
+    # Station 6 pan: 21502-21505 read 165:33:38, before the pan's first frame (165:34:03).
+    'AS17-140-21502': None, 'AS17-140-21503': None, 'AS17-140-21504': None, 'AS17-140-21505': None,
 }
 # frame id -> 'Gene' / 'Jack', checked by hand, counted like a caption's attribution.
 # 21939 and 21940 lie between the first (21938) and the "final shot in Gene's coverage"
 # (21941) of the thrown hammer, whose captions name him; their own captions do not.
-FRAME_PHOTOGRAPHER: dict[str, str] = {'AS17-143-21939': 'Gene', 'AS17-143-21940': 'Gene'}
+FRAME_PHOTOGRAPHER: dict[str, str] = {'AS17-143-21939': 'Gene', 'AS17-143-21940': 'Gene',
+                                      'AS17-137-20981': 'Gene',  # "Gene's cross-Sun"
+                                      'AS17-145-22185': 'Jack'}  # Jack's locator at the ALSEP, with Gene's camera
 DRIVING = re.compile(r'\b(LRV traverse|traverse from|traverse to|traverse photo|while driving|during the drive|drive (to|back)|on the way (to|back))\b', re.I)
 # Frames shot from the rover that are kept anyway: (caption pattern, GET from, GET to,
 # stop). Rover views of Turning Point Rock while the crew were stopped beside it or
@@ -171,6 +207,11 @@ CASE_SENSITIVE = {'the rover', 'the LM', 'the RTG', 'LEAM', 'LACE', 'Earth', 'th
 
 # Hand-written captions for frames whose generated caption would miss the point.
 CAPTIONS: dict[str, str] = {
+    'AS17-137-20981': 'Cross-sun view of the Station 3 drive tube site, a lobe of the scarp at top left',
+    'AS17-137-20982': 'Stereo companion: the Station 3 drive tube site, a lobe of the scarp at top left',
+    'AS17-134-20393': 'From the rover as it parks at Station 1: the high-gain antenna, Wessex Cleft beyond',
+    'AS17-143-21932': 'The rover at its final parking spot, the replacement fender and the left rear fender extension already taken off, the LM beyond',
+    'AS17-145-22185': 'Schmitt’s locator at the ALSEP site, across a small fresh crater toward the LM',
     'AS17-141-21550': 'From the rover, nearing Turning Point Rock: the dark boulder, the rock and the Station 6 boulder beyond',
     'AS17-134-20506': 'The LM and the flag up-sun at the end of EVA 3, rover tracks in front',
     'AS17-143-21938': 'Cernan threw his geology hammer: the hammer in flight against the black sky',

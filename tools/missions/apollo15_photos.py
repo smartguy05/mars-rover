@@ -235,6 +235,7 @@ CASE_SENSITIVE = {'the rover', 'the LM', 'the RTG', 'Earth', 'the ion detector',
 
 # Hand-written captions for frames whose generated caption would miss the point.
 CAPTIONS: dict[str, str] = {
+    'AS15-84-11292': '500 mm telephoto view of Mount Hadley from Station 6: the first of the series, along the summit',
     # the LM: the stand-up EVA, the cabin windows, the starts and ends of the EVAs
     'AS15-84-11244': '500 mm telephoto view of Chain Crater from the LM’s top hatch',
     'AS15-84-11250': '500 mm telephoto view of the layered face of Silver Spur, from the LM’s top hatch',
