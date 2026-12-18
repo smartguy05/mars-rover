@@ -1,7 +1,7 @@
 # Future enhancements
 
 Things decided as "later" while building the missions in `docs/missions-plan.md`.
-Nothing here is built. Facts marked *(check)* are from memory and were not
+Nothing here is built yet, beyond the parts listed under "What already supports it". Facts marked *(check)* are from memory and were not
 verified against a source.
 
 ## Walking missions: Apollo 11, 12 and 14
@@ -33,8 +33,15 @@ than distance views.
 - `mission.vehicle` picks a `VehicleSpec` in `src/rover/vehicles.ts` (model
   loader, drive numbers, camera distances, dust, tracks, panorama eye). An
   on-foot astronaut is meant to be another entry there.
-- Props (`src/world/props.ts`) already build the LM, flag and ALSEP with a
-  per-mission experiment list. The Moon look, wording templates (`text` in
+- Props (`src/world/props.ts`) already place the LM, flag and ALSEP with a
+  per-mission experiment list, from Blender models (`public/props/lm.glb`,
+  `alsep.glb`; `tools/models/run_lm.sh`, `run_alsep.sh`), each with `opt_`
+  parts for per-mission differences, and a fact card per item
+  (`public/props/facts.json`). Apollo 11-14's hardware (EASEP, the 100-cube
+  retroreflectors, Apollo 14's active seismic set) is not in the library yet.
+- The LRV crew are Blender models built by separate builders with poses as
+  data (`POSES` in `tools/models/astronaut.py`, a rough `stand` pose
+  included), so an on-foot astronaut can start from them. The Moon look, wording templates (`text` in
   `mission.json`), EVA clock and static photo provider carry over as they are.
 
 ### What has to be built
