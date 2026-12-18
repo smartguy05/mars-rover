@@ -121,7 +121,7 @@ export async function boot(mission: Mission): Promise<void> {
   let propKeepOutM = new Map<string, number>();
   if (mission.props) {
     const { loadProps } = await import('./world/props');
-    const loaded = await loadProps(mission.asset(mission.props), field, waypoints, (lon, lat) => lonLatToWorld(meta, lon, lat));
+    const loaded = await loadProps(mission.asset(mission.props), field, waypoints, (lon, lat) => lonLatToWorld(meta, lon, lat), quality.name === 'mobile');
     if (loaded) {
       props = loaded.group;
       propKeepOutM = loaded.keepOutM;

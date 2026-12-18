@@ -48,6 +48,8 @@ export interface PropSpec {
   offset?: { bearingDeg: number; distanceM: number };
   headingDeg?: number;
   stages?: 'full' | 'descent';
+  /** LM: optional parts of the Blender model shown on this mission (nodes `opt_<name>`, e.g. "bell_dented": Apollo 15's crumpled descent engine skirt). */
+  fit?: string[];
   flyDeg?: number;
   earth?: { azimuthDeg: number; elevationDeg: number };
   rtg?: { bearingDeg: number; distanceM: number };
@@ -86,6 +88,7 @@ export async function loadProps(
   field: Heightfield,
   waypoints: Waypoint[],
   toWorld: (lon: number, lat: number) => { x: number; z: number },
+  light = false,
 ): Promise<LoadedProps | null> {
   const res = await fetch(url);
   if (!res.ok || !(res.headers.get('content-type') ?? '').includes('json')) return null;
@@ -112,9 +115,12 @@ export async function loadProps(
       const b = spec.offset.bearingDeg * DEG;
       p = { x: p.x + Math.sin(b) * spec.offset.distanceM, z: p.z - Math.cos(b) * spec.offset.distanceM };
     }
+    const lmGlb = spec.type === 'lm' ? await loadLmGlb(spec, light) : null;
     const obj =
       spec.type === 'lm'
-        ? buildLm(m, spec.stages !== 'descent', field, p, (spec.headingDeg ?? 0) * DEG)
+        ? lmGlb
+          ? placeLm(lmGlb, field, p, (spec.headingDeg ?? 0) * DEG)
+          : buildLm(m, spec.stages !== 'descent', field, p, (spec.headingDeg ?? 0) * DEG)
         : spec.type === 'flag'
           ? buildFlag(m, (spec.flyDeg ?? 90) * DEG)
           : spec.type === 'alsep'
@@ -323,6 +329,44 @@ const toward = (dir: THREE.Vector3) => new THREE.Quaternion().setFromUnitVectors
 // quads; overall height ~7 m.
 const DS = { half: 2.1, chamfer: 0.62, y0: 1.5, y1: 3.12 };
 const PAD = { r: 0.47, centre: 4.23, h: 0.14 };
+
+/**
+ * The Blender LM (public/props/lm.glb, built by tools/models/run_lm.sh from
+ * NINATOR's CC BY 4.0 model, see CREDITS.md): the same footprint as buildLm
+ * (pads at PAD.centre, ladder toward -Z, origin on the ground between the
+ * pads), nodes `descent` and `ascent`, and `opt_<name>` parts shown only when
+ * listed in the spec's `fit`. null if it fails to load; buildLm stands in.
+ */
+async function loadLmGlb(spec: PropSpec, light: boolean): Promise<THREE.Group | null> {
+  try {
+    const { loadGlb } = await import('../rover/gltfModel');
+    const root = await loadGlb(`/props/lm${light ? '_light' : ''}.glb`);
+    const fit = new Set(spec.fit ?? []);
+    root.traverse((o) => {
+      if (o.name.startsWith('opt_') && !o.parent?.name.startsWith('opt_')) o.visible = fit.has(o.name.slice(4));
+    });
+    const ascent = root.getObjectByName('ascent');
+    if (!ascent) throw new Error('lm.glb has no ascent node');
+    ascent.visible = spec.stages !== 'descent';
+    root.name = spec.stages === 'descent' ? 'lm-descent-stage' : 'lm';
+    return root;
+  } catch (err) {
+    console.warn('LM model failed to load, using the primitives LM', err);
+    return null;
+  }
+}
+
+/** Rest an LM's four pads on the ground (the mean of the terrain under them), facing `heading`. */
+function placeLm(root: THREE.Object3D, field: Heightfield, p: { x: number; z: number }, heading: number): THREE.Object3D {
+  let y = 0;
+  for (let k = 0; k < 4; k++) {
+    const a = (k * Math.PI) / 2 + heading;
+    y += field.heightAt(p.x + Math.sin(a) * PAD.centre, p.z - Math.cos(a) * PAD.centre);
+  }
+  root.position.set(p.x, y / 4 - 0.04, p.z);
+  root.rotation.y = -heading;
+  return root;
+}
 
 function buildLm(m: Mats, ascent: boolean, field: Heightfield, p: { x: number; z: number }, heading: number): THREE.Group {
   const b = new Batch();
