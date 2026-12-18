@@ -1,8 +1,108 @@
 {
-  "note": "Hardware at the Apollo 17 site, drawn by src/world/props.ts. The LM stands at the eva1_lm stop (the descent stage as seen in the LROC orthophoto) with both stages, as it stood during the three EVAs; its front (ladder, hatch) is taken to face west, along the landing approach, which also puts the flag north-west of it where the checklist put it ('30 feet out at 2 o'clock', ALSJ 118:20:35) and where AS17-134-20380 shows it (photographer west of the flag, the LM behind). The flag flew east until lift-off (ALSJ note on AS17-143-21948). The ALSEP is placed at the eva1_alsep stop (the central station's LROC position); the experiments' layout around it is approximate. Earth direction for the antenna: azimuth 239.9, elevation 53.7 (sub-Earth point at lon 0, lat 0).",
+  "note": "Hardware at the Apollo 17 site, drawn by src/world/props.ts. The LM stands at the eva1_lm stop (the descent stage as seen in the LROC orthophoto) with both stages, as it stood during the three EVAs; its front (ladder, hatch) is taken to face west, along the landing approach, which also puts the flag north-west of it where the checklist put it ('30 feet out at 2 o'clock', ALSJ 118:20:35) and where AS17-134-20380 shows it (photographer west of the flag, the LM behind). The flag flew east until lift-off (ALSJ note on AS17-143-21948). The ALSEP is placed at the eva1_alsep stop (the central station's LROC position); the experiments around it are where the Apollo 17 Preliminary Science Report's deployment map puts them (NASA SP-330 fig. 6-98, digitised against its scale bar with the central station as origin, \u00b10.5 m; the ALSJ's 'HFE 30 feet north' and 'geophone module 30 feet south' agree): RTG, gravimeter, ejecta and meteorites experiment, atmospheric composition experiment, heat-flow electronics with its two probe holes, the seismic profiling electronics and its four geophones, whose cables run to the geophone module 11 m south (the module itself is not drawn). The flag is the larger one that had hung in Mission Control (ALSJ), drawn about 20 % larger each way than the standard 3 \u00d7 5 ft flag. Earth direction for the antenna: azimuth 239.9, elevation 53.7 (sub-Earth point at lon 0, lat 0).",
   "props": [
-    { "type": "lm", "stop": "eva1_lm", "headingDeg": 270, "stages": "full" },
-    { "type": "flag", "stop": "eva1_lm", "offset": { "bearingDeg": 330, "distanceM": 9 }, "flyDeg": 90 },
-    { "type": "alsep", "stop": "eva1_alsep", "earth": { "azimuthDeg": 239.9, "elevationDeg": 53.7 } }
+    {
+      "type": "lm",
+      "stop": "eva1_lm",
+      "headingDeg": 270,
+      "stages": "full"
+    },
+    {
+      "type": "flag",
+      "stop": "eva1_lm",
+      "offset": {
+        "bearingDeg": 330,
+        "distanceM": 9
+      },
+      "flyDeg": 90,
+      "fit": [
+        "cloth_large"
+      ]
+    },
+    {
+      "type": "alsep",
+      "stop": "eva1_alsep",
+      "earth": {
+        "azimuthDeg": 239.9,
+        "elevationDeg": 53.7
+      },
+      "rtg": {
+        "bearingDeg": 81,
+        "distanceM": 3.8
+      },
+      "experiments": [
+        {
+          "kind": "lsg",
+          "bearingDeg": 293,
+          "distanceM": 9.7
+        },
+        {
+          "kind": "leam",
+          "bearingDeg": 134,
+          "distanceM": 8.0
+        },
+        {
+          "kind": "lace",
+          "bearingDeg": 68,
+          "distanceM": 13.2
+        },
+        {
+          "kind": "hfe",
+          "bearingDeg": 4,
+          "distanceM": 10.1
+        },
+        {
+          "kind": "probe",
+          "bearingDeg": 340,
+          "distanceM": 11.6
+        },
+        {
+          "kind": "probe",
+          "bearingDeg": 35,
+          "distanceM": 10.9
+        },
+        {
+          "kind": "lspe",
+          "bearingDeg": 315,
+          "distanceM": 12.6
+        },
+        {
+          "kind": "geophone",
+          "bearingDeg": 94,
+          "distanceM": 49,
+          "from": {
+            "bearingDeg": 179,
+            "distanceM": 11.2
+          }
+        },
+        {
+          "kind": "geophone",
+          "bearingDeg": 290,
+          "distanceM": 53,
+          "from": {
+            "bearingDeg": 179,
+            "distanceM": 11.2
+          }
+        },
+        {
+          "kind": "geophone",
+          "bearingDeg": 175,
+          "distanceM": 37,
+          "from": {
+            "bearingDeg": 179,
+            "distanceM": 11.2
+          }
+        },
+        {
+          "kind": "geophone",
+          "bearingDeg": 170,
+          "distanceM": 103,
+          "from": {
+            "bearingDeg": 179,
+            "distanceM": 11.2
+          }
+        }
+      ]
+    }
   ]
 }

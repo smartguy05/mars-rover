@@ -63,6 +63,10 @@ export interface AlsepExperiment {
   distanceM: number;
   chain?: boolean;
   cable?: 'broken';
+  /** Its cable starts here (bearing and distance from the central station) instead of at the station: Apollo 17's geophones ran to the geophone module. */
+  from?: { bearingDeg: number; distanceM: number };
+  /** Optional parts of the Blender model shown for this experiment (`opt_<name>`, e.g. the LSM's "cover_white" on Apollo 15). */
+  fit?: string[];
 }
 
 interface PropsFile {
@@ -99,6 +103,7 @@ export async function loadProps(
   group.name = 'props';
   const m = materials();
   const keepOutM = new Map<string, number>();
+  const lib = file.props.some((s) => s.type !== 'lm') ? await loadSurfaceLib(light) : null;
   for (const spec of file.props) {
     let p: { x: number; z: number } | null = null;
     if (spec.stop) {
@@ -122,13 +127,13 @@ export async function loadProps(
           ? placeLm(lmGlb, field, p, (spec.headingDeg ?? 0) * DEG)
           : buildLm(m, spec.stages !== 'descent', field, p, (spec.headingDeg ?? 0) * DEG)
         : spec.type === 'flag'
-          ? buildFlag(m, (spec.flyDeg ?? 90) * DEG)
+          ? buildFlag(m, (spec.flyDeg ?? 90) * DEG, lib, spec.fit)
           : spec.type === 'alsep'
-            ? buildAlsep(m, field, p, spec.earth ?? { azimuthDeg: 240, elevationDeg: 54 }, spec)
+            ? buildAlsep(m, field, p, spec.earth ?? { azimuthDeg: 240, elevationDeg: 54 }, spec, lib)
             : spec.type === 'fuv'
-              ? buildFuv(m, spec.aim ?? { azimuthDeg: 180, elevationDeg: 45 })
+              ? buildFuv(m, spec.aim ?? { azimuthDeg: 180, elevationDeg: 45 }, lib)
               : spec.type === 'crd'
-                ? buildCrd(m, (spec.headingDeg ?? 180) * DEG)
+                ? buildCrd(m, (spec.headingDeg ?? 180) * DEG, lib)
                 : null;
     if (!obj) continue;
     if (spec.type === 'flag' || spec.type === 'fuv' || spec.type === 'crd') obj.position.set(p.x, field.heightAt(p.x, p.z), p.z);
@@ -549,7 +554,12 @@ function buildAscent(b: Batch, m: Mats, y0: number): void {
 // ---------------------------------------------------------------- the flag
 
 /** The flag on its pole with the horizontal rod that held it out; it flies toward `fly`. */
-function buildFlag(m: Mats, fly: number): THREE.Group {
+function buildFlag(m: Mats, fly: number, lib: SurfaceLib | null, fit?: string[]): THREE.Object3D {
+  const glb = item(lib, 'flag', fit);
+  if (glb) {
+    glb.rotation.y = Math.PI / 2 - fly;
+    return glb;
+  }
   const b = new Batch();
   const root = new THREE.Group();
   root.name = 'flag';
@@ -590,17 +600,25 @@ function buildAlsep(
   p: { x: number; z: number },
   earth: { azimuthDeg: number; elevationDeg: number },
   layout: Pick<PropSpec, 'rtg' | 'experiments'> = {},
+  lib: SurfaceLib | null = null,
 ): THREE.Group {
   const root = new THREE.Group();
   root.name = 'alsep';
   const ground = (dx: number, dz: number) => field.heightAt(p.x + dx, p.z + dz);
-  const place = (g: THREE.Group, dx: number, dz: number) => {
+  const place = (g: THREE.Object3D, dx: number, dz: number) => {
     g.position.set(p.x + dx, ground(dx, dz), p.z + dz);
     root.add(g);
   };
 
-  // central station: box on feet, sunshield on four posts, curtains, antenna mast
-  {
+  const az = earth.azimuthDeg * DEG;
+  const el = earth.elevationDeg * DEG;
+  const earthDir = v3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
+  const station = item(lib, 'station');
+  if (station) {
+    aim(station, 'aim_antenna', earthDir);
+    place(station, 0, 0);
+  } else {
+    // central station: box on feet, sunshield on four posts, curtains, antenna mast
     const b = new Batch();
     b.add(m.goldSmooth, box(0.6, 0.32, 0.45, v3(0, 0.22, 0)));
     b.add(m.white, box(0.62, 0.02, 0.47, v3(0, 0.39, 0)));
@@ -635,7 +653,10 @@ function buildAlsep(
   // RTG: finned cylinder on its stand, 3 m east-south-east (toward the LM)
   // [name, dx, dz, cable from (dx, dz) or null = the station, broken]
   const parts: [string, number, number, [number, number] | null, boolean][] = [];
-  {
+  const [rx, rz] = layout.rtg ? offsetXZ(layout.rtg.bearingDeg, layout.rtg.distanceM) : [2.8, 1.0];
+  const rtg = item(lib, 'rtg');
+  if (rtg) place(rtg, rx, rz);
+  else {
     const b = new Batch();
     b.add(m.strut, tube(v3(0, 0, 0), v3(0, 0.12, 0), 0.06, 6));
     b.add(m.rtg, tube(v3(0, 0.12, 0), v3(0, 0.58, 0), 0.2, 16));
@@ -645,19 +666,28 @@ function buildAlsep(
     }
     const g = new THREE.Group();
     b.build(g);
-    const [rx, rz] = layout.rtg ? offsetXZ(layout.rtg.bearingDeg, layout.rtg.distanceM) : [2.8, 1.0];
     place(g, rx, rz);
-    parts.push(['rtg', rx, rz, null, false]);
   }
+  parts.push(['rtg', rx, rz, null, false]);
 
   // experiments: small boxes in their blankets with sunshades
   let cur: AlsepExperiment | null = null; // the listed experiment being built (cable options)
   const cabled = (name: string, dx: number, dz: number) => {
     const prev = parts[parts.length - 1];
-    const from: [number, number] | null = cur?.chain && prev ? [prev[1], prev[2]] : null;
+    const from: [number, number] | null = cur?.from
+      ? offsetXZ(cur.from.bearingDeg, cur.from.distanceM)
+      : cur?.chain && prev
+        ? [prev[1], prev[2]]
+        : null;
     parts.push([name, dx, dz, from, cur?.cable === 'broken']);
   };
   const experiment = (w: number, h: number, d: number, shade: boolean, mat: THREE.Material, dx: number, dz: number, name: string) => {
+    const glb = item(lib, name, cur?.fit);
+    if (glb) {
+      place(glb, dx, dz);
+      cabled(name, dx, dz);
+      return;
+    }
     const b = new Batch();
     b.add(mat, box(w, h, d, v3(0, h / 2 + 0.03, 0)));
     if (shade) {
@@ -673,6 +703,11 @@ function buildAlsep(
     cabled(name, dx, dz);
   };
   const probe = (dx: number, dz: number) => {
+    const glb = item(lib, 'probe');
+    if (glb) {
+      place(glb, dx, dz);
+      return;
+    }
     const b = new Batch();
     b.add(m.white, tube(v3(0, -0.05, 0), v3(0, 0.08, 0), 0.03, 8));
     const g = new THREE.Group();
@@ -700,10 +735,19 @@ function buildAlsep(
         case 'lspe': experiment(0.5, 0.3, 0.4, false, m.goldSmooth, dx, dz, e.kind); break;
         case 'probe': probe(dx, dz); break;
         default: {
+          const away = Math.atan2(dx, -dz);
+          const glb = item(lib, e.kind, e.fit);
+          if (glb) {
+            if (e.kind === 'lrrr') aim(glb, 'aim_array', earthDir);
+            if (e.kind === 'mortar') aim(glb, 'aim_tubes', v3(Math.sin(away), 1, -Math.cos(away)));
+            place(glb, dx, dz);
+            if (e.kind !== 'lrrr' && e.kind !== 'ccig') cabled(e.kind, dx, dz);
+            break;
+          }
           const g = new THREE.Group();
           g.name = e.kind;
           const b = new Batch();
-          buildExperiment(b, m, e.kind, earth, Math.atan2(dx, -dz));
+          buildExperiment(b, m, e.kind, earth, away);
           b.build(g);
           place(g, dx, dz);
           if (e.kind !== 'lrrr' && e.kind !== 'ccig') cabled(e.kind, dx, dz);
@@ -737,7 +781,7 @@ function buildAlsep(
     g.position.set(p.x, y0, p.z);
     root.add(g);
   }
-  return root;
+  return lib ? mergeByMaterial(root, 'alsep') : root;
 }
 
 /** Ground offset (x east, z south) of a compass bearing and distance. */
@@ -833,16 +877,21 @@ function buildExperiment(
 }
 
 /** Apollo 16's far-UV camera: a gold-wrapped barrel on a tripod aimed at `aim`, with its battery box and cable. */
-function buildFuv(m: Mats, aim: { azimuthDeg: number; elevationDeg: number }): THREE.Group {
+function buildFuv(m: Mats, aimAt: { azimuthDeg: number; elevationDeg: number }, lib: SurfaceLib | null): THREE.Object3D {
+  const az = aimAt.azimuthDeg * DEG;
+  const el = aimAt.elevationDeg * DEG;
+  const dir = v3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
+  const glb = item(lib, 'fuv');
+  if (glb) {
+    aim(glb, 'aim_camera', dir);
+    return glb;
+  }
   const b = new Batch();
   const top = v3(0, 0.85, 0);
   for (let k = 0; k < 3; k++) {
     const a = (k / 3) * Math.PI * 2;
     b.add(m.strut, tube(v3(Math.cos(a) * 0.4, 0, Math.sin(a) * 0.4), top, 0.012, 4));
   }
-  const az = aim.azimuthDeg * DEG;
-  const el = aim.elevationDeg * DEG;
-  const dir = v3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
   const c = top.clone().add(v3(0, 0.12, 0));
   b.add(m.goldSmooth, tube(c.clone().addScaledVector(dir, -0.25), c.clone().addScaledVector(dir, 0.3), 0.13, 14));
   b.add(m.nozzle, tube(c.clone().addScaledVector(dir, 0.3), c.clone().addScaledVector(dir, 0.36), 0.1, 14));
@@ -856,7 +905,12 @@ function buildFuv(m: Mats, aim: { azimuthDeg: number; elevationDeg: number }): T
 }
 
 /** The cosmic ray detector: a panel in its frame propped on a strut, its face toward `heading`. */
-function buildCrd(m: Mats, heading: number): THREE.Group {
+function buildCrd(m: Mats, heading: number, lib: SurfaceLib | null): THREE.Object3D {
+  const glb = item(lib, 'crd');
+  if (glb) {
+    glb.rotation.y = -heading;
+    return glb;
+  }
   const b = new Batch();
   b.add(m.shield, box(0.55, 0.32, 0.05, v3(0, 0.3, 0), new THREE.Euler(-0.35, 0, 0)));
   b.add(m.goldSmooth, box(0.45, 0.24, 0.01, v3(0, 0.31, -0.03), new THREE.Euler(-0.35, 0, 0)));
@@ -866,4 +920,84 @@ function buildCrd(m: Mats, heading: number): THREE.Group {
   b.build(g);
   g.rotation.y = -heading; // the panel's face (-Z) toward the heading
   return g;
+}
+
+// ---------------------------------------------------------------- the Blender surface-hardware library
+
+/**
+ * public/props/alsep.glb (Mobile: alsep_light.glb; built by tools/models/run_alsep.sh,
+ * sources in work/models/alsep/SOURCES.md): one top-level node per item, named by kind
+ * (station, rtg, pse, lsm, ..., flag, fuv, crd), origin on the ground, game axes. Aimed
+ * parts are child pivots `aim_*` pointing +Y at rest; `opt_<name>` children are shown
+ * only when listed in `fit`. The primitives above stand in when it fails to load.
+ */
+type SurfaceLib = Map<string, THREE.Object3D>;
+
+async function loadSurfaceLib(light: boolean): Promise<SurfaceLib | null> {
+  try {
+    const { loadGlb } = await import('../rover/gltfModel');
+    const root = await loadGlb(`/props/alsep${light ? '_light' : ''}.glb`);
+    return new Map(root.children.map((c) => [c.name, c]));
+  } catch (err) {
+    console.warn('ALSEP model library failed to load, using primitives', err);
+    return null;
+  }
+}
+
+/** A copy of one library item (geometry and materials shared), its optional parts set by `fit`. */
+function item(lib: SurfaceLib | null, kind: string, fit?: string[]): THREE.Object3D | null {
+  const src = lib?.get(kind);
+  if (!src) return null;
+  const o = src.clone(true);
+  const f = new Set(fit ?? []);
+  o.traverse((c) => {
+    // the option's node itself, not its meshes (`opt_<name>__<material>`)
+    if (c.name.startsWith('opt_') && !c.name.includes('__')) c.visible = f.has(c.name.slice(4));
+  });
+  // Apollo 17's larger flag replaces the standard cloth
+  if (kind === 'flag' && f.has('cloth_large')) {
+    const cloth = o.getObjectByName('cloth');
+    if (cloth) cloth.visible = false;
+  }
+  return o;
+}
+
+/** Turn an item's `aim_*` pivot (+Y at rest) toward `dir` (world axes; items are placed unrotated). */
+function aim(o: THREE.Object3D, name: string, dir: THREE.Vector3): void {
+  o.getObjectByName(name)?.quaternion.setFromUnitVectors(UP, dir.clone().normalize());
+}
+
+/** Bake a static group's visible meshes into one mesh per material (the ALSEP: ~40 library meshes and cables → ~10). */
+function mergeByMaterial(root: THREE.Object3D, name: string): THREE.Group {
+  root.updateMatrixWorld(true);
+  const inv = root.matrixWorld.clone().invert();
+  const byMat = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  const visible = (o: THREE.Object3D): boolean => {
+    for (let c: THREE.Object3D | null = o; c && c !== root; c = c.parent) if (!c.visible) return false;
+    return true;
+  };
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh || !visible(mesh) || Array.isArray(mesh.material)) return;
+    let g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+    for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal' && a !== 'uv') g.deleteAttribute(a);
+    if (!g.getAttribute('normal')) g.computeVertexNormals();
+    if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count * 2), 2));
+    g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, mesh.matrixWorld));
+    let list = byMat.get(mesh.material);
+    if (!list) byMat.set(mesh.material, (list = []));
+    list.push(g);
+  });
+  const out = new THREE.Group();
+  out.name = name;
+  out.position.copy(root.position);
+  out.quaternion.copy(root.quaternion);
+  for (const [mat, list] of byMat) {
+    const merged = mergeGeometries(list, false);
+    list.forEach((g) => g.dispose());
+    if (!merged) continue;
+    merged.computeBoundingSphere();
+    out.add(new THREE.Mesh(merged, mat));
+  }
+  return out;
 }

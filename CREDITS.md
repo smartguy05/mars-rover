@@ -39,7 +39,7 @@ endorsed by NASA.
 | `public/vehicles/perseverance.glb` | [NASA 3D Resources](https://github.com/nasa/NASA-3D-Resources), NASA/JPL-Caltech | NASA media guidelines |
 | `public/props/lm.glb`, `lm_light.glb` | Based on "[Apollo 11 Lunar Module - 1969](https://sketchfab.com/3d-models/apollo-11-lunar-module-1969-88cac6203b1c4860a269b674f6657105)" by [NINATOR](https://sketchfab.com/NINATOR); changed for this project into the extended Apollo 15–17 lunar module, rescaled to the game's footprint, with new materials, foil, bays and markings (`tools/models/run_lm.sh`) | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) |
 
-The Lunar Roving Vehicle and its crew (`public/vehicles/`, built in Blender by `tools/models/` from the Apollo photographs), the flags and the surface experiments are made for this project (MIT). The crew's mission patches and name tags are simplified drawings of the originals. A model
+The Lunar Roving Vehicle and its crew (`public/vehicles/`, built in Blender by `tools/models/` from the Apollo photographs), the flags and the surface experiments (`public/props/alsep.glb`, built by `tools/models/run_alsep.sh`) are made for this project (MIT). The crew's mission patches and name tags are simplified drawings of the originals. A model
 adapted from someone else's work gets its own row here, with its author and
 licence. Files under a non-commercial licence must say so: they cannot be
 reused commercially even though the code can.
