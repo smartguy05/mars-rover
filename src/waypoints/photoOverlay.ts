@@ -64,6 +64,12 @@ const CSS = `
   min-width: 44px; min-height: 44px; border-radius: 12px; border: 1px solid #ffc98a66; background: rgba(20,14,10,.8);
   color: #ffc98a; font-size: 24px; line-height: 1; cursor: pointer; }
 html.touch #photo-lightbox .lb-close { display: block; }
+#photo-lightbox .lb-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; padding: 0 0 4px; border-radius: 50%;
+  border: 1px solid #ffc98a66; background: rgba(20,14,10,.7); color: #ffc98a; font-size: 30px; line-height: 1; cursor: pointer; z-index: 2; }
+#photo-lightbox .lb-nav:hover { background: rgba(20,14,10,.9); border-color: #ffc98a; }
+#photo-lightbox .lb-prev { left: max(8px, env(safe-area-inset-left)); }
+#photo-lightbox .lb-next { right: max(8px, env(safe-area-inset-right)); }
+html.touch #photo-lightbox .lb-nav { width: 52px; height: 52px; font-size: 34px; }
 #photo-lightbox .count { position: absolute; top: max(8px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left));
   font: 12px system-ui, sans-serif; color: #d8b894; opacity: .8; pointer-events: none; }
 /* small screens: a header that wraps, tabs that scroll sideways, smaller thumbnails, a 44 px close button */
@@ -263,7 +269,7 @@ export class PhotoOverlay {
       return Math.hypot(a.x - b.x, a.y - b.y);
     };
     box.addEventListener('pointerdown', (e) => {
-      if ((e.target as HTMLElement).closest('.caption a, .lb-close')) return;
+      if ((e.target as HTMLElement).closest('.caption a, .lb-close, .lb-nav')) return;
       if (pts.size === 0) {
         start = { x: e.clientX, y: e.clientY, t: performance.now(), onPhoto: e.target === box || (e.target as HTMLElement).tagName === 'IMG' };
         moved = 0;
@@ -330,7 +336,8 @@ export class PhotoOverlay {
     L.reset();
     const box = L.box;
     const n = this.shown.length;
-    const nav = `<span class="count">${index + 1} / ${n}</span><button class="lb-close" aria-label="Close photo">×</button>`;
+    const nav = `<span class="count">${index + 1} / ${n}</span><button class="lb-close" aria-label="Close photo">×</button>`
+      + (n > 1 ? `<button class="lb-nav lb-prev" aria-label="Previous photo">‹</button><button class="lb-nav lb-next" aria-label="Next photo">›</button>` : '');
     if (p.caption !== undefined) {
       // mission photographs: id and caption, then what is known about the frame
       const facts = [
@@ -356,6 +363,12 @@ export class PhotoOverlay {
     `;
     }
     box.querySelector('.lb-close')!.addEventListener('click', () => this.closeLightbox());
+    for (const [sel, by] of [['.lb-prev', -1], ['.lb-next', 1]] as const) {
+      box.querySelector(sel)?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.step(by);
+      });
+    }
   }
 
   private closeLightbox(fromBack = false): void {

@@ -99,6 +99,10 @@ export async function boot(mission: Mission): Promise<void> {
   const rover = new RoverController(roverModel, field, meta, spawn.x, spawn.z, vehicle.drive);
   // compass azimuth (clockwise from north) -> game heading (counter-clockwise, 0 = north)
   if (mission.spawn.headingDeg !== undefined) rover.heading = -THREE.MathUtils.degToRad(mission.spawn.headingDeg);
+  // speed mode (Konami code, keyboard only): 5x faster and airborne off rises; saved for every mission
+  rover.gravity = surface.dust.gravity ?? 3.71;
+  const SPEED_KEY = 'mars.speedMode';
+  try { rover.speedMode = localStorage.getItem(SPEED_KEY) === '1'; } catch { /* storage blocked */ }
   const followCam = new FollowCamera(rover, field, renderer.domElement, vehicle.camera);
   if (followCam.camera.far !== surface.view.farM) {
     followCam.camera.far = surface.view.farM;
@@ -213,6 +217,12 @@ export async function boot(mission: Mission): Promise<void> {
     return true;
   };
   input.onKey('escape', () => autopilot.cancel());
+  input.onKonami(() => {
+    rover.speedMode = !rover.speedMode;
+    try { localStorage.setItem(SPEED_KEY, rover.speedMode ? '1' : '0'); } catch { /* storage blocked */ }
+    hud.showToast(rover.speedMode ? '🚀 Speed mode on' : 'Speed mode off',
+      rover.speedMode ? '5× top speed — hit a rise fast to get air (Konami code again to turn it off)' : 'back to the real top speed');
+  });
   for (const k of ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']) {
     input.onKey(k, () => {
       if (input.enabled) autopilot.cancel();
@@ -376,14 +386,58 @@ export async function boot(mission: Mission): Promise<void> {
     return ok;
   };
 
-  input.onKey('e', () => {
-    if (overlay.isOpen || pano.isOpen || factOpen() || !nearby) return;
-    const wp = nearby;
+  const openPhotos = (wp: Waypoint): void => {
     autopilot.cancel();
     input.enabled = false;
     // no "View panorama" button where the mission knows there is nothing to show
     overlay.open(wp, () => (input.enabled = true), nothingToShow(wp) || noPanorama(wp) ? undefined : () => void openPanorama(wp));
+  };
+  input.onKey('e', () => {
+    if (overlay.isOpen || pano.isOpen || factOpen() || !nearby) return;
+    openPhotos(nearby);
   });
+
+  // the HUD's objective list: the same actions for any stop, at any distance
+  {
+    const idle = (): boolean => input.enabled && !overlay.isOpen && !pano.isOpen && !factOpen();
+    hud.actions = {
+      jump: (rmc) => {
+        const w = wpByRmc.get(rmc);
+        if (!w || !idle()) return;
+        let x = w.x;
+        let z = w.z;
+        // a prop on the stop (the LM): land at the autopilot's stopping distance, on the rover's side of it
+        const keepOut = propKeepOutM.get(rmc);
+        if (keepOut) {
+          const r = keepOut + vehicle.drive.footZ + 1.5;
+          let dx = rover.position.x - w.x;
+          let dz = rover.position.z - w.z;
+          const len = Math.hypot(dx, dz);
+          if (len < 1e-3) { dx = 0; dz = 1; } else { dx /= len; dz /= len; }
+          x += dx * r;
+          z += dz * r;
+        }
+        teleportTo(x, z);
+      },
+      drive: (rmc) => void driveTo(rmc),
+      photos: (rmc) => {
+        const w = wpByRmc.get(rmc);
+        if (w && idle()) openPhotos(w);
+      },
+      panorama: (rmc) => {
+        const w = wpByRmc.get(rmc);
+        if (w && idle()) void openPanorama(w);
+      },
+      available: (rmc) => {
+        const w = wpByRmc.get(rmc);
+        if (!w) return { photos: false, pano: false };
+        return {
+          photos: !(photos.hasPhotos?.(w) === false && !pano.hasBaked(rmc)),
+          pano: !nothingToShow(w) && !noPanorama(w),
+        };
+      },
+    };
+  }
 
   input.onKey('g', () => {
     if (overlay.isOpen || pano.isOpen || factOpen()) return;
@@ -513,6 +567,7 @@ export async function boot(mission: Mission): Promise<void> {
         rover.input.throttle = THREE.MathUtils.clamp(input.throttle + scripted.throttle, -1, 1);
         rover.input.steer = THREE.MathUtils.clamp(input.steer + scripted.steer, -1, 1);
       }
+      rover.autopilotActive = autopilot.active;
       rover.update(FIXED_DT);
       followCam.update(FIXED_DT);
       accumulator -= FIXED_DT;
@@ -522,8 +577,11 @@ export async function boot(mission: Mission): Promise<void> {
     rocks.update(rover.position.x, rover.position.z);
     pebbles.update(rover.position.x, rover.position.z);
     markers.update(now / 1000, rover.position.x, rover.position.z);
-    dust.update(dustRealTime ? frameDt : FIXED_DT, rover.position, rover.heading, rover.speed);
-    tracks?.update(rover.position.x, rover.position.z, rover.heading);
+    // no wheel dust or tracks in the air
+    dust.update(dustRealTime ? frameDt : FIXED_DT, rover.position, rover.heading, rover.airborne ? 0 : rover.speed);
+    if (rover.airborne) tracks?.lift();
+    else tracks?.update(rover.position.x, rover.position.z, rover.heading);
+    rover.landedImpact = 0;
 
     nearby = nearestWaypoint(waypoints, rover.position.x, rover.position.z, PHOTO_RADIUS_M);
     if (nearby && !overlay.isOpen && !pano.isOpen) {

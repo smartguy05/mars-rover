@@ -9,7 +9,7 @@ import type { BakeViewOpts } from './panoBake';
 
 export interface MarsTestHooks {
   ready: boolean;
-  rover: () => { x: number; y: number; z: number; heading: number; speed: number; odometerM: number };
+  rover: () => { x: number; y: number; z: number; heading: number; speed: number; odometerM: number; airborne: boolean; speedMode: boolean };
   heightAt: (x: number, z: number) => number;
   teleport: (x: number, z: number) => void;
   setInput: (input: Partial<RoverInput>) => void;
@@ -95,6 +95,8 @@ export function installTestHooks(
       z: rover.position.z,
       heading: rover.heading,
       speed: rover.speed,
+      airborne: rover.airborne,
+      speedMode: rover.speedMode,
       odometerM: rover.odometerM,
     }),
     heightAt: (x, z) => field.heightAt(x, z),

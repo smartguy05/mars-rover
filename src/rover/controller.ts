@@ -18,6 +18,20 @@ export const STEER_RATE = 1.5; // rad/s at standstill
 export const SLOPE_FADE = 0.45; // slope (tan) where uphill traction hits zero ≈ 24°
 const POSE_DAMP = 6; // 1/s
 
+// speed mode (hidden): tuning
+const SPEED_MULT = 5;
+const FAST_ACCEL = 0.15 * ACCEL; // exponential rate; ~3 s to top speed
+const FAST_SLOPE_FADE = SLOPE_FADE * 3;
+const FAST_STEER_FALLOFF = 0.12;
+const AIR_DRAG = 0.05; // 1/s
+const AIR_STEER = 0.3;
+const GROUND_VY_SMOOTH = 20; // 1/s
+const LAUNCH_GAP_M = 0.12;
+const LAUNCH_GAP_FAST_UP_M = 0.03;
+const LAUNCH_VY_UP = 1;
+const VY_MAX = 40;
+const LAND_COOLDOWN_S = 0.2;
+
 export interface RoverInput {
   throttle: number; // -1..1
   steer: number; // -1..1 (positive = left)
@@ -29,6 +43,23 @@ export class RoverController {
   speed = 0;
   odometerM = 0;
   readonly input: RoverInput = { throttle: 0, steer: 0 };
+
+  /** Hidden speed mode: 5x top speed, air off ramps. Set by main.ts. */
+  speedMode = false;
+  /** Set by main.ts while the autopilot drives: normal speed and no air launches. */
+  autopilotActive = false;
+  /** Surface gravity, m/s²; main.ts sets it from the body (Mars default). */
+  gravity = 3.71;
+  /** Vertical speed of the body while airborne (m/s, + up). */
+  vy = 0;
+  /** Largest |vy| of landings since main last reset it to 0 (dust burst, camera bump). */
+  landedImpact = 0;
+  private _airborne = false;
+  private prevGroundY = NaN;
+  private ghostActive = false;
+  private ghostY = 0;
+  private ghostVy = 0;
+  private landCooldown = 0;
 
   private pitch = 0;
   private roll = 0;
@@ -92,15 +123,26 @@ export class RoverController {
     });
   }
 
+  get airborne(): boolean {
+    return this._airborne;
+  }
+
+  private get fast(): boolean {
+    return this.speedMode && !this.autopilotActive;
+  }
+
   get forward(): THREE.Vector3 {
     return new THREE.Vector3(-Math.sin(this.heading), 0, -Math.cos(this.heading));
   }
 
   update(dt: number): void {
     const { throttle, steer } = this.input;
+    const fast = this.fast;
+    const air = this._airborne;
 
     // steering authority tapers with speed so it never feels twitchy
-    const steerAuthority = STEER_RATE / (1 + Math.abs(this.speed) * 0.45);
+    let steerAuthority = STEER_RATE / (1 + Math.abs(this.speed) * (fast ? FAST_STEER_FALLOFF : 0.45));
+    if (air) steerAuthority *= AIR_STEER;
     if (Math.abs(this.speed) > 0.05) {
       this.heading += steer * steerAuthority * Math.sign(this.speed) * dt;
     }
@@ -111,16 +153,20 @@ export class RoverController {
     const slope = g.dx * fwd.x + g.dz * fwd.z;
 
     const maxSpeed = this.drive.maxSpeed;
-    let target = throttle * maxSpeed;
-    if (target * this.speed >= 0 && Math.sign(target) !== 0) {
-      const climbing = slope * Math.sign(target);
-      const traction = THREE.MathUtils.clamp(1 - climbing / SLOPE_FADE, 0, 1.25);
-      target *= traction;
+    if (air) {
+      this.speed -= this.speed * AIR_DRAG * dt; // wheels off the ground: no drive, no brake
+    } else {
+      let target = throttle * maxSpeed * (fast ? SPEED_MULT : 1);
+      if (target * this.speed >= 0 && Math.sign(target) !== 0) {
+        const climbing = slope * Math.sign(target);
+        const traction = THREE.MathUtils.clamp(1 - climbing / (fast ? FAST_SLOPE_FADE : SLOPE_FADE), 0, 1.25);
+        target *= traction;
+      }
+      const rate = Math.abs(target) < Math.abs(this.speed) ? BRAKE : (fast ? FAST_ACCEL : ACCEL);
+      const k = 1 - Math.exp(-(rate / maxSpeed) * 2 * dt * maxSpeed);
+      this.speed += (target - this.speed) * k;
+      if (throttle === 0) this.speed -= this.speed * DRAG * dt;
     }
-    const rate = Math.abs(target) < Math.abs(this.speed) ? BRAKE : ACCEL;
-    const k = 1 - Math.exp(-(rate / maxSpeed) * 2 * dt * maxSpeed);
-    this.speed += (target - this.speed) * k;
-    if (throttle === 0) this.speed -= this.speed * DRAG * dt;
 
     const step = this.speed * dt;
     const nx = this.position.x + fwd.x * step;
@@ -151,18 +197,94 @@ export class RoverController {
     const bl = corner(-FOOT_X, FOOT_Z);
     const br = corner(FOOT_X, FOOT_Z);
 
-    this.position.y = (fl + fr + bl + br) / 4 + rideLift;
+    const groundY = (fl + fr + bl + br) / 4 + rideLift;
+    if (this._airborne || this.fast) this.verticalStep(groundY, dt);
+    else {
+      this.position.y = groundY;
+      this.prevGroundY = NaN;
+      this.ghostActive = false;
+    }
 
-    const targetPitch = Math.atan2((fl + fr - bl - br) / 2, 2 * FOOT_Z);
-    const targetRoll = Math.atan2((fr + br - fl - bl) / 2, 2 * FOOT_X);
-    const k = 1 - Math.exp(-POSE_DAMP * dt);
-    this.pitch += (targetPitch - this.pitch) * k;
-    this.roll += (targetRoll - this.roll) * k;
+    if (this._airborne) {
+      // frozen in flight, slowly levelling
+      const f = Math.exp(-0.3 * dt);
+      this.pitch *= f;
+      this.roll *= f;
+    } else {
+      const targetPitch = Math.atan2((fl + fr - bl - br) / 2, 2 * FOOT_Z);
+      const targetRoll = Math.atan2((fr + br - fl - bl) / 2, 2 * FOOT_X);
+      const k = 1 - Math.exp(-POSE_DAMP * dt);
+      this.pitch += (targetPitch - this.pitch) * k;
+      this.roll += (targetRoll - this.roll) * k;
+    }
 
     this.model.root.position.copy(this.position);
     this.model.root.position.y -= rideLift; // model origin sits at wheel contact
     this.model.root.quaternion.setFromEuler(new THREE.Euler(this.pitch, this.heading, this.roll, 'YXZ'));
     if (this.model.suspension && this.drive.suspensionTravelM > 0) this.fitSuspension(FOOT_X, FOOT_Z);
+  }
+
+  /**
+   * Speed-mode vertical motion. Grounded: follow the ground, tracking its
+   * vertical velocity; a ballistic "ghost" body at that velocity detects when
+   * the ground falls away faster than gravity allows (crest, ramp lip) and, once
+   * it is clear of the ground by a margin, takes off with that velocity.
+   * Airborne: ballistic until the ground comes up to meet it.
+   */
+  private verticalStep(groundY: number, dt: number): void {
+    const g = this.gravity;
+    const pos = this.position;
+    if (this.landCooldown > 0) this.landCooldown -= dt;
+    if (this._airborne) {
+      this.vy -= g * dt;
+      pos.y += this.vy * dt;
+      if (pos.y <= groundY) {
+        pos.y = groundY;
+        this._airborne = false;
+        this.landedImpact = Math.max(this.landedImpact, Math.abs(this.vy));
+        this.speed *= 1 - Math.min(0.3, Math.abs(this.vy) * 0.01);
+        this.vy = 0;
+        this.prevGroundY = groundY;
+        this.ghostActive = false;
+        this.landCooldown = LAND_COOLDOWN_S;
+      }
+      return;
+    }
+    if (!Number.isFinite(this.prevGroundY) || dt <= 0 || dt > 0.25) {
+      // first frame, teleport or a long hitch: just stand on the ground
+      pos.y = groundY;
+      this.vy = 0;
+      this.prevGroundY = groundY;
+      this.ghostActive = false;
+      return;
+    }
+    if (!this.ghostActive) {
+      const gvy = (groundY - this.prevGroundY) / dt;
+      this.vy += (gvy - this.vy) * (1 - Math.exp(-GROUND_VY_SMOOTH * dt));
+      this.vy = THREE.MathUtils.clamp(this.vy, -VY_MAX, VY_MAX);
+      const yb = pos.y + this.vy * dt - 0.5 * g * dt * dt;
+      if (this.landCooldown <= 0 && yb > groundY + 1e-3) {
+        this.ghostActive = true;
+        this.ghostY = yb;
+        this.ghostVy = this.vy - g * dt;
+      }
+    } else {
+      this.ghostY += this.ghostVy * dt - 0.5 * g * dt * dt;
+      this.ghostVy -= g * dt;
+      const gap = this.ghostY - groundY;
+      if (gap <= 0) {
+        this.ghostActive = false; // the ground caught up: keep following it
+      } else if (gap > LAUNCH_GAP_M || (gap > LAUNCH_GAP_FAST_UP_M && this.ghostVy > LAUNCH_VY_UP)) {
+        this._airborne = true;
+        this.ghostActive = false;
+        this.vy = this.ghostVy;
+        pos.y = this.ghostY;
+        this.prevGroundY = groundY;
+        return;
+      }
+    }
+    pos.y = groundY;
+    this.prevGroundY = groundY;
   }
 
   /**
@@ -210,6 +332,11 @@ export class RoverController {
   teleport(x: number, z: number): void {
     this.position.set(x, this.field.heightAt(x, z), z);
     this.speed = 0;
+    this.vy = 0;
+    this._airborne = false;
+    this.prevGroundY = NaN;
+    this.ghostActive = false;
+    this.landCooldown = 0;
     this.fitPose(1);
   }
 }

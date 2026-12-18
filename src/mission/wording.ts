@@ -53,6 +53,12 @@ export interface MissionText {
   /** first time near hardware that has a fact card: toast title and sub-line (only missions with `facts`) */
   factHint: string;
   factHintSub: string;
+  /** HUD objective list: toggle label, row buttons */
+  objectivesToggle: string;
+  objJump: string;
+  objDrive: string;
+  objPhotos: string;
+  objPanorama: string;
 }
 
 export const MARS_TEXT: MissionText = {
@@ -77,6 +83,11 @@ export const MARS_TEXT: MissionText = {
   startClick: 'click a waypoint',
   factHint: 'Hardware left at the site',
   factHintSub: 'Click a piece of hardware to learn what it is',
+  objectivesToggle: 'All objectives',
+  objJump: 'Jump',
+  objDrive: 'Drive',
+  objPhotos: 'Photos',
+  objPanorama: 'Panorama',
 };
 
 /** The fields of a stop the templates can use (a structural subset of Waypoint). */
